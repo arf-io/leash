@@ -116,11 +116,11 @@ impl Archive {
                 break;
             }
             let id = hex(&Sha256::digest(&buffer));
-            let path = self.object(&id);
-            if !path.exists() {
+            // A chunk that is here already is trusted only if it still unpacks to its own hash.
+            if self.chunk(&BlobId::of(&buffer), &id).is_err() {
                 let packed =
                     zstd::encode_all(&buffer[..], LEVEL).map_err(io_error("compressing"))?;
-                write_whole(&path, &packed).map_err(io_error("writing a chunk"))?;
+                replace(&self.object(&id), &packed).map_err(io_error("writing a chunk"))?;
             }
             whole.update(&buffer);
             bytes += buffer.len() as u64;
@@ -149,12 +149,14 @@ impl Archive {
         let text =
             serde_json::to_vec(&manifest).expect("a manifest of strings and numbers is JSON");
         let id = hex(&Sha256::digest(&text));
-        write_whole(
-            &self.root.join("manifests").join(format!("{id}.json")),
-            &text,
-        )
-        .map_err(io_error("writing a manifest"))?;
-        write_whole(&self.pointer(&blob), id.as_bytes()).map_err(io_error("naming a blob"))?;
+        let manifest = self.root.join("manifests").join(format!("{id}.json"));
+        if fs::read(&manifest).ok().as_ref() != Some(&text) {
+            replace(&manifest, &text).map_err(io_error("writing a manifest"))?;
+        }
+        // Other files may hold the same bytes, and the first of them keeps the name.
+        if self.entry(&blob).is_err() {
+            replace(&self.pointer(&blob), id.as_bytes()).map_err(io_error("naming a blob"))?;
+        }
         Ok(Kept {
             blob,
             bytes,
@@ -289,13 +291,9 @@ fn private_folder(path: &Path) -> io::Result<()> {
         .create(path)
 }
 
-/// Write a file whole or not at all, so a reader never meets half of one. A file with this name
-/// already holds these bytes.
-fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Write a file whole or not at all, over whatever is there, so a reader never meets half of one.
+fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    if path.exists() {
-        return Ok(());
-    }
     let folder = path
         .parent()
         .expect("every path in an archive has a folder");

@@ -201,3 +201,24 @@ fn leash_history_restores_what_leash_kept() {
     );
     assert_eq!(fs::read(out.join("log.jsonl")).unwrap(), whole);
 }
+
+/// Keeping the same bytes again mends an archive that was damaged, part by part, in any part.
+#[test]
+fn keeping_bytes_again_mends_what_was_damaged() {
+    let whole = noise(CHUNK + 1000);
+    for part in ["objects", "manifests", "blobs"] {
+        let dir = folder();
+        let archive = Archive::open(dir.path()).unwrap();
+        let at = slice_of(&archive, &whole, 100, 300);
+        for file in files(&dir.path().join(part)) {
+            fs::write(&file, b"damaged").unwrap();
+            assert!(
+                archive.read(&at).is_err() || part == "objects",
+                "{part}: damage was not seen"
+            );
+            // Reported as kept, so it must be so: the bytes are read back from the archive.
+            archive.keep(&host(), "a/log.jsonl", &whole[..]).unwrap();
+            assert_eq!(archive.read(&at).unwrap(), whole[100..400], "{part}");
+        }
+    }
+}
