@@ -477,3 +477,102 @@ mod r7 {
         );
     }
 }
+
+/// Found by the first end-to-end render against the real daemon, whose strict check allows no
+/// fault: the Agent screen's context bar reads `agent.context.used_tokens`, the daemon had no
+/// context figure and sent `context: null`, and the engine called a path through that null a
+/// path that leads nowhere.
+mod end_to_end {
+    use std::sync::Arc;
+
+    use leash_ui::bind::engine::{Bind, BindMap, Engine, Formatters, Layout, Repeat, Templates};
+    use leash_ui::bind::path::From;
+    use leash_ui::store::{Change, Store, Value};
+    use serde_json::{json, Value as Json};
+
+    struct NoScene;
+
+    impl Templates for NoScene {
+        fn expand(&self, _: &str, _: &str, _: &str, _: usize) -> Result<Vec<Json>, String> {
+            Err("there are no templates here".into())
+        }
+    }
+
+    impl Layout for NoScene {
+        fn capacity(&self, _: &Repeat) -> usize {
+            0
+        }
+
+        fn area(&self, _: &str) -> (usize, usize) {
+            (0, 0)
+        }
+    }
+
+    #[test]
+    fn e2e_1_a_path_through_an_absent_record_is_absent_not_a_fault() {
+        let bind = |field: &str, from: &str, empty: i64| Bind {
+            element: "who-ctx-bar".into(),
+            op: "progress".into(),
+            field: field.into(),
+            from: From::parse(from).unwrap(),
+            empty: Some(json!(empty)),
+            reads: vec![],
+        };
+        let map = BindMap {
+            binds: vec![
+                bind("value", "agent.context.used_tokens", 0),
+                bind("maximum", "agent.context.limit_tokens", 1),
+            ],
+            repeats: vec![],
+            texts: vec![],
+        };
+        let mut engine = Engine::new(map, Formatters::stock());
+        let mut store = Store::new();
+        let agent = |context: Value| Change::Single {
+            name: Arc::from("agent"),
+            value: Value::record([("context", context)]),
+        };
+
+        store.apply(&[agent(Value::Null)]).unwrap();
+        let batch = engine
+            .evaluate(&store, &NoScene, &NoScene)
+            .expect("the frame is worked out");
+        assert!(
+            batch.faults.is_empty(),
+            "an absent context is not a fault: {:?}",
+            batch.faults
+        );
+        assert_eq!(
+            batch.commands,
+            [json!({"op": "progress", "id": "who-ctx-bar", "value": 0, "maximum": 1})]
+        );
+        engine.commit(batch);
+
+        // When the daemon knows the context, the bar shows it.
+        store
+            .apply(&[agent(Value::record([
+                ("used_tokens", Value::Int(182_000)),
+                ("limit_tokens", Value::Int(1_000_000)),
+            ]))])
+            .unwrap();
+        let batch = engine
+            .evaluate(&store, &NoScene, &NoScene)
+            .expect("the frame is worked out");
+        assert_eq!(
+            batch.commands,
+            [
+                json!({"op": "progress", "id": "who-ctx-bar", "value": 182_000, "maximum": 1_000_000})
+            ]
+        );
+        engine.commit(batch);
+
+        // A context that is there and lacks the field is still a mistake in the map.
+        store
+            .apply(&[agent(Value::record([("used", Value::Int(1))]))])
+            .unwrap();
+        let batch = engine
+            .evaluate(&store, &NoScene, &NoScene)
+            .expect("the frame is worked out");
+        assert_eq!(batch.faults.len(), 2, "{:?}", batch.faults);
+    }
+}

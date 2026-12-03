@@ -556,17 +556,18 @@ impl Frame<'_> {
     ) -> Result<Shown, EngineError> {
         let fields: Vec<&str> = from.fields.iter().map(String::as_str).collect();
         // A value that has arrived has every field its row type has; one that is absent is
-        // null, not missing. So a path that leads nowhere in it is a mistake in the map, and
-        // drawing it as blank would hide the mistake.
+        // null, and an absent record makes everything under it absent. So a path that finds
+        // no such field in a record that is there is a mistake in the map, and drawing it as
+        // blank would hide the mistake.
         let nowhere = || EngineError::NoField { binding: binding() };
         let counts;
         let found: Option<&Value> = match (&from.origin, row) {
-            (Origin::Row, Some(row)) => Some(row.value.at(&fields).ok_or_else(nowhere)?),
+            (Origin::Row, Some(row)) => Some(row.value.through(&fields).ok_or_else(nowhere)?),
             (Origin::Row, None) => {
                 return Err(EngineError::RowOutsideRepeat { binding: binding() })
             }
             _ => match Self::name(from).and_then(|name| self.store.entry(&name)) {
-                Some(Entry::Single(value)) => Some(value.at(&fields).ok_or_else(nowhere)?),
+                Some(Entry::Single(value)) => Some(value.through(&fields).ok_or_else(nowhere)?),
                 Some(Entry::NotRecorded { .. }) => return Ok(Shown::NotRecorded),
                 // A collection read as a scalar is its counts: how many rows the query matches,
                 // how many come before the window, how many the window holds.
@@ -577,7 +578,7 @@ impl Frame<'_> {
                         ("before", count(rows.before)),
                         ("held", count(rows.rows().len() as u64)),
                     ]);
-                    Some(counts.at(&fields).ok_or_else(nowhere)?)
+                    Some(counts.through(&fields).ok_or_else(nowhere)?)
                 }
                 // Nothing arrived yet: there is no value to show.
                 None => None,

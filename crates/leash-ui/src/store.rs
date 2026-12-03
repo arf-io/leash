@@ -84,6 +84,26 @@ impl Value {
         })
     }
 
+    /// The value at a path, where a null on the way is the answer. An optional record that is
+    /// absent makes everything under it absent: `context.used_tokens` of an agent whose
+    /// context is not known is null, not a mistake. `None` only where a record that is there
+    /// has no such field, or a list no such position.
+    pub fn through(&self, path: &[&str]) -> Option<&Value> {
+        let mut value = self;
+        for step in path {
+            value = match value {
+                Value::Null => return Some(value),
+                Value::Record(fields) => fields.get(*step)?,
+                Value::List(items) => step
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|index| items.get(index))?,
+                _ => return None,
+            };
+        }
+        Some(value)
+    }
+
     /// Whether every number in the value is finite. A NaN is not equal to itself, so a store
     /// holding one could not tell that nothing changed; none is let in.
     pub fn is_finite(&self) -> bool {
@@ -632,6 +652,45 @@ mod tests {
             "past i64 it is a float"
         );
         assert!(value.is_finite());
+    }
+
+    #[test]
+    fn a_path_through_a_null_is_null_and_a_field_that_is_not_there_is_nothing() {
+        let agent = Value::record([
+            ("context", Value::Null),
+            (
+                "spend",
+                Value::record([("usd_micros", Value::Int(14_900_000))]),
+            ),
+            ("activity", Value::List(vec![Value::Int(2)])),
+        ]);
+        assert_eq!(
+            agent.through(&["context", "used_tokens"]),
+            Some(&Value::Null),
+            "absent, with everything under it"
+        );
+        assert_eq!(
+            agent.through(&["context", "limits", "relay"]),
+            Some(&Value::Null)
+        );
+        assert_eq!(
+            agent.through(&["spend", "usd_micros"]),
+            Some(&Value::Int(14_900_000))
+        );
+        assert_eq!(
+            agent.through(&["spend", "cents"]),
+            None,
+            "the record is there and has no such field"
+        );
+        assert_eq!(agent.through(&["activity", "3"]), None);
+        assert_eq!(
+            agent.through(&["spend", "usd_micros", "more"]),
+            None,
+            "a number has nothing under it"
+        );
+        assert_eq!(agent.through(&[]), Some(&agent));
+        // `at` stays strict: it is the plain lookup.
+        assert_eq!(agent.at(&["context", "used_tokens"]), None);
     }
 
     #[test]
