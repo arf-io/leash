@@ -8,6 +8,7 @@
 
 mod custody;
 mod store;
+mod views;
 
 pub use custody::{Archive, CustodyError, Kept};
 pub use postgres;
