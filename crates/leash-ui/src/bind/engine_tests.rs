@@ -1301,3 +1301,62 @@ fn a_collection_read_as_a_scalar_is_its_counts() {
         "`x.text` from `lanes.rows`: the value has no such field"
     );
 }
+
+#[test]
+fn a_formatter_is_told_the_key_of_its_row_and_a_scalar_has_none() {
+    let mut formatters = formatters();
+    formatters.add("key_and_pick", |_, view| {
+        let key = view.row_key().unwrap_or("no row");
+        Ok(Formatted::Field(Json::String(format!(
+            "{key}{}",
+            if view.row_is("selected") { " *" } else { "" }
+        ))))
+    });
+    let mut lanes = lanes();
+    lanes.binds = vec![PartBind {
+        part: "toks".into(),
+        op: "label".into(),
+        field: "text".into(),
+        from: From::parse(". | key_and_pick").unwrap(),
+    }];
+    let mut desk = Desk::new(BindMap {
+        texts: vec![],
+        binds: vec![bind("title", "label", "text", "overview | key_and_pick")],
+        repeats: vec![lanes],
+    });
+    desk.engine = Engine::new(desk.engine_map(), formatters);
+    desk.store
+        .apply(&[
+            Change::Snapshot {
+                name: name("lanes"),
+                rows: vec![],
+                total: 0,
+                before: 0,
+            },
+            upsert("ag_rook", 1, lane("rook", 1, 1)),
+            upsert("ag_vesper", 2, lane("vesper", 1, 1)),
+            Change::Single {
+                name: name("$selected"),
+                value: Value::text("ag_vesper"),
+            },
+            Change::Single {
+                name: name("overview"),
+                value: Value::Int(1),
+            },
+        ])
+        .unwrap();
+    desk.frame();
+    assert_eq!(
+        desk.scene.field("lane-0-toks", "text"),
+        Some(&json!("ag_rook"))
+    );
+    assert_eq!(
+        desk.scene.field("lane-1-toks", "text"),
+        Some(&json!("ag_vesper *"))
+    );
+    assert_eq!(
+        desk.scene.field("title", "text"),
+        Some(&json!("no row")),
+        "a scalar is no row, whatever is selected"
+    );
+}

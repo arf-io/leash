@@ -60,11 +60,29 @@ pub struct View<'a> {
     store: &'a Store,
     /// How many rows each list shows, by the name of its collection.
     shown: Option<&'a BTreeMap<String, usize>>,
+    /// The key of the row being formatted, inside a list or a text block.
+    key: Option<&'a str>,
 }
 
 impl<'a> View<'a> {
     pub fn of(store: &'a Store) -> View<'a> {
-        View { store, shown: None }
+        View {
+            store,
+            shown: None,
+            key: None,
+        }
+    }
+
+    /// The key of the row being formatted: an agent's id in the lanes, a record's id in a
+    /// feed. `None` for a scalar. The row itself need not carry its key.
+    pub fn row_key(&self) -> Option<&'a str> {
+        self.key
+    }
+
+    /// Whether the row being formatted is the one a view variable names: "is this the
+    /// selected lane".
+    pub fn row_is(&self, name: &str) -> bool {
+        self.key.is_some_and(|key| self.is(name, key))
     }
 
     /// How many rows of a collection its list shows now: as many as fit, which the layout
@@ -432,10 +450,11 @@ impl Frame<'_> {
     }
 
     /// The view a formatter is given: the store's view variables and what the lists show.
-    fn view(&self) -> View<'_> {
+    fn view<'v>(&'v self, key: Option<&'v str>) -> View<'v> {
         View {
             store: self.store,
             shown: Some(&self.shown),
+            key,
         }
     }
 
@@ -469,7 +488,7 @@ impl Frame<'_> {
     fn format(
         &self,
         from: &From,
-        row: Option<&Value>,
+        row: Option<&crate::store::Row>,
         binding: &dyn Fn() -> String,
     ) -> Result<Shown, EngineError> {
         let fields: Vec<&str> = from.fields.iter().map(String::as_str).collect();
@@ -479,7 +498,7 @@ impl Frame<'_> {
         let nowhere = || EngineError::NoField { binding: binding() };
         let counts;
         let found: Option<&Value> = match (&from.origin, row) {
-            (Origin::Row, Some(row)) => Some(row.at(&fields).ok_or_else(nowhere)?),
+            (Origin::Row, Some(row)) => Some(row.value.at(&fields).ok_or_else(nowhere)?),
             (Origin::Row, None) => {
                 return Err(EngineError::RowOutsideRepeat { binding: binding() })
             }
@@ -514,7 +533,7 @@ impl Frame<'_> {
                             binding: binding(),
                             formatter: name.clone(),
                         })?;
-                formatter(value, &self.view())
+                formatter(value, &self.view(row.map(|row| &*row.key)))
                     .map(Shown::Value)
                     .map_err(|why| EngineError::Formatter {
                         binding: binding(),
@@ -659,7 +678,7 @@ impl Frame<'_> {
                         bind.part, bind.field, repeat.template, bind.from
                     )
                 };
-                let formatted = self.format(&bind.from, Some(&row.value), &binding)?;
+                let formatted = self.format(&bind.from, Some(row), &binding)?;
                 self.show(&element, &bind.op, &bind.field, formatted, &binding)?;
             }
         }
@@ -726,12 +745,14 @@ impl Frame<'_> {
         };
         let mut lines: Vec<Line> = Vec::new();
         for row in near {
-            lines.extend(formatter(&row.value, &self.view(), columns).map_err(|why| {
-                EngineError::Formatter {
-                    binding: binding(),
-                    why,
-                }
-            })?);
+            lines.extend(
+                formatter(&row.value, &self.view(Some(&row.key)), columns).map_err(|why| {
+                    EngineError::Formatter {
+                        binding: binding(),
+                        why,
+                    }
+                })?,
+            );
         }
         if lines.len() > room {
             match block.follow {

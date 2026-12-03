@@ -46,8 +46,9 @@ fn identity(lane: &Value) -> Result<AgentIdentity, String> {
         .map_err(|_| format!("an agent's ordinal is not negative, and this is {ordinal}"))
 }
 
-fn selected(lane: &Value, view: &View<'_>) -> Result<bool, String> {
-    Ok(view.is("selected", text(lane, "agent")?))
+/// Whether the lane being formatted is the selected one. A lane's key is its agent's id.
+fn selected(view: &View<'_>) -> bool {
+    view.row_is("selected")
 }
 
 fn lines(lines: Vec<Line>) -> Result<Formatted, String> {
@@ -113,7 +114,7 @@ fn score_title(lanes: &Value, view: &View<'_>) -> Result<Formatted, String> {
 /// The selection bar: two lines, a bar in the agent's hue when its lane is the selected one.
 fn lane_bar(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
     let hue = ink(identity(lane)?.hue);
-    let bar = if selected(lane, view)? { "▎" } else { " " };
+    let bar = if selected(view) { "▎" } else { " " };
     lines(vec![
         vec![Segment::ink(bar, hue)],
         vec![Segment::ink(bar, hue)],
@@ -136,11 +137,7 @@ fn lane_ident(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
     .find(|token| token.key() == state)
     .ok_or_else(|| format!("`{state}` is not a state an agent can be in"))?
     .ink(&P);
-    let name_ink = if selected(lane, view)? {
-        P.bright
-    } else {
-        P.text
-    };
+    let name_ink = if selected(view) { P.bright } else { P.text };
     lines(vec![vec![
         Segment::ink(&format!("{} ", who.sigil), ink(who.hue)),
         Segment::ink(&fit(text(lane, "name")?, 9), ink(name_ink)),
