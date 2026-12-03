@@ -202,6 +202,13 @@ impl BlobId {
     }
 }
 
+impl PackId {
+    /// The one pack there is until packs are declared. Every agent is in it.
+    pub fn history() -> Self {
+        Self(format!("{}{}", Self::PREFIX, Ulid::from_parts(0, 1)))
+    }
+}
+
 impl WorkspaceId {
     /// `path` is already canonical: this crate cannot ask a filesystem.
     pub fn of(host: &HostId, path: &str) -> Self {
