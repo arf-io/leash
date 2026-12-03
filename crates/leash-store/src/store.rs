@@ -1,0 +1,242 @@
+use std::collections::HashSet;
+use std::time::Duration;
+
+use leash_model::{Grade, Plane, Record, RecordId};
+use postgres::fallible_iterator::FallibleIterator;
+use postgres::{Client, IsolationLevel, NoTls, Row, Transaction};
+use serde_json::{json, Value};
+
+const SCHEMA: &str = include_str!("schema.sql");
+const VERSION: i32 = 1;
+/// Held by whoever appends, until it commits. An identity column is numbered at insert, so without
+/// this a slow transaction could commit a cursor below one a subscriber has already passed.
+const APPEND_LOCK: i64 = 0x6c65_6173_685f_6170;
+const MIGRATE_LOCK: i64 = 0x6c65_6173_685f_6d69;
+const CHANNEL: &str = "leash_record";
+
+/// A place in the order records were committed in. Zero is before the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Cursor(pub i64);
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("database: {0}")]
+    Database(#[from] postgres::Error),
+    #[error("the store is version {found}; this program knows version {known}")]
+    Version { found: i32, known: i32 },
+    #[error("record {id} is damaged in the store and is not served: {why}")]
+    Damaged { id: String, why: String },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stored {
+    pub cursor: Cursor,
+    pub record: Record,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Appended {
+    /// How many records were new. The others were stored already and stay as they were.
+    pub new: usize,
+    /// Every record committed so far is at or before this cursor.
+    pub high_water: Cursor,
+}
+
+pub struct Store {
+    client: Client,
+}
+
+impl Store {
+    /// Connect, and make or check the schema.
+    pub fn open(url: &str) -> Result<Self, StoreError> {
+        let mut client = Client::connect(url, NoTls)?;
+        let mut tx = client.transaction()?;
+        tx.execute("select pg_advisory_xact_lock($1)", &[&MIGRATE_LOCK])?;
+        let exists: bool = tx
+            .query_one("select to_regclass('leash.store') is not null", &[])?
+            .get(0);
+        if !exists {
+            tx.batch_execute(SCHEMA)?;
+        }
+        let found: i32 = tx.query_one("select version from leash.store", &[])?.get(0);
+        if found != VERSION {
+            return Err(StoreError::Version {
+                found,
+                known: VERSION,
+            });
+        }
+        tx.commit()?;
+        Ok(Self { client })
+    }
+
+    /// Store records that are not stored yet, all or none. One that is there already is left
+    /// exactly as it is, whatever this copy says in the fields its id does not cover.
+    pub fn append(&mut self, records: &[Record]) -> Result<Appended, StoreError> {
+        let mut tx = self.client.transaction()?;
+        tx.execute("select pg_advisory_xact_lock($1)", &[&APPEND_LOCK])?;
+        let new = insert(&mut tx, records)?;
+        let high_water = high_water(&mut tx)?;
+        if new > 0 {
+            tx.execute("select pg_notify($1, '')", &[&CHANNEL])?;
+        }
+        tx.commit()?;
+        Ok(Appended { new, high_water })
+    }
+
+    /// One moment of the store: everything read from it agrees.
+    pub fn snapshot(&mut self) -> Result<Snapshot<'_>, StoreError> {
+        let tx = self
+            .client
+            .build_transaction()
+            .isolation_level(IsolationLevel::RepeatableRead)
+            .read_only(true)
+            .start()?;
+        Ok(Snapshot { tx })
+    }
+
+    /// Start hearing about appends. Call it before the first read, so that nothing committed
+    /// between the read and the first [`Store::wait`] goes unheard.
+    pub fn listen(&mut self) -> Result<(), StoreError> {
+        self.client.batch_execute(&format!("listen {CHANNEL}"))?;
+        Ok(())
+    }
+
+    /// Wait until something was appended, or the time is up. True means "look again"; what was
+    /// appended is read from the last cursor, never from the notice.
+    pub fn wait(&mut self, at_most: Duration) -> Result<bool, StoreError> {
+        let mut notices = self.client.notifications();
+        let heard = notices.timeout_iter(at_most).next()?.is_some();
+        // One look covers every notice that is already here.
+        while notices.iter().next()?.is_some() {}
+        Ok(heard)
+    }
+}
+
+/// A repeatable-read view of the store.
+pub struct Snapshot<'a> {
+    tx: Transaction<'a>,
+}
+
+impl Snapshot<'_> {
+    pub fn high_water(&mut self) -> Result<Cursor, StoreError> {
+        high_water(&mut self.tx)
+    }
+
+    /// Which store this is. A cursor means nothing in another one.
+    pub fn generation(&mut self) -> Result<String, StoreError> {
+        Ok(self
+            .tx
+            .query_one("select generation from leash.store", &[])?
+            .get(0))
+    }
+
+    pub fn get(&mut self, id: &RecordId) -> Result<Option<Stored>, StoreError> {
+        let sql = format!("{SELECT} where id = $1");
+        self.tx
+            .query_opt(&sql, &[&id.as_str()])?
+            .map(stored)
+            .transpose()
+    }
+
+    /// Records after a cursor, in the order they were committed.
+    pub fn records_after(&mut self, after: Cursor, limit: i64) -> Result<Vec<Stored>, StoreError> {
+        let sql = format!("{SELECT} where cursor > $1 order by cursor limit $2");
+        self.tx
+            .query(&sql, &[&after.0, &limit])?
+            .into_iter()
+            .map(stored)
+            .collect()
+    }
+}
+
+fn high_water(tx: &mut Transaction) -> Result<Cursor, StoreError> {
+    let row = tx.query_one("select coalesce(max(cursor), 0) from leash.record", &[])?;
+    Ok(Cursor(row.get(0)))
+}
+
+fn insert(tx: &mut Transaction, records: &[Record]) -> Result<usize, StoreError> {
+    if records.is_empty() {
+        return Ok(0);
+    }
+    let rows: Vec<Value> = records
+        .iter()
+        .enumerate()
+        .map(|(n, r)| {
+            json!({
+                "n": n, "id": r.id(), "kind": r.kind, "plane": r.plane.code(), "at": r.at, "seen": r.seen,
+                "host": r.host, "surface": r.producer.surface, "producer_key": r.producer.key,
+                "subject": r.subject, "refs": r.refs, "body": r.body, "raw": r.raw, "source": r.source,
+                "grade": r.grade.code(), "receipt": r.receipt,
+            })
+        })
+        .collect();
+    // As text: the driver's own JSON type would go through another number format.
+    let rows = Value::Array(rows).to_string();
+    let inserted = tx.query(
+        "insert into leash.record (id, kind, plane, at, seen, host, surface, producer_key,
+                                   subject, refs, body, raw, source, grade, receipt)
+         select id, kind, plane, at, seen, host, surface, producer_key,
+                subject, refs, body, raw, source, grade, receipt
+         from jsonb_to_recordset($1::text::jsonb) as r (
+             n bigint, id text, kind text, plane smallint, at timestamptz, seen timestamptz,
+             host text, surface text, producer_key text, subject jsonb, refs jsonb, body jsonb,
+             raw jsonb, source jsonb, grade smallint, receipt jsonb)
+         order by n
+         on conflict (id) do nothing
+         returning id",
+        &[&rows],
+    )?;
+    let new: HashSet<String> = inserted.iter().map(|row| row.get(0)).collect();
+    let mut edges: (Vec<&str>, Vec<i16>, Vec<&str>) = Default::default();
+    for record in records.iter().filter(|r| new.contains(r.id().as_str())) {
+        for r in &record.refs {
+            edges.0.push(record.id().as_str());
+            edges.1.push(r.kind.code());
+            edges.2.push(r.to.as_str());
+        }
+    }
+    tx.execute(
+        "insert into leash.ref (src, kind, dst)
+         select * from unnest($1::text[], $2::smallint[], $3::text[]) on conflict do nothing",
+        &[&edges.0, &edges.1, &edges.2],
+    )?;
+    Ok(new.len())
+}
+
+const SELECT: &str = r#"
+    select cursor, id, kind, plane,
+           to_char(at   at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+           to_char(seen at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+           host, surface, producer_key, subject::text, refs::text, body::text, raw::text,
+           source::text, grade, receipt::text
+    from leash.record"#;
+
+/// Rebuild a record from its row. Its id is worked out again from what was read, so a row that was
+/// changed behind the store's back is reported and not served.
+fn stored(row: Row) -> Result<Stored, StoreError> {
+    let id: String = row.get(1);
+    let damaged = |why: String| StoreError::Damaged {
+        id: id.clone(),
+        why,
+    };
+    let parse = |column: usize| -> Result<Value, StoreError> {
+        match row.get::<_, Option<String>>(column) {
+            Some(text) => serde_json::from_str(&text).map_err(|e| damaged(e.to_string())),
+            None => Ok(Value::Null),
+        }
+    };
+    let plane = Plane::from_code(row.get(3)).map_err(|e| damaged(e.to_string()))?;
+    let grade = Grade::from_code(row.get(14)).map_err(|e| damaged(e.to_string()))?;
+    let record = json!({
+        "id": id, "kind": row.get::<_, String>(2), "plane": plane,
+        "at": row.get::<_, String>(4), "seen": row.get::<_, String>(5),
+        "host": row.get::<_, String>(6),
+        "producer": { "surface": row.get::<_, String>(7), "key": row.get::<_, Option<String>>(8) },
+        "subject": parse(9)?, "refs": parse(10)?, "body": parse(11)?, "raw": parse(12)?,
+        "source": parse(13)?, "grade": grade, "receipt": parse(15)?,
+    });
+    Ok(Stored {
+        cursor: Cursor(row.get(0)),
+        record: serde_json::from_value(record).map_err(|e| damaged(e.to_string()))?,
+    })
+}

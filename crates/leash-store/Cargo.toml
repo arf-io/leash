@@ -3,6 +3,16 @@ name = "leash-store"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+description = "Records, custody and projections in PostgreSQL."
 
 [lints]
 workspace = true
+
+[dependencies]
+leash-model = { path = "../leash-model" }
+postgres = "0.19"
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = "2"
+
+[dev-dependencies]
+proptest = "1"

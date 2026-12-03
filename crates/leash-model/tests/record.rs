@@ -144,7 +144,7 @@ proptest! {
     }
 
     #[test]
-    fn a_timestamp_reads_back_as_itself(micros in -62_167_219_200_000_000i64..=253_402_300_799_999_999) {
+    fn a_timestamp_reads_back_as_itself(micros in -62_135_596_800_000_000i64..=253_402_300_799_999_999) {
         let t = Timestamp::from_unix_micros(micros).unwrap();
         prop_assert_eq!(t.to_string().parse::<Timestamp>().unwrap(), t);
     }

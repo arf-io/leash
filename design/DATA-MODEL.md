@@ -217,32 +217,28 @@ as the same file with confidence *likely*.
 create schema leash;
 
 create table leash.record (
-    id        text primary key,           -- rc_…
-    kind      text not null,
-    plane     smallint not null,          -- 0 intent … 4 proof
-    at        timestamptz not null,
-    seen      timestamptz not null,
-    host      text not null,
-    producer  text not null,
-    subject   jsonb not null,             -- {pack, agent, session, player}
-    body      jsonb not null,
-    raw_blob  text,                       -- bl_…; null when only observed
-    raw_off   bigint, raw_len bigint,
-    source    jsonb,
-    grade     smallint not null,
-    ledger    text, seq bigint, leaf bytea, signed_at timestamptz,
-    cursor    bigint generated always as identity   -- the Live API cursor
+    id           text        primary key,  -- rc_…
+    cursor       bigint      generated always as identity unique,  -- the order of commits
+    kind         text        not null,
+    plane        smallint    not null,     -- 0 intent … 4 proof
+    at           timestamptz not null,
+    seen         timestamptz not null,
+    host         text        not null,
+    surface      text        not null,     -- what the producer watches
+    producer_key text,                     -- the key it signs with
+    subject      jsonb       not null,     -- {pack, agent, session, player}
+    refs         jsonb       not null,     -- [{kind, to}]
+    body         jsonb       not null,
+    raw          jsonb,                    -- {blob, offset, length, slice}; null when only observed
+    source       jsonb,
+    grade        smallint    not null,     -- at capture
+    receipt      jsonb
 );
-create index on leash.record (cursor);
-create index on leash.record ((subject->>'session'), at);
-create index on leash.record (kind, at);
-create index on leash.record (ledger, seq) where seq is not null;
 
-create table leash.ref (                  -- typed edges between records and entities
-    src text not null, kind smallint not null, dst text not null,
+create table leash.ref (                   -- every record's edges, to be walked from either end
+    src text not null references leash.record, kind smallint not null, dst text not null,
     primary key (src, kind, dst)
 );
-create index on leash.ref (dst, kind);
 
 create table leash.blob (id text primary key, bytes bigint not null, manifest text not null, secret boolean not null default false);
 
@@ -263,6 +259,13 @@ create table leash.embedding (...);   -- pgvector, model-scoped
 Column lists for the projections are fixed in M0 by the store track and recorded here in
 the same change. Two rules bind them: every row names the record ids it was derived from,
 and nothing in a projection is not derivable.
+
+The definition is `crates/leash-store/src/schema.sql`. Three rules hold there:
+
+- The database refuses `UPDATE`, `DELETE` and `TRUNCATE` on records and their edges (INV-02).
+- Appends take one lock until they commit, so cursors appear in commit order and a subscriber that
+  has passed a cursor has missed nothing before it (INV-06).
+- A record's id is worked out again when it is read. One that does not match is reported, not served.
 
 `LISTEN/NOTIFY` on record insert drives the Live API's subscriptions on home.
 
