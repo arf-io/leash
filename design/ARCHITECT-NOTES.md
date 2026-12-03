@@ -108,6 +108,23 @@ Rules to hold to:
 10. **What the daemon does not record yet is shown as that.** The store holds "not
     recorded" as its own kind of entry, and a panel bound to one says so; it is never
     drawn as empty.
+11. **A formatter reads its value and the view, and nothing else.** The view is the single
+    values the front end keeps in the store under names that begin with `$` (what is
+    selected, where the cursor stands, the window a list was asked for), and how many rows
+    each list shows. Whatever is formatted is formatted again when the view changes, which
+    is as rare as the operator's keys.
+12. **A row formatter is told the width of its block.** The width of a panel is layout,
+    which the document owns; without it a formatter can neither wrap prose nor fit a path,
+    and the text is cut mid-word at the panel's edge.
+13. **A path that leads nowhere is an error, not a blank.** A value that has arrived has
+    every field its row type has; one that is absent is null. So a `from` that finds
+    nothing in it is a mistake in the map, and drawing it blank would hide the mistake.
+14. **A frame settles in passes.** How many slots a list has depends on the layout, and the
+    layout on what the list holds. The runtime lays out, evaluates, sends, and lays out
+    again at one moment of scene time until a pass sends nothing; only that last pass is
+    the frame. A screen that does not settle is an error with a name, not a flicker.
+15. **A list shows whole rows, and says when it shows fewer than there are.** A slot is
+    made only if it fits; the title of a list that is cut says how many of how many.
 
 ### Why it is this way: what the SDK does
 

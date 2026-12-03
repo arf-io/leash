@@ -27,7 +27,7 @@ window = "$world_window"
 ask = "Terminal"
 
 [query.plan]
-ask = "Plan"
+ask = "Feed"
 
 [query.linked]
 ask = "Linked"
@@ -42,9 +42,10 @@ from = "overview | mast_pack"
 [[bind]]
 element = "mast-cost"
 field = "text"
-from = "overview.spend_today | spend_today"
+from = "overview.spend_today_cents | spend_today"
 
 # ---- the header: who this is, where it runs, how full it is, how sure Leash is -------------
+# who-grade counts the agent's records by grade: what is proven, what is missing.
 
 [[bind]]
 element = "who-id"
@@ -64,12 +65,14 @@ from = "agent.context | context_line"
 [[bind]]
 element = "who-ctx-bar"
 field = "value"
-from = "agent.context.used"
+from = "agent.context.used_tokens"
+empty = 0
 
 [[bind]]
 element = "who-ctx-bar"
 field = "maximum"
-from = "agent.context.limit"
+from = "agent.context.limit_tokens"
+empty = 1
 
 [[bind]]
 element = "who-ctx-b"
@@ -79,9 +82,25 @@ from = "agent.spend | spend_line"
 [[bind]]
 element = "who-grade"
 field = "text"
-from = "agent.capture | capture_lines"
+from = "agent.records_by_grade | grade_counts"
 
 # ---- the feeds: each a block of lines that follows the newest ----------------------------------
+
+# The line over each feed says how many records the feed has, not how many are on screen.
+[[bind]]
+element = "mind-filter"
+field = "text"
+from = "mind | mind_filter"
+
+[[bind]]
+element = "hands-filter"
+field = "text"
+from = "hands | hands_filter"
+
+[[bind]]
+element = "world-filter"
+field = "text"
+from = "world | world_filter"
 
 [[text]]
 element = "mind-list"

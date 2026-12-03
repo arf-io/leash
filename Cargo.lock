@@ -394,6 +394,7 @@ name = "leash-testkit"
 version = "0.1.0"
 dependencies = [
  "pty-process",
+ "rustix",
  "vt100",
 ]
 
@@ -403,6 +404,7 @@ version = "0.1.0"
 dependencies = [
  "leash-api",
  "leash-model",
+ "leash-testkit",
  "nocturne",
  "serde",
  "serde_json",

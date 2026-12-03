@@ -1,6 +1,6 @@
 [package]
 name = "leash-ui"
-description = "The Leash front end: Nocturne host, design tokens, reactive store, binding engine, and screens"
+description = "The Leash front end: the Nocturne host, the design tokens, the reactive store, the binding engine, the screens"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -15,6 +15,9 @@ nocturne = { git = "https://github.com/arf-io/nocturne-sdk.git", rev = "11319d32
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
+
+[dev-dependencies]
+leash-testkit = { path = "../leash-testkit" }
 
 [lints]
 workspace = true

@@ -4,46 +4,46 @@ text
 |                                                                                                                                                                |
 |             tidewatch  ›  pack  ›  rook                                    7 agents  5 live  ⚑ 1   $35.07 today     §        signed ✓✓ forge         14:32:11  |
 |  ──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·────  |
-|  PLACES       ◆ rook   implementer   working            host    studio  macOS        context 182k of 1M · relay   capture ✓ transcript  ✓ wire  ✓ files        |
-|   1  pack     claude code 2.1 · opus-5.5 · effort high  cell    worktree wt/rook-m3  ████▉                                ▪ terminal    ? mmap writes          |
-|               session 3e1a148a · turn 12 · 41 min       control owned · stream-json  spent   $14.90  reported     ledger  §48,107 … §48,211  104 records       |
+|  PLACES       ◆ rook   implementer   working            host    studio               context 182k of 1M · relay 70%   records ✓ 104 signed  ▪ 12 held          |
+|   1  pack     claude code 2.1 · opus-5.5 · effort high  cell    worktree wt/rook-m3  █████▋                                   ? 1 gap                          |
+|               session 3e1a148a                          control owned                spent   $14.90  reported                                                  |
 |   2  agent    ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  |
 |               ╭ MIND · told · thought · said ───────────────────────╮ ╭ HANDS · called · ran ────────────────────╮ ╭ WORLD · changed ───────────────────────╮  |
-|   3  files    │  12 turns   show ❯ ¶ ∴ »   hide Σ        depth full │ │  31 calls   show ƒ $ ↳   only failed ☐   │ │  9 files   show ± ⚙ ⌁ ⎇   hide ignored │  |
-|               │  14:29:02 » ★ marlowe                               │ │                                          │ │                                        │  |
+|   3  files    │  12 records   show ❯ ¶ ∴ »                          │ │  31 records   show ƒ $ ↳                 │ │  9 records   show ± ⚙ ⌁ ⎇              │  |
+|               │  14:29:02 » marlowe  → rook  ✓                      │ │                                          │ │                                        │  |
 |   4  git      │           witness retention first, then the retry.  │ │                                          │ │                                        │  |
 |               │                                                     │ │                                          │ │                                        │  |
-|   5  wire     │  14:29:10 ❯ operator  via marlowe                   │ │                                          │ │                                        │  |
+|   5  wire     │  14:29:10 ❯ operator  ✓                             │ │                                          │ │                                        │  |
 |               │           make the witness retain exact records     │ │                                          │ │                                        │  |
 |   6  proof    │           before it co-signs the head they produce. │ │                                          │ │                                        │  |
-|               │           ✓ §48,131                                 │ │                                          │ │                                        │  |
-|   7  rules    │                                                     │ │                                          │ │                                        │  |
-|               │  14:29:31 ∴ thinking  1.9k tok · summary            │ │                                          │ │                                        │  |
-|   8  chief    │           Retention has to come before the co-sign, │ │                                          │ │                                        │  |
-|               │           or a crash leaves a signed head with no … │ │                                          │ │                                        │  |
-|   9  memory   │                                                     │ │                                          │ │                                        │  |
-|               │  14:30:58 ¶ rook                                    │ │                                          │ │                                        │  |
-|   0  strata   │           I'll move retain() ahead of sign_head()   │ │                                          │ │                                        │  |
-|               │           and fail closed when the mirror is behind │ │                                          │ │                                        │  |
 |               │                                                     │ │                                          │ │                                        │  |
-|               │  14:31:52 » ▲ kepler  → rook                        │ │                                          │ │                                        │  |
+|   7  rules    │  14:29:31 ∴ thinking  ▪                             │ │                                          │ │                                        │  |
+|               │           Retention has to come before the co-sign, │ │                                          │ │                                        │  |
+|   8  chief    │           or a crash leaves a signed head with no … │ │                                          │ │                                        │  |
+|               │                                                     │ │                                          │ │                                        │  |
+|   9  memory   │  14:30:58 ¶ rook  ✓                                 │ │                                          │ │                                        │  |
+|               │           I'll move retain() ahead of sign_head()   │ │                                          │ │                                        │  |
+|   0  strata   │           and fail closed when the mirror is        │ │                                          │ │                                        │  |
+|               │           behind.                                   │ │                                          │ │                                        │  |
+|               │                                                     │ │                                          │ │                                        │  |
+|               │  14:31:52 » kepler  → rook  ✓                       │ │                                          │ │                                        │  |
 |               │           line 212 is the bug: retry drops `proof`. │ │                                          │ │                                        │  |
 |               │                                                     │ │                                          │ │                                        │  |
-|               │  14:32:11 ¶ rook  streaming                         │ │                                          │ │                                        │  |
-|               │           Agreed. Keeping the proof across the retr │ │                                          │ │                                        │  |
-|               │                                                     │ │                                          │ │                                        │  |
+|               │  14:32:11 ¶ rook                                    │ │                                          │ │                                        │  |
+|               │           Agreed. Keeping the proof across the      │ │                                          │ │                                        │  |
+|               │           retry                                     │ │                                          │ │                                        │  |
 |               │                                                     │ │                                          │ │                                        │  |
 |               │                                                     │ │                                          │ │                                        │  |
 |               ╰─────────────────────────────────────────────────────╯ ╰──────────────────────────────────────────╯ ╰────────────────────────────────────────╯  |
-|               ╭ TERMINAL · its own screen, live · T to enter ───────╮ ╭ PLAN · 5 steps ──────────────────────────╮ ╭ LINKED · the selected row, everywhere ─╮  |
-|               │  ● Update(crates/ledger/src/append.rs)              │ │  ✓ read append and witness paths         │ │  ❯ turn 12 prompt          cause       │  |
-|               │    ⎿  Updated with 6 additions and 1 removal        │ │  ✓ retain before co-sign                 │ │  ⇄ x_000805 opus-5.5       cause       │  |
-|               │  ● Bash(cargo test retains_on_retry)                │ │  ▸ keep the proof across a retry         │ │  ƒ Edit append.rs          this        │  |
-|               │    ⎿  Running… (9s · esc to interrupt)              │ │  · end-to-end: mirror behind, then up    │ │  ± 3 files · 2 processes   effect      │  |
-|               │                                                     │ │  · hand to kepler for review             │ │  § §48,207                 proof       │  |
-|               │  ╭────────────────────────────────────────────────╮ │ │                                          │ │                                        │  |
-|               │  │ >                                              │ │ │  from TodoWrite 14:30:58 · 2 revisions   │ │  p pivot to any of these               │  |
-|               │  ╰────────────────────────────────────────────────╯ │ │                                          │ │                                        │  |
+|               ╭ TERMINAL · its own screen, live · T to enter ───────╮ ╭ PLAN ────────────────────────────────────╮ ╭ LINKED · the selected row, everywhere ─╮  |
+|               │  ● Update(crates/ledger/src/append.rs)              │ │  ✓ read append and witness paths         │ │  ❯ turn 12 prompt                cause │  |
+|               │    ⎿  Updated with 6 additions and 1 removal        │ │  ✓ retain before co-sign                 │ │  ⇄ x_000805 opus-5.5             cause │  |
+|               │  ● Bash(cargo test retains_on_retry)                │ │  ▸ keep the proof across a retry         │ │  ƒ Edit append.rs                 this │  |
+|               │    ⎿  Running… (9s · esc to interrupt)              │ │  · end-to-end: mirror behind, then up    │ │  ± 3 files · 2 processes        effect │  |
+|               │                                                     │ │  · hand to kepler for review             │ │  § §48,207                       proof │  |
+|               │                                                     │ │                                          │ │                                        │  |
+|               │                                                     │ │                                          │ │                                        │  |
+|               │                                                     │ │                                          │ │                                        │  |
 |               ╰─────────────────────────────────────────────────────╯ ╰──────────────────────────────────────────╯ ╰────────────────────────────────────────╯  |
 |  ╭ SAY ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮  |
 |  │ ❯ @rook                                        ▏                                                                steer · queue · interrupt   tab mode     │  |
@@ -53,46 +53,46 @@ ink
 0: 160x000000
 1: 13x000000 9xb4bfd6 5x394258 4xb4bfd6 5x394258 4xeef2fb 36x000000 1xeef2fb 9x68748f 1x7fe0c0 7x68748f 3xe88a9a 3x000000 1x68748f 5xeef2fb 6x68748f 5x000000 1x7fd1a6 7x000000 8x68748f 2x7fe0c0 6x68748f 9x000000 8xb4bfd6 2x000000
 2: 2x000000 156x252c3d 2x000000
-3: 2x000000 6x394258 7x000000 6x6ed5ab 14x68748f 10x7fe0c0 12x000000 8x394258 6xb4bfd6 7x68748f 8x000000 8x394258 4xeef2fb 6x68748f 9x394258 2x000000 8x394258 29x7fd1a6 8x000000
-4: 2x000000 11x68748f 2x000000 40xb4bfd6 2x000000 8x394258 8xb4bfd6 11x68748f 2x000000 5x6ed5ab 22x252c3d 2x000000 8x394258 14xb4bfd6 13xe2b46a 10x000000
-5: 15x000000 35x68748f 7x000000 8x394258 5x7fe0c0 14x68748f 2x000000 8x394258 6xeef2fb 10x68748f 5x000000 8x394258 17xb4bfd6 13x68748f 7x000000
+3: 2x000000 6x394258 7x000000 6x6ed5ab 14x68748f 10x7fe0c0 12x000000 8x394258 6xb4bfd6 15x000000 8x394258 4xeef2fb 6x68748f 12x394258 3x000000 8x394258 14x7fd1a6 11xb4bfd6 8x000000
+4: 2x000000 11x68748f 2x000000 40xb4bfd6 2x000000 8x394258 19xb4bfd6 2x000000 6x6ed5ab 25x252c3d 2x000000 8x394258 9xe2b46a 24x000000
+5: 15x000000 16x68748f 26x000000 8x394258 5x7fe0c0 16x000000 8x394258 6xeef2fb 10x68748f 50x000000
 6: 2x000000 3x0a0d14 8xeef2fb 2x000000 143x252c3d 2x000000
 7: 15x000000 1x252c3d 30xb4bfd6 24x252c3d 1x000000 1x252c3d 22xb4bfd6 21x252c3d 1x000000 1x252c3d 17xb4bfd6 24x252c3d 2x000000
-8: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 8x68748f 8x394258 7xb4bfd6 23x394258 4x7fe0c0 1x000000 1x252c3d 1x000000 1x252c3d 2x000000 8x68748f 8x394258 5xb4bfd6 16x394258 3x000000 1x252c3d 1x000000 1x252c3d 2x000000 7x68748f 8x394258 7xb4bfd6 15x394258 1x000000 1x252c3d 2x000000
-9: 15x000000 1x252c3d 2x000000 9x394258 11xeef2fb 31x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+8: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 10x68748f 8x394258 7xb4bfd6 26x000000 1x252c3d 1x000000 1x252c3d 2x000000 10x68748f 8x394258 5xb4bfd6 17x000000 1x252c3d 1x000000 1x252c3d 2x000000 9x68748f 8x394258 7xb4bfd6 14x000000 1x252c3d 2x000000
+9: 15x000000 1x252c3d 2x000000 9x394258 9xeef2fb 8x68748f 3x7fd1a6 22x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 10: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 49xb4bfd6 2x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 11: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-12: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 9x394258 10xeef2fb 13x68748f 19x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+12: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 9x394258 10xeef2fb 3x7fd1a6 29x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 13: 15x000000 1x252c3d 2x000000 46xeef2fb 5x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 14: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 50xeef2fb 1x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-15: 15x000000 1x252c3d 2x000000 9x68748f 9x7fd1a6 33x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-16: 2x000000 11x68748f 2x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-17: 15x000000 1x252c3d 2x000000 9x394258 10x68748f 20x394258 12x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+15: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+16: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 9x394258 10x68748f 3xb4bfd6 29x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+17: 15x000000 1x252c3d 2x000000 50x68748f 1x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 18: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 50x68748f 1x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-19: 15x000000 1x252c3d 2x000000 50x68748f 1x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-20: 2x000000 11x68748f 2x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-21: 15x000000 1x252c3d 2x000000 9x394258 6x6ed5ab 36x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-22: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 48xb4bfd6 3x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-23: 15x000000 1x252c3d 2x000000 50xb4bfd6 1x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+19: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+20: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 9x394258 6xb4bfd6 3x7fd1a6 33x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+21: 15x000000 1x252c3d 2x000000 48xb4bfd6 3x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+22: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 43xb4bfd6 8x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+23: 15x000000 1x252c3d 2x000000 16xb4bfd6 35x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 24: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-25: 15x000000 1x252c3d 2x000000 9x394258 2xeef2fb 8x6cc9fd 8x68748f 24x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+25: 15x000000 1x252c3d 2x000000 9x394258 8xeef2fb 8x68748f 3x7fd1a6 23x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 26: 15x000000 1x252c3d 2x000000 50xb4bfd6 1x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 27: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-28: 15x000000 1x252c3d 2x000000 9x394258 6x6ed5ab 11x7fe0c0 25x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-29: 15x000000 1x252c3d 2x000000 50xeef2fb 1x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-30: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+28: 15x000000 1x252c3d 2x000000 9x394258 6xb4bfd6 36x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+29: 15x000000 1x252c3d 2x000000 45xb4bfd6 6x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+30: 15x000000 1x252c3d 2x000000 14xb4bfd6 37x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 31: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 32: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 33: 15x000000 55x252c3d 1x000000 44x252c3d 1x000000 42x252c3d 2x000000
-34: 15x000000 1x252c3d 46xb4bfd6 8x252c3d 1x000000 1x252c3d 16xb4bfd6 27x252c3d 1x000000 1x252c3d 39xb4bfd6 2x252c3d 2x000000
-35: 15x000000 1x252c3d 2x000000 2xd97757 35xb4bfd6 14x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x7fd1a6 29x68748f 9x000000 1x252c3d 1x000000 1x252c3d 2x000000 2xeef2fb 14xb4bfd6 15x394258 7x000000 1x252c3d 2x000000
-36: 15x000000 1x252c3d 2x000000 43x68748f 8x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x7fd1a6 21x68748f 17x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x6fb7e9 17xb4bfd6 12x394258 7x000000 1x252c3d 2x000000
-37: 15x000000 1x252c3d 2x000000 2xd97757 33xb4bfd6 16x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x7fe0c0 29xeef2fb 9x000000 1x252c3d 1x000000 1x252c3d 2x000000 2xb9a3f5 14xeef2fb 14x7fe0c0 8x000000 1x252c3d 2x000000
-38: 15x000000 1x252c3d 2x000000 14x68748f 23x394258 14x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x394258 34xb4bfd6 4x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x7fe0c0 21xb4bfd6 9x394258 6x000000 1x252c3d 2x000000
-39: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x394258 25xb4bfd6 13x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x7fd1a6 7xb4bfd6 22x394258 7x000000 1x252c3d 2x000000
-40: 15x000000 1x252c3d 2x000000 50x394258 1x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
-41: 15x000000 1x252c3d 2x000000 4x394258 44xb4bfd6 2x394258 1x000000 1x252c3d 1x000000 1x252c3d 2x000000 5x394258 9xb9a3f5 23x394258 3x000000 1x252c3d 1x000000 1x252c3d 2x000000 1xb4bfd6 22x394258 15x000000 1x252c3d 2x000000
-42: 15x000000 1x252c3d 2x000000 50x394258 1x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+34: 15x000000 1x252c3d 46xb4bfd6 8x252c3d 1x000000 1x252c3d 6xb4bfd6 37x252c3d 1x000000 1x252c3d 39xb4bfd6 2x252c3d 2x000000
+35: 15x000000 1x252c3d 2x000000 37xb4bfd6 14x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x7fd1a6 29xb4bfd6 9x000000 1x252c3d 1x000000 1x252c3d 2x000000 2xeef2fb 30xb4bfd6 5x68748f 1x000000 1x252c3d 2x000000
+36: 15x000000 1x252c3d 2x000000 43xb4bfd6 8x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x7fd1a6 21xb4bfd6 17x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x6fb7e9 30xb4bfd6 5x68748f 1x000000 1x252c3d 2x000000
+37: 15x000000 1x252c3d 2x000000 35xb4bfd6 16x000000 1x252c3d 1x000000 1x252c3d 2x000000 2xeef2fb 29xb4bfd6 9x000000 1x252c3d 1x000000 1x252c3d 2x000000 2xb9a3f5 31xb4bfd6 4x68748f 1x000000 1x252c3d 2x000000
+38: 15x000000 1x252c3d 2x000000 37xb4bfd6 14x000000 1x252c3d 1x000000 1x252c3d 2x000000 36x68748f 4x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x7fe0c0 29xb4bfd6 6x68748f 1x000000 1x252c3d 2x000000
+39: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 2x000000 27x68748f 13x000000 1x252c3d 1x000000 1x252c3d 2x000000 2x7fd1a6 30xb4bfd6 5x68748f 1x000000 1x252c3d 2x000000
+40: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+41: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
+42: 15x000000 1x252c3d 53x000000 1x252c3d 1x000000 1x252c3d 42x000000 1x252c3d 1x000000 1x252c3d 40x000000 1x252c3d 2x000000
 43: 15x000000 55x252c3d 1x000000 44x252c3d 1x000000 42x252c3d 2x000000
 44: 2x000000 1x252c3d 5x68748f 150x252c3d 2x000000
 45: 2x000000 1x252c3d 1x000000 2x68748f 5x6ed5ab 40x000000 1x0a0d14 64x000000 5x7fe0c0 23x394258 3x68748f 5x394258 5x000000 1x252c3d 2x000000
@@ -103,7 +103,7 @@ ground
 1: 160x0a0d14
 2: 160x0a0d14
 3: 160x0a0d14
-4: 86x0a0d14 27x151a26 47x0a0d14
+4: 86x0a0d14 31x151a26 43x0a0d14
 5: 160x0a0d14
 6: 2x0a0d14 3x7fe0c0 155x0a0d14
 7: 15x0a0d14 55x0d111a 1x0a0d14 44x0d111a 1x0a0d14 42x0d111a 2x0a0d14

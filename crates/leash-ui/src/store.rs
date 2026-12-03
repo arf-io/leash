@@ -48,6 +48,30 @@ impl Value {
         )
     }
 
+    /// A value from JSON, as rows arrive from the Live API. A whole number is an integer and
+    /// any other number a float; a number JSON can carry but an `f64` cannot is null.
+    pub fn from_json(json: &serde_json::Value) -> Value {
+        match json {
+            serde_json::Value::Null => Value::Null,
+            serde_json::Value::Bool(flag) => Value::Bool(*flag),
+            serde_json::Value::Number(number) => match (number.as_i64(), number.as_f64()) {
+                (Some(whole), _) => Value::Int(whole),
+                (None, Some(float)) if float.is_finite() => Value::Float(float),
+                _ => Value::Null,
+            },
+            serde_json::Value::String(text) => Value::text(text),
+            serde_json::Value::Array(items) => {
+                Value::List(items.iter().map(Value::from_json).collect())
+            }
+            serde_json::Value::Object(fields) => Value::Record(
+                fields
+                    .iter()
+                    .map(|(name, value)| (Arc::from(name.as_str()), Value::from_json(value)))
+                    .collect(),
+            ),
+        }
+    }
+
     /// The value at a path of field names and list positions below this one.
     pub fn at(&self, path: &[&str]) -> Option<&Value> {
         path.iter().try_fold(self, |value, step| match value {
@@ -353,6 +377,13 @@ impl Store {
         }
     }
 
+    /// Whether a view variable (a name beginning with `$`) was dropped after version `seen`.
+    pub fn dropped_view_since(&self, seen: u64) -> bool {
+        self.dropped
+            .iter()
+            .any(|(name, &at)| name.starts_with('$') && at > seen)
+    }
+
     /// Apply one delta, whole or not at all, and return the store's version after it.
     ///
     /// What counts is where the delta ends, not the steps it took: a delta that leaves a name
@@ -582,6 +613,25 @@ mod tests {
         assert_eq!(lane.at(&["model", "cost"]).unwrap().kind(), "a number");
         assert_eq!(lane.at(&["model", "limit"]).unwrap().kind(), "null");
         assert_eq!(Value::Int(1).kind(), "an integer");
+    }
+
+    #[test]
+    fn a_value_is_made_from_json_with_whole_numbers_as_integers() {
+        let json: serde_json::Value =
+            serde_json::from_str(r#"{"name":"rook","ordinal":0,"cost":14.9,"live":true,"cell":null,"activity":[2,4],"big":18446744073709551615}"#).unwrap();
+        let value = Value::from_json(&json);
+        assert_eq!(value.at(&["name"]), Some(&Value::text("rook")));
+        assert_eq!(value.at(&["ordinal"]), Some(&Value::Int(0)));
+        assert_eq!(value.at(&["cost"]), Some(&Value::Float(14.9)));
+        assert_eq!(value.at(&["live"]), Some(&Value::Bool(true)));
+        assert_eq!(value.at(&["cell"]), Some(&Value::Null));
+        assert_eq!(value.at(&["activity", "1"]), Some(&Value::Int(4)));
+        assert_eq!(
+            value.at(&["big"]),
+            Some(&Value::Float(18446744073709551615.0)),
+            "past i64 it is a float"
+        );
+        assert!(value.is_finite());
     }
 
     #[test]

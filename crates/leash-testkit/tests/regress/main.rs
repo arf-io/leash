@@ -77,3 +77,79 @@ fn r2_5_no_cell_holds_a_control_character() {
 // no test noticed a write that bypassed the neighbour file) are held by the two
 // `write_through` tests in src/golden.rs: the failure has to be injected below the public
 // interface, since a full disk cannot be arranged from here.
+
+mod pty {
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    use leash_testkit::pty::{PtyError, PtySession};
+
+    const NO_ENV: [(&str, &str); 0] = [];
+
+    fn shell(script: &str) -> PtySession {
+        PtySession::start("/bin/sh", &["-c", script], &NO_ENV, (60, 6)).expect("the shell starts")
+    }
+
+    /// Whether any process on this machine was started with this text in its command line.
+    fn running(marker: &str) -> bool {
+        let listed = Command::new("/bin/ps")
+            .args(["-ax", "-o", "command"])
+            .output()
+            .expect("ps runs");
+        String::from_utf8_lossy(&listed.stdout)
+            .lines()
+            .any(|line| line.contains(marker))
+    }
+
+    /// Review r7, finding 5: finish() did not end while a program kept printing. Its drain
+    /// loop never looked at the clock, so `yes` with a one-second deadline was still running
+    /// after fifteen, and the unbounded channel grew with every line.
+    #[test]
+    fn r7_5_a_program_that_prints_without_end_is_stopped_at_its_deadline() {
+        let session = shell("yes leash");
+        let started = Instant::now();
+        let error = session
+            .finish(Duration::from_secs(1))
+            .expect_err("yes never ends by itself");
+        assert!(matches!(error, PtyError::StillRunning { .. }), "{error}");
+        assert!(
+            started.elapsed() < Duration::from_secs(6),
+            "finish took {:?} for a deadline of one second",
+            started.elapsed()
+        );
+    }
+
+    /// Review r7, finding 6: dropping a session killed only the program itself, so a shell
+    /// that ignores its terminal's hang-up left what it had started running.
+    #[test]
+    fn r7_6_dropping_a_session_ends_everything_the_program_started() {
+        // A sleep no other test or program would ask for, so it can be found by its length.
+        let length = 90_000 + std::process::id() % 9_000;
+        let marker = format!("sleep {length}");
+        let mut session = shell(&format!("trap '' HUP; sleep {length} & echo started; wait"));
+        session
+            .wait_for_text(Duration::from_secs(20), "started")
+            .expect("the shell has started its sleep");
+        assert!(
+            running(&marker),
+            "the sleep is running while the session is"
+        );
+        drop(session);
+        let gone_by = Instant::now() + Duration::from_secs(5);
+        while running(&marker) && Instant::now() < gone_by {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(!running(&marker), "`{marker}` outlived its session");
+    }
+
+    /// Review r7, finding 7: the program started in whatever folder the test runner was in,
+    /// so a test could depend on it.
+    #[test]
+    fn r7_7_the_program_starts_in_the_root_folder() {
+        let mut session = shell("pwd; echo that-is-all; read line");
+        let frame = session
+            .wait_for_text(Duration::from_secs(20), "that-is-all")
+            .expect("the folder is printed");
+        assert_eq!(frame.text()[0].trim_end(), "/");
+    }
+}

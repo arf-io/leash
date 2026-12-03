@@ -52,7 +52,7 @@
       "marks": [
        {
         "bucket": 449033831,
-        "kind": "msg"
+        "kind": "message"
        },
        {
         "bucket": 449033848,
@@ -60,11 +60,11 @@
        },
        {
         "bucket": 449033857,
-        "kind": "memory"
+        "kind": "memory.item"
        },
        {
         "bucket": 449033871,
-        "kind": "msg"
+        "kind": "message"
        },
        {
         "bucket": 449033880,
@@ -113,43 +113,43 @@
        },
        {
         "bucket": 449033835,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033837,
-        "kind": "think"
+        "kind": "thinking"
        },
        {
         "bucket": 449033840,
-        "kind": "tool"
+        "kind": "tool.call"
        },
        {
         "bucket": 449033843,
-        "kind": "tool"
+        "kind": "tool.call"
        },
        {
         "bucket": 449033846,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033850,
-        "kind": "think"
+        "kind": "thinking"
        },
        {
         "bucket": 449033853,
-        "kind": "tool"
+        "kind": "tool.call"
        },
        {
         "bucket": 449033857,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033861,
-        "kind": "think"
+        "kind": "thinking"
        },
        {
         "bucket": 449033865,
-        "kind": "edit"
+        "kind": "fs.observation"
        },
        {
         "bucket": 449033868,
@@ -157,15 +157,15 @@
        },
        {
         "bucket": 449033870,
-        "kind": "result"
+        "kind": "tool.result"
        },
        {
         "bucket": 449033873,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033876,
-        "kind": "edit"
+        "kind": "fs.observation"
        },
        {
         "bucket": 449033878,
@@ -173,7 +173,7 @@
        },
        {
         "bucket": 449033880,
-        "kind": "wire"
+        "kind": "exchange.request"
        }
       ]
      }
@@ -214,11 +214,11 @@
       "marks": [
        {
         "bucket": 449033831,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033832,
-        "kind": "tool"
+        "kind": "tool.call"
        },
        {
         "bucket": 449033836,
@@ -226,31 +226,31 @@
        },
        {
         "bucket": 449033841,
-        "kind": "result"
+        "kind": "tool.result"
        },
        {
         "bucket": 449033844,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033847,
-        "kind": "tool"
+        "kind": "tool.call"
        },
        {
         "bucket": 449033851,
-        "kind": "think"
+        "kind": "thinking"
        },
        {
         "bucket": 449033855,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033860,
-        "kind": "tool"
+        "kind": "tool.call"
        },
        {
         "bucket": 449033865,
-        "kind": "edit"
+        "kind": "fs.observation"
        },
        {
         "bucket": 449033869,
@@ -258,15 +258,15 @@
        },
        {
         "bucket": 449033872,
-        "kind": "result"
+        "kind": "tool.result"
        },
        {
         "bucket": 449033875,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033879,
-        "kind": "hold"
+        "kind": "hold.opened"
        }
       ]
      }
@@ -307,23 +307,23 @@
       "marks": [
        {
         "bucket": 449033838,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033840,
-        "kind": "tool"
+        "kind": "tool.call"
        },
        {
         "bucket": 449033845,
-        "kind": "tool"
+        "kind": "tool.call"
        },
        {
         "bucket": 449033849,
-        "kind": "think"
+        "kind": "thinking"
        },
        {
         "bucket": 449033854,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033858,
@@ -331,11 +331,11 @@
        },
        {
         "bucket": 449033863,
-        "kind": "tool"
+        "kind": "tool.call"
        },
        {
         "bucket": 449033867,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033874,
@@ -343,7 +343,7 @@
        },
        {
         "bucket": 449033877,
-        "kind": "msg"
+        "kind": "message"
        }
       ]
      }
@@ -384,11 +384,11 @@
       "marks": [
        {
         "bucket": 449033842,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033845,
-        "kind": "edit"
+        "kind": "fs.observation"
        },
        {
         "bucket": 449033849,
@@ -396,11 +396,11 @@
        },
        {
         "bucket": 449033852,
-        "kind": "result"
+        "kind": "tool.result"
        },
        {
         "bucket": 449033866,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033869,
@@ -408,7 +408,7 @@
        },
        {
         "bucket": 449033880,
-        "kind": "result"
+        "kind": "tool.result"
        }
       ]
      }
@@ -449,11 +449,11 @@
       "marks": [
        {
         "bucket": 449033831,
-        "kind": "wire"
+        "kind": "exchange.request"
        },
        {
         "bucket": 449033832,
-        "kind": "edit"
+        "kind": "fs.observation"
        },
        {
         "bucket": 449033836,
@@ -502,7 +502,7 @@
        },
        {
         "bucket": 449033834,
-        "kind": "result"
+        "kind": "tool.result"
        },
        {
         "bucket": 449033839,
@@ -510,7 +510,7 @@
        },
        {
         "bucket": 449033846,
-        "kind": "result"
+        "kind": "tool.result"
        },
        {
         "bucket": 449033851,
@@ -522,7 +522,7 @@
        },
        {
         "bucket": 449033862,
-        "kind": "result"
+        "kind": "tool.result"
        },
        {
         "bucket": 449033868,
@@ -530,7 +530,7 @@
        },
        {
         "bucket": 449033874,
-        "kind": "result"
+        "kind": "tool.result"
        },
        {
         "bucket": 449033879,

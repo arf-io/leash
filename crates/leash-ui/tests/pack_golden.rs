@@ -1,0 +1,333 @@
+//! T0.5: the Pack screen, drawn by leash-ui from the sample world through the binding engine
+//! and the Nocturne host, held against its golden frames.
+//!
+//! The goldens at 124 x 38 and 160 x 48 are the mock's own frames, so passing here means the
+//! product draws the mock cell for cell. The store is filled from the sample world as the
+//! Pack screen's queries return it (leash-testkit's `sample/tidewatch/pack.json`).
+//!
+//! What is drawn from the store today: the lanes of the Score and two fields of the
+//! masthead. The rest of the screen (the Moment, the Hold strip, the lens, the composer) is
+//! still the document's own content, and is bound as its queries arrive.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use leash_testkit::cells::Frame;
+use leash_testkit::golden::{Accepted, GoldenKey, Goldens, Motion};
+use leash_ui::bind::load::Screen;
+use leash_ui::format;
+use leash_ui::host::ManualClock;
+use leash_ui::runtime::Runtime;
+use leash_ui::store::{Change, SortKey, Store, Value};
+use serde_json::Value as Json;
+
+const SCENE: &str = include_str!("../../../screens/pack/pack.scene.json");
+const PACK: &str = include_str!("../../../screens/pack/pack.pack.json");
+const MAP: &str = include_str!("../../../screens/pack/pack.bind.toml");
+const SAMPLE: &str = include_str!("../../leash-testkit/sample/tidewatch/pack.json");
+
+fn name(text: &str) -> Arc<str> {
+    Arc::from(text)
+}
+
+/// The sample world in a store: the two queries' results and the view the mock was drawn in.
+fn sample_world() -> Store {
+    let sample: Json = serde_json::from_str(SAMPLE).expect("the sample is JSON");
+    let queries = &sample["queries"];
+    let lanes = &queries["lanes"];
+    let rows = lanes["rows"]
+        .as_array()
+        .expect("the lanes are rows")
+        .iter()
+        .map(|row| {
+            let key = row["key"].as_str().expect("a row has a key");
+            let sort = row["sort"].as_str().expect("a row has a sort key");
+            (
+                name(key),
+                SortKey::new(sort.as_bytes()),
+                Value::from_json(&row["row"]),
+            )
+        })
+        .collect();
+    let single = |variable: &str, value: &Json| Change::Single {
+        name: name(variable),
+        value: Value::from_json(value),
+    };
+    let mut store = Store::new();
+    store
+        .apply(&[
+            single("overview", &queries["overview"]["single"]),
+            Change::Snapshot {
+                name: name("lanes"),
+                rows,
+                total: lanes["total"].as_u64().unwrap(),
+                before: lanes["before"].as_u64().unwrap(),
+            },
+            single("$selected", &sample["view"]["selected"]),
+            single("$cursor_bucket", &sample["view"]["cursor_bucket"]),
+            single("$score_first_bucket", &lanes["score"]["first_bucket"]),
+            single("$score_buckets", &lanes["score"]["buckets"]),
+            single("$score_bucket_s", &lanes["score"]["bucket_s"]),
+        ])
+        .expect("the sample world is a sound delta");
+    store
+}
+
+fn goldens() -> Goldens {
+    let screens = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../screens");
+    Goldens::new(
+        screens,
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("golden-evidence"),
+    )
+}
+
+/// Open the Pack screen, draw it at each of the three golden moments, and check each frame.
+fn check_at(size: (u16, u16)) {
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).unwrap_or_else(|faults| {
+        panic!(
+            "screens/pack does not load:\n{}",
+            faults
+                .iter()
+                .map(|fault| fault.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    });
+    let mut runtime =
+        Runtime::open(screen, format::all()).expect("the Pack screen opens in a scene");
+    let store = sample_world();
+    let mut clock = ManualClock::new(0);
+    let mut failures = Vec::new();
+    for time_ms in [0u64, 900, 4500] {
+        clock.set(time_ms * 1000);
+        let drawn = runtime
+            .frame(&store, &clock, size)
+            .expect("the frame is drawn");
+        let frame = Frame::from_dump(&drawn.to_dump_text()).expect("the host's dump is a frame");
+        assert!(
+            runtime.faults().is_empty(),
+            "the sample world is drawn without a fault: {:?}",
+            runtime.faults()
+        );
+        let key = GoldenKey::new("pack", "pack", "tidewatch", size, time_ms, Motion::Full)
+            .expect("a golden's key");
+        if accepting() {
+            // Accepting a frame is a person's act: run with LEASH_GOLDEN=accept, look at what
+            // changed, and put the changed goldens up for review. CI never sets it.
+            match goldens().accept(&key, &frame) {
+                Ok(Accepted::Unchanged) => {}
+                Ok(outcome) => println!("golden {key}: accepted ({outcome:?})"),
+                Err(error) => failures.push(error.to_string()),
+            }
+        } else if let Err(failure) = goldens().check(&key, &frame) {
+            failures.push(failure.to_string());
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Whether this run accepts the frames it draws as the goldens, in place of checking them.
+fn accepting() -> bool {
+    std::env::var_os("LEASH_GOLDEN").is_some_and(|value| value == "accept")
+}
+
+#[test]
+fn the_pack_screen_at_160x48_is_the_mock_cell_for_cell() {
+    check_at((160, 48));
+}
+
+#[test]
+fn the_pack_screen_at_124x38_is_the_mock_cell_for_cell() {
+    check_at((124, 38));
+}
+
+#[test]
+fn the_pack_screen_at_84x26_matches_its_golden() {
+    check_at((84, 26));
+}
+
+#[test]
+fn a_frame_drawn_twice_from_the_same_store_and_time_is_the_same_frame() {
+    // INV-23, through the whole front end: two runtimes, the same store, the same moments.
+    let draw = || {
+        let screen =
+            Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+        let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+        let store = sample_world();
+        let mut clock = ManualClock::new(0);
+        [0u64, 900_000, 4_500_000].map(|time_us| {
+            clock.set(time_us);
+            runtime
+                .frame(&store, &clock, (160, 48))
+                .expect("the frame is drawn")
+                .to_dump_text()
+        })
+    };
+    assert_eq!(draw(), draw());
+}
+
+#[test]
+fn moving_the_selection_changes_the_frame_only_where_the_selection_shows() {
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+    let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+    let mut store = sample_world();
+    let clock = ManualClock::new(4_500_000);
+    let before = Frame::from_dump(
+        &runtime
+            .frame(&store, &clock, (160, 48))
+            .unwrap()
+            .to_dump_text(),
+    )
+    .unwrap();
+    store
+        .apply(&[Change::Single {
+            name: name("$selected"),
+            value: Value::text("ag_vesper"),
+        }])
+        .unwrap();
+    let after = Frame::from_dump(
+        &runtime
+            .frame(&store, &clock, (160, 48))
+            .unwrap()
+            .to_dump_text(),
+    )
+    .unwrap();
+
+    let Some(leash_testkit::cells::Difference::Cells(changed)) =
+        leash_testkit::cells::compare(&before, &after)
+    else {
+        panic!("moving the selection must change the frame, and not its size")
+    };
+    // Lanes are three rows each from row 6: rook is the second lane, vesper the third. The
+    // bar is one column; the name is nine. Nothing else on the screen may move.
+    let rows: Vec<u16> = {
+        let mut rows: Vec<u16> = changed.iter().map(|cell| cell.y).collect();
+        rows.dedup();
+        rows
+    };
+    assert_eq!(
+        rows.len(),
+        4,
+        "two lines of bar in each of two lanes, the name on the first of each: rows {rows:?}"
+    );
+    assert!(
+        changed.len() <= 2 * (2 + 9),
+        "{} cells changed",
+        changed.len()
+    );
+}
+
+#[test]
+fn the_pack_screen_is_drawn_from_an_empty_store_without_a_refusal() {
+    // Review r7, finding 1, on the real host. Nothing has arrived, so every bound field takes
+    // what is empty for it, and the scene has to accept every one of those values: a value it
+    // refuses would refuse the whole frame, and the screen would never draw.
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+    let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+    let drawn = runtime
+        .frame(&Store::new(), &ManualClock::new(4_500_000), (160, 48))
+        .expect("an empty store is drawn, not refused");
+    assert!(runtime.faults().is_empty(), "{:?}", runtime.faults());
+    let rows = Frame::from_dump(&drawn.to_dump_text())
+        .expect("the host's dump is a frame")
+        .text();
+
+    // What is bound shows nothing of the document's sample content: no counts in the
+    // masthead, no spend, no lanes, and no title that counts lanes it has not got.
+    let masthead = &rows[1];
+    assert!(
+        !masthead.contains("agents") && !masthead.contains("35.07"),
+        "{masthead}"
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.contains("SCORE") || row.contains("lanes ·")),
+        "the Score's panel has no title until its lanes arrive: {:?}",
+        rows.get(3)
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.contains("marlowe") && row.contains("listening")),
+        "no lane is drawn"
+    );
+}
+
+#[test]
+fn a_recorded_session_replays_into_a_fresh_scene_as_the_same_frames() {
+    // Rule 7 of the binding design: everything the engine sends is a plain scene command, so
+    // the document, its pack and the record of what was sent are the whole session.
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+    let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+    runtime.record();
+    let mut store = sample_world();
+    let mut clock = ManualClock::new(0);
+    let mut drawn = Vec::new();
+    // A session: the screen arrives, the operator moves the selection, a lane's tokens move.
+    for (time_us, change) in [
+        (0u64, None),
+        (900_000, None),
+        (
+            2_000_000,
+            Some(Change::Single {
+                name: name("$selected"),
+                value: Value::text("ag_vesper"),
+            }),
+        ),
+        (
+            4_500_000,
+            Some(Change::Single {
+                name: name("$cursor_bucket"),
+                value: Value::Int(449_033_860),
+            }),
+        ),
+    ] {
+        if let Some(change) = change {
+            store.apply(&[change]).unwrap();
+        }
+        clock.set(time_us);
+        drawn.push((
+            time_us,
+            runtime
+                .frame(&store, &clock, (160, 48))
+                .expect("the frame is drawn")
+                .to_dump_text(),
+        ));
+    }
+    let record = runtime.recorded().to_vec();
+    assert!(
+        record.len() >= 3,
+        "the lanes, then two changes of view: {} transactions",
+        record.len()
+    );
+
+    // Replay: a fresh scene, the same document and pack, no store, no engine, no formatters.
+    let mut host = leash_ui::host::SceneHost::new().expect("a scene host");
+    host.load_document_with_packs(SCENE, &[PACK])
+        .expect("the document loads");
+    let mut clock = ManualClock::new(0);
+    let mut sent = record.iter().peekable();
+    for (time_us, expected) in &drawn {
+        while let Some(transaction) = sent.next_if(|transaction| transaction.at_us <= *time_us) {
+            clock.set(transaction.at_us);
+            host.step_render(&clock, (160, 48))
+                .expect("the scene is laid out");
+            host.apply_commands(&transaction.commands)
+                .expect("a recorded transaction is taken");
+        }
+        clock.set(*time_us);
+        let replayed = host
+            .step_render(&clock, (160, 48))
+            .expect("the replayed frame is drawn")
+            .to_dump_text();
+        assert!(
+            replayed == *expected,
+            "the replayed frame at {time_us} us is not the frame that was drawn"
+        );
+    }
+    assert!(
+        sent.next().is_none(),
+        "every recorded transaction was replayed"
+    );
+}

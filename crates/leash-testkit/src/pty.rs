@@ -29,6 +29,9 @@ use crate::cells::{Cell, Frame, Rgb};
 pub const DEFAULT_INK: u32 = 0xc0c0c0;
 pub const DEFAULT_GROUND: u32 = 0x000000;
 
+/// How many chunks of a program's output are held before the reader waits for them to be read.
+const READ_AHEAD: usize = 64;
+
 /// Why a session could not do what was asked.
 #[derive(Debug)]
 pub enum PtyError {
@@ -104,6 +107,11 @@ pub struct PtySession {
     output: Receiver<Vec<u8>>,
     screen: vt100::Parser,
     ended: bool,
+    /// The program's process group: it is made a session leader, so the group's id is its own.
+    group: rustix::process::Pid,
+    /// Whether the group has been killed, and whether the program has been waited for.
+    ended_group: bool,
+    reaped: bool,
 }
 
 impl PtySession {
@@ -134,7 +142,8 @@ impl PtySession {
         pty.resize(pty_process::Size::new(rows, columns))
             .map_err(io_error("sizing the pseudo-terminal"))?;
         let mut command = pty_process::blocking::Command::new(program.as_ref());
-        command = command.args(arguments).env_clear();
+        // The program starts in the root folder, so no test passes because of where it was run.
+        command = command.args(arguments).env_clear().current_dir("/");
         for (name, value) in [
             ("PATH", "/usr/bin:/bin"),
             ("HOME", "/"),
@@ -154,7 +163,9 @@ impl PtySession {
         // The terminal is read on its own thread, so a wait can give up at its deadline.
         let pty = Arc::new(pty);
         let reader = Arc::clone(&pty);
-        let (send, output) = mpsc::channel();
+        // The channel is bounded: a program that prints without end is held back by its own
+        // terminal once this side stops reading, and memory does not grow with its output.
+        let (send, output) = mpsc::sync_channel(READ_AHEAD);
         thread::spawn(move || {
             let mut buffer = [0u8; 8192];
             // A read fails when the program has closed the terminal: that is the end.
@@ -166,10 +177,13 @@ impl PtySession {
         });
         Ok(PtySession {
             pty,
+            group: rustix::process::Pid::from_child(&child),
             child,
             output,
             screen: vt100::Parser::new(rows, columns, 0),
             ended: false,
+            ended_group: false,
+            reaped: false,
         })
     }
 
@@ -277,24 +291,36 @@ impl PtySession {
     }
 
     /// Wait for the program to end, reading what it still writes, and return how it ended
-    /// with the last screen. A program that outlives the deadline is killed and reported.
+    /// with the last screen. A program that outlives the deadline is killed and reported,
+    /// however much it is printing.
     pub fn finish(mut self, within: Duration) -> Result<(ExitStatus, Frame), PtyError> {
-        let started = Instant::now();
+        let deadline = Instant::now() + within;
         loop {
-            while let Ok(bytes) = self.output.try_recv() {
-                self.screen.process(&bytes);
+            // Read what has arrived, but look at the clock while doing it: a program that
+            // prints without end must not keep this loop from its deadline.
+            while Instant::now() < deadline {
+                match self.output.try_recv() {
+                    Ok(bytes) => self.screen.process(&bytes),
+                    Err(_) => break,
+                }
             }
             match self.child.try_wait() {
                 Ok(Some(status)) => {
-                    // The program has ended; take what its terminal still holds.
-                    while let Ok(bytes) = self.output.recv_timeout(Duration::from_millis(200)) {
+                    // The program has ended; take what its terminal still holds, for a moment
+                    // and no longer, since something it started may still be writing.
+                    let until = Instant::now() + Duration::from_millis(200);
+                    while let Ok(bytes) = self
+                        .output
+                        .recv_timeout(until.saturating_duration_since(Instant::now()))
+                    {
                         self.screen.process(&bytes);
                     }
+                    self.reaped = true;
+                    self.end_group();
                     return Ok((status, self.screen()));
                 }
-                Ok(None) if started.elapsed() >= within => {
-                    let _ = self.child.kill();
-                    let _ = self.child.wait();
+                Ok(None) if Instant::now() >= deadline => {
+                    self.end_group();
                     return Err(PtyError::StillRunning { waited: within });
                 }
                 Ok(None) => thread::sleep(Duration::from_millis(5)),
@@ -307,16 +333,37 @@ impl PtySession {
             }
         }
     }
+
+    /// End everything the program started: it leads its own process group, and the whole
+    /// group is killed, so a shell that ignores its terminal's hang-up and what it left in
+    /// the background go with it.
+    fn end_group(&mut self) {
+        if !self.ended_group {
+            self.ended_group = true;
+            let _ = rustix::process::kill_process_group(self.group, rustix::process::Signal::KILL);
+        }
+        if !self.reaped {
+            self.reaped = true;
+            // A program that is ending waits for its terminal to take what it has written, and
+            // the reader waits for room in the channel. So what it wrote is read, and thrown
+            // away, until it has gone: waiting for it without reading would wait for ever.
+            let until = Instant::now() + Duration::from_secs(5);
+            loop {
+                while self.output.try_recv().is_ok() {}
+                match self.child.try_wait() {
+                    Ok(None) if Instant::now() < until => thread::sleep(Duration::from_millis(2)),
+                    _ => break,
+                }
+            }
+        }
+    }
 }
 
 impl Drop for PtySession {
-    /// A session that is dropped takes its program with it, so a failed test leaves nothing
-    /// running.
+    /// A session that is dropped takes its program, and everything the program started, with
+    /// it, so a failed test leaves nothing running.
     fn drop(&mut self) {
-        if let Ok(None) = self.child.try_wait() {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-        }
+        self.end_group();
     }
 }
 
