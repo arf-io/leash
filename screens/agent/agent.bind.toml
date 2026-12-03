@@ -65,11 +65,13 @@ from = "agent.context | context_line"
 element = "who-ctx-bar"
 field = "value"
 from = "agent.context.used"
+empty = 0
 
 [[bind]]
 element = "who-ctx-bar"
 field = "maximum"
 from = "agent.context.limit"
+empty = 1
 
 [[bind]]
 element = "who-ctx-b"

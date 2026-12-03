@@ -167,6 +167,15 @@ fn bind(element: &str, op: &str, field: &str, from: &str) -> Bind {
         op: op.into(),
         field: field.into(),
         from: From::parse(from).unwrap(),
+        empty: None,
+    }
+}
+
+/// A binding to a field that is not text, which has to say what is empty there.
+fn bind_or(element: &str, op: &str, field: &str, from: &str, empty: Json) -> Bind {
+    Bind {
+        empty: Some(empty),
+        ..bind(element, op, field, from)
     }
 }
 
@@ -176,6 +185,7 @@ fn lanes() -> Repeat {
         op: op.into(),
         field: "text".into(),
         from: From::parse(from).unwrap(),
+        empty: None,
     };
     Repeat {
         template: "lane".into(),
@@ -191,6 +201,8 @@ fn lanes() -> Repeat {
 /// An engine, a scene and a store, stepped a frame at a time.
 struct Desk {
     map: BindMap,
+    /// The faults of the frame last drawn, as text.
+    faults: Vec<String>,
     engine: Engine,
     scene: Scene,
     store: Store,
@@ -201,6 +213,7 @@ impl Desk {
     fn new(map: BindMap) -> Desk {
         Desk {
             map: map.clone(),
+            faults: Vec::new(),
             engine: Engine::new(map, formatters()),
             scene: Scene::default(),
             store: Store::new(),
@@ -215,6 +228,7 @@ impl Desk {
             .evaluate(&self.store, &Pack, &self.fits)
             .expect("the frame evaluates");
         let commands = batch.commands.clone();
+        self.faults = batch.faults.iter().map(|fault| fault.to_string()).collect();
         self.scene.apply(&commands);
         self.engine.commit(batch);
         commands
@@ -244,7 +258,7 @@ fn scalars() -> BindMap {
             ),
             bind("mast-name", "label", "text", "overview.name"),
             bind("mast-holds", "label", "text", "holds.open"),
-            bind("mast-bar", "progress", "value", "overview.spend"),
+            bind_or("mast-bar", "progress", "value", "overview.spend", json!(0)),
             bind("rail-place", "label", "text", "$place"),
         ],
         repeats: vec![],
@@ -280,8 +294,8 @@ fn before_anything_arrives_a_bound_field_is_blank_and_never_the_documents_sample
     }
     assert_eq!(
         desk.scene.field("mast-bar", "value"),
-        Some(&Json::Null),
-        "a field that is not text is reset to its default"
+        Some(&json!(0)),
+        "a field that is not text takes what its binding says is empty"
     );
     assert_eq!(
         desk.frame(),
@@ -439,14 +453,13 @@ fn a_frame_that_cannot_be_worked_out_is_refused_and_says_which_binding() {
     );
     assert_eq!(
         refused(
-            vec![bind("a", "label", "text", "overview | thousands")],
-            value(Value::text("many"))
-        ),
-        "`a.text` from `overview | thousands`: `thousands` takes an integer, not text"
-    );
-    assert_eq!(
-        refused(
-            vec![bind("a", "progress", "value", "overview | lane_ident")],
+            vec![bind_or(
+                "a",
+                "progress",
+                "value",
+                "overview | lane_ident",
+                json!(0)
+            )],
             value(lane("rook", 1, 1))
         ),
         "`a.value` from `overview | lane_ident`: coloured lines go only to a `text` field"
@@ -1072,6 +1085,7 @@ fn a_formatter_reads_the_view_and_what_it_formatted_is_drawn_again_when_the_view
         op: "label".into(),
         field: "text".into(),
         from: From::parse(". | lane_bar").unwrap(),
+        empty: None,
     }];
     let mut desk = Desk::new(BindMap {
         texts: vec![],
@@ -1131,7 +1145,7 @@ fn a_formatter_reads_the_view_and_what_it_formatted_is_drawn_again_when_the_view
 }
 
 #[test]
-fn a_path_that_leads_nowhere_in_a_value_that_has_arrived_is_refused_not_drawn_blank() {
+fn a_path_that_leads_nowhere_in_a_value_that_has_arrived_fails_its_cell_and_is_not_drawn_blank() {
     // Found by the first Pack golden: the map read `overview.spend_today`, the row has
     // `spend_today_cents`, and the masthead drew twelve blank cells where the spend belongs.
     let mut desk = Desk::new(BindMap {
@@ -1144,15 +1158,22 @@ fn a_path_that_leads_nowhere_in_a_value_that_has_arrived_is_refused_not_drawn_bl
         1,
         "before the overview arrives the field is blank"
     );
+    assert_eq!(desk.faults, Vec::<String>::new());
     desk.store
         .apply(&[Change::Single {
             name: name("overview"),
             value: Value::record([("spend_today_cents", Value::Int(3507))]),
         }])
         .unwrap();
+    desk.frame();
     assert_eq!(
-        desk.refused().to_string(),
-        "`cost.text` from `overview.spend_today`: the value has no such field"
+        desk.faults,
+        ["`cost.text` from `overview.spend_today`: the value has no such field"]
+    );
+    assert_eq!(
+        desk.scene.field("cost", "text"),
+        Some(&json!(FAILED)),
+        "the cell says it failed; it is not blank"
     );
 
     // A field that is there and null is absent, not a mistake: it is drawn blank.
@@ -1163,9 +1184,12 @@ fn a_path_that_leads_nowhere_in_a_value_that_has_arrived_is_refused_not_drawn_bl
         }])
         .unwrap();
     desk.frame();
-    assert_eq!(desk.scene.field("cost", "text"), Some(&json!("")));
+    assert_eq!(
+        (desk.scene.field("cost", "text"), desk.faults.len()),
+        (Some(&json!("")), 0)
+    );
 
-    // The same inside a repeat.
+    // The same inside a repeat: the one part fails, in every lane, and the others are drawn.
     let mut lanes = lanes();
     lanes.binds[1].from = From::parse(".tokens_total | thousands").unwrap();
     let mut desk = Desk::new(BindMap {
@@ -1184,9 +1208,18 @@ fn a_path_that_leads_nowhere_in_a_value_that_has_arrived_is_refused_not_drawn_bl
             upsert("rook", 1, lane("rook", 1, 1)),
         ])
         .unwrap();
+    desk.frame();
     assert_eq!(
-        desk.refused().to_string(),
-        "`toks.text` of `lane` from `.tokens_total | thousands`: the value has no such field"
+        desk.faults,
+        ["`toks.text` of `lane` from `.tokens_total | thousands`: the value has no such field"]
+    );
+    assert_eq!(
+        desk.scene.field("lane-0-toks", "text"),
+        Some(&json!(FAILED))
+    );
+    assert_eq!(
+        desk.scene.field("lane-0-who", "text"),
+        Some(&json!("◆ rook"))
     );
 }
 
@@ -1296,10 +1329,13 @@ fn a_collection_read_as_a_scalar_is_its_counts() {
             before: 0,
         }])
         .unwrap();
+    wrong.frame();
     assert_eq!(
-        wrong.refused().to_string(),
-        "`x.text` from `lanes.rows`: the value has no such field"
+        wrong.faults,
+        ["`x.text` from `lanes.rows`: the value has no such field"],
+        "a collection's counts are total, before and held, and nothing else"
     );
+    assert_eq!(wrong.scene.field("x", "text"), Some(&json!(FAILED)));
 }
 
 #[test]
@@ -1318,6 +1354,7 @@ fn a_formatter_is_told_the_key_of_its_row_and_a_scalar_has_none() {
         op: "label".into(),
         field: "text".into(),
         from: From::parse(". | key_and_pick").unwrap(),
+        empty: None,
     }];
     let mut desk = Desk::new(BindMap {
         texts: vec![],
@@ -1359,4 +1396,194 @@ fn a_formatter_is_told_the_key_of_its_row_and_a_scalar_has_none() {
         Some(&json!("no row")),
         "a scalar is no row, whatever is selected"
     );
+}
+
+#[test]
+fn a_value_its_formatter_refuses_fails_its_own_cell_and_the_rest_of_the_frame_is_drawn() {
+    let mut desk = Desk::new(BindMap {
+        texts: vec![],
+        binds: vec![
+            bind("count", "label", "text", "overview.count | thousands"),
+            bind("name", "label", "text", "overview.name"),
+        ],
+        repeats: vec![lanes()],
+    });
+    let bad_lane = Value::record([
+        ("name", Value::Bool(true)),
+        ("hue", Value::Int(1)),
+        ("tokens", Value::Int(96000)),
+    ]);
+    desk.store
+        .apply(&[
+            Change::Single {
+                name: name("overview"),
+                value: Value::record([
+                    ("count", Value::text("many")),
+                    ("name", Value::text("tidewatch")),
+                ]),
+            },
+            Change::Snapshot {
+                name: name("lanes"),
+                rows: vec![],
+                total: 0,
+                before: 0,
+            },
+            upsert("rook", 1, lane("rook", 0x7fe0c0, 182000)),
+            upsert("vesper", 2, bad_lane),
+        ])
+        .unwrap();
+    desk.frame();
+    assert_eq!(
+        desk.faults,
+        [
+            "`who.text` of `lane` from `. | lane_ident`: a lane has a name and a hue",
+            "`count.text` from `overview.count | thousands`: `thousands` takes an integer, not text"
+        ]
+    );
+    // The two cells that failed say so; everything else is as it should be.
+    assert_eq!(desk.scene.field("count", "text"), Some(&json!(FAILED)));
+    assert_eq!(desk.scene.field("lane-1-who", "text"), Some(&json!(FAILED)));
+    assert_eq!(desk.scene.field("lane-1-who", "spans"), Some(&json!([])));
+    assert_eq!(desk.scene.field("name", "text"), Some(&json!("tidewatch")));
+    assert_eq!(
+        desk.scene.field("lane-0-who", "text"),
+        Some(&json!("◆ rook"))
+    );
+    assert_eq!(
+        desk.scene.field("lane-1-toks", "text"),
+        Some(&json!("96,000"))
+    );
+    // The scene took the frame, so nothing is stuck: the next frame has nothing to send.
+    assert_eq!(desk.frame(), Vec::<Json>::new());
+}
+
+#[test]
+fn a_feed_row_its_formatter_refuses_is_one_failed_line_among_the_others() {
+    let mut desk = feed_desk();
+    let bad = Change::Upsert {
+        name: name("hands"),
+        key: name("b"),
+        sort: SortKey::new(&[2]),
+        value: Value::record([("text", Value::Int(7))]),
+    };
+    desk.store
+        .apply(&[
+            Change::Snapshot {
+                name: name("hands"),
+                rows: vec![],
+                total: 0,
+                before: 0,
+            },
+            call("read", 1, false),
+            bad,
+            call("push", 3, false),
+        ])
+        .unwrap();
+    desk.frame();
+    assert_eq!(
+        desk.scene.field("hands-list", "text"),
+        Some(&json!(format!("ƒ read\n{FAILED}\nƒ push")))
+    );
+    assert_eq!(
+        desk.faults,
+        ["text block `hands-list` over `hands`: a feed row has text"]
+    );
+}
+
+#[test]
+fn a_field_that_is_not_text_takes_its_bindings_empty_and_one_without_is_refused() {
+    let map = |empty: Option<Json>| BindMap {
+        texts: vec![],
+        binds: vec![Bind {
+            empty,
+            ..bind("bar", "progress", "value", "overview.used")
+        }],
+        repeats: vec![],
+    };
+    // Nothing has arrived, then the surface is not recorded, then the value is null.
+    let mut desk = Desk::new(map(Some(json!(0))));
+    assert_eq!(
+        desk.frame(),
+        [json!({"op": "progress", "id": "bar", "value": 0})]
+    );
+    desk.store
+        .apply(&[Change::NotRecorded {
+            name: name("overview"),
+            surface: name("usage"),
+        }])
+        .unwrap();
+    assert_eq!(
+        desk.frame(),
+        Vec::<Json>::new(),
+        "still empty, so nothing is sent"
+    );
+    desk.store
+        .apply(&[Change::Single {
+            name: name("overview"),
+            value: Value::record([("used", Value::Int(182))]),
+        }])
+        .unwrap();
+    assert_eq!(
+        desk.frame(),
+        [json!({"op": "progress", "id": "bar", "value": 182})]
+    );
+    desk.store
+        .apply(&[Change::Single {
+            name: name("overview"),
+            value: Value::record([("used", Value::Null)]),
+        }])
+        .unwrap();
+    assert_eq!(
+        desk.frame(),
+        [json!({"op": "progress", "id": "bar", "value": 0})]
+    );
+
+    let desk = Desk::new(map(None));
+    assert_eq!(desk.refused().to_string(), "`bar.value` from `overview.used`: the field is not text, and the binding does not say what is empty there");
+}
+
+#[test]
+fn no_control_character_reaches_the_scene_through_any_kind_of_binding() {
+    let hostile = "a\u{1b}[2Jb\nc\u{9b}d\u{0}";
+    let mut formatters = formatters();
+    formatters.add("as_object", |value, _| {
+        let Value::Text(text) = value else {
+            return Err("text".into());
+        };
+        Ok(Formatted::Field(
+            json!({ "text": &**text, "parts": [&**text] }),
+        ))
+    });
+    let mut desk = Desk::new(BindMap {
+        texts: vec![],
+        binds: vec![
+            bind("plain", "label", "text", "overview.name"),
+            bind("stock", "label", "text", "overview.name | text"),
+            bind_or(
+                "nested",
+                "panel",
+                "title",
+                "overview.name | as_object",
+                json!({}),
+            ),
+        ],
+        repeats: vec![],
+    });
+    desk.engine = Engine::new(desk.engine_map(), formatters);
+    desk.store
+        .apply(&[Change::Single {
+            name: name("overview"),
+            value: Value::record([("name", Value::text(hostile))]),
+        }])
+        .unwrap();
+    let sent = serde_json::to_string(&desk.frame()).unwrap();
+    let cleaned = "a\u{fffd}[2Jb\u{fffd}c\u{fffd}d\u{fffd}";
+    assert_eq!(desk.scene.field("plain", "text"), Some(&json!(cleaned)));
+    assert_eq!(desk.scene.field("stock", "text"), Some(&json!(cleaned)));
+    assert_eq!(
+        desk.scene.field("nested", "title"),
+        Some(&json!({ "text": cleaned, "parts": [cleaned] }))
+    );
+    // serde writes a control character as an escape beginning `\u00`; none is in what was sent.
+    assert!(!sent.contains("\\u00") && !sent.contains("\\n"), "{sent}");
 }

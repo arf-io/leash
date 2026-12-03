@@ -74,6 +74,8 @@ pub struct Runtime {
     pack: Option<String>,
     /// The rows each template says an instance has, used until a real slot can be measured.
     declared_rows: BTreeMap<String, usize>,
+    /// What could not be shown in the frame last drawn.
+    faults: Vec<EngineError>,
 }
 
 impl Runtime {
@@ -111,7 +113,14 @@ impl Runtime {
             engine: Engine::new(screen.map, formatters),
             pack,
             declared_rows,
+            faults: Vec::new(),
         })
+    }
+
+    /// What could not be shown in the frame last drawn. Each fault failed its own cell, which
+    /// is drawn as failed; the rest of the frame is as it should be.
+    pub fn faults(&self) -> &[EngineError] {
+        &self.faults
     }
 
     /// The host, for input and for what only the scene knows.
@@ -126,6 +135,7 @@ impl Runtime {
         clock: &dyn Clock,
         size: (u16, u16),
     ) -> Result<FrameDump, RuntimeError> {
+        self.faults.clear();
         for _ in 0..PASSES {
             let frame = self.host.step_render(clock, size)?;
             let batch = {
@@ -136,6 +146,7 @@ impl Runtime {
                 };
                 self.engine.evaluate(store, &scene, &scene)?
             };
+            self.faults.extend(batch.faults.iter().cloned());
             if batch.commands.is_empty() {
                 self.engine.commit(batch);
                 return Ok(frame);

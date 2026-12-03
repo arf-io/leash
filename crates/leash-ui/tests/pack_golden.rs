@@ -104,6 +104,11 @@ fn check_at(size: (u16, u16)) {
             .frame(&store, &clock, size)
             .expect("the frame is drawn");
         let frame = Frame::from_dump(&drawn.to_dump_text()).expect("the host's dump is a frame");
+        assert!(
+            runtime.faults().is_empty(),
+            "the sample world is drawn without a fault: {:?}",
+            runtime.faults()
+        );
         let key = GoldenKey::new("pack", "pack", "tidewatch", size, time_ms, Motion::Full)
             .expect("a golden's key");
         if accepting() {
@@ -209,5 +214,42 @@ fn moving_the_selection_changes_the_frame_only_where_the_selection_shows() {
         changed.len() <= 2 * (2 + 9),
         "{} cells changed",
         changed.len()
+    );
+}
+
+#[test]
+fn the_pack_screen_is_drawn_from_an_empty_store_without_a_refusal() {
+    // Review r7, finding 1, on the real host. Nothing has arrived, so every bound field takes
+    // what is empty for it, and the scene has to accept every one of those values: a value it
+    // refuses would refuse the whole frame, and the screen would never draw.
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+    let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+    let drawn = runtime
+        .frame(&Store::new(), &ManualClock::new(4_500_000), (160, 48))
+        .expect("an empty store is drawn, not refused");
+    assert!(runtime.faults().is_empty(), "{:?}", runtime.faults());
+    let rows = Frame::from_dump(&drawn.to_dump_text())
+        .expect("the host's dump is a frame")
+        .text();
+
+    // What is bound shows nothing of the document's sample content: no counts in the
+    // masthead, no spend, no lanes, and no title that counts lanes it has not got.
+    let masthead = &rows[1];
+    assert!(
+        !masthead.contains("agents") && !masthead.contains("35.07"),
+        "{masthead}"
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.contains("SCORE") || row.contains("lanes ·")),
+        "the Score's panel has no title until its lanes arrive: {:?}",
+        rows.get(3)
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.contains("marlowe") && row.contains("listening")),
+        "no lane is drawn"
     );
 }

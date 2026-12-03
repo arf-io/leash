@@ -48,6 +48,8 @@ struct BindEntry {
     element: String,
     field: String,
     from: String,
+    #[serde(default)]
+    empty: Option<toml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -67,6 +69,8 @@ struct PartEntry {
     part: String,
     field: String,
     from: String,
+    #[serde(default)]
+    empty: Option<toml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -235,6 +239,17 @@ impl Screen {
                     "a query's name is a lowercase letter, then letters, digits or `_`".into(),
                 );
             }
+            // A window is a view variable; anything else would be read as one and never found.
+            if let Some(window) = query.window.as_deref() {
+                if !window.strip_prefix('$').is_some_and(is_word) {
+                    fault(
+                        &format!("query `{name}`"),
+                        format!(
+                            "`window` names a view variable, as `$name`, and `{window}` is not one"
+                        ),
+                    );
+                }
+            }
             if query.ask.is_empty() {
                 fault(
                     &format!("query `{name}`"),
@@ -294,6 +309,7 @@ impl Screen {
                             op: op.clone(),
                             field: entry.field.clone(),
                             from,
+                            empty: empty_of(&at, &entry.field, &entry.empty, &mut faults),
                         });
                     }
                 }
@@ -347,10 +363,26 @@ impl Screen {
                                 op: op.clone(),
                                 field: bind.field.clone(),
                                 from,
+                                empty: empty_of(&at, &bind.field, &bind.empty, &mut faults),
                             });
                         }
                     }
                     None => {}
+                }
+            }
+            // Two entries writing one field of one part would fight every frame.
+            let mut written: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+            for bind in &entry.bind {
+                *written
+                    .entry((bind.part.as_str(), bind.field.as_str()))
+                    .or_default() += 1;
+            }
+            for ((part, field), count) in written {
+                if count > 1 {
+                    faults.push(Fault {
+                        at: at.clone(),
+                        why: format!("`{part}.{field}` is bound {count} times"),
+                    });
                 }
             }
             out.repeats.push(Repeat {
@@ -432,6 +464,45 @@ impl Screen {
         } else {
             Err(faults)
         }
+    }
+}
+
+/// What a binding says its field takes when there is no value. A field that is not `text`
+/// must say; a `text` field is blank and must not.
+fn empty_of(
+    at: &str,
+    field: &str,
+    empty: &Option<toml::Value>,
+    faults: &mut Vec<Fault>,
+) -> Option<Json> {
+    let mut fault = |why: String| {
+        faults.push(Fault {
+            at: at.to_string(),
+            why,
+        })
+    };
+    match (field == "text", empty) {
+        (true, None) => None,
+        (true, Some(_)) => {
+            fault(
+                "a `text` field is blank when there is no value; `empty` is for other fields"
+                    .into(),
+            );
+            None
+        }
+        (false, None) => {
+            fault(format!(
+                "binds `{field}`, which is not text, and does not say what it takes when there is no value: add `empty = …`"
+            ));
+            None
+        }
+        (false, Some(value)) => match serde_json::to_value(value) {
+            Ok(json) => Some(json),
+            Err(error) => {
+                fault(format!("`empty` cannot be given to the scene: {error}"));
+                None
+            }
+        },
     }
 }
 

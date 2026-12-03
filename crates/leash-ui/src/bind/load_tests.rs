@@ -84,6 +84,7 @@ over = "lanes"
   [[repeat.bind]]
   field = "role"
   from = ".role"
+  empty = "lane"
 
 [[text]]
 element = "feed"
@@ -417,4 +418,49 @@ fn a_document_or_pack_that_is_not_what_it_should_be_is_refused() {
     );
     // A screen with nothing bound is a screen: a document alone loads.
     assert!(Screen::load(SCENE, None, "", &formatters()).is_ok());
+}
+
+#[test]
+fn a_binding_to_a_field_that_is_not_text_must_say_what_is_empty_and_a_text_binding_must_not() {
+    // Review r7, finding 1.
+    assert_eq!(
+        planted("field = \"text\"\nfrom = \"overview.name\"", "field = \"value\"\nfrom = \"overview.name\""),
+        ["bind 1 (title.value): binds `value`, which is not text, and does not say what it takes when there is no value: add `empty = …`"]
+    );
+    assert_eq!(
+        planted("  empty = \"lane\"\n", ""),
+        ["repeat 1 (lane), bind 2 (.role): binds `role`, which is not text, and does not say what it takes when there is no value: add `empty = …`"]
+    );
+    assert_eq!(
+        planted("from = \"overview.name\"", "from = \"overview.name\"\nempty = \"\""),
+        ["bind 1 (title.text): a `text` field is blank when there is no value; `empty` is for other fields"]
+    );
+    let screen =
+        Screen::load(SCENE, Some(PACK), MAP, &formatters()).expect("the small screen is sound");
+    assert_eq!(
+        screen.map.repeats[0].binds[1].empty,
+        Some(Json::String("lane".into()))
+    );
+    assert_eq!(screen.map.binds[0].empty, None);
+}
+
+#[test]
+fn a_field_bound_twice_in_one_part_of_a_repeat_is_refused() {
+    // Review r7, finding 4.
+    let twice = "  [[repeat.bind]]\n  part = \"who\"\n  field = \"text\"\n  from = \".name\"\n  [[repeat.bind]]\n  field = \"role\"";
+    assert_eq!(
+        planted("  [[repeat.bind]]\n  field = \"role\"", twice),
+        ["repeat 1 (lane): `who.text` is bound 2 times"]
+    );
+}
+
+#[test]
+fn a_window_that_is_not_a_view_variable_is_refused() {
+    // Review r7, finding 7.
+    for wrong in ["lanes window", "lanes_window", "$", "$Lanes"] {
+        assert_eq!(
+            planted("window = \"$lanes_window\"", &format!("window = \"{wrong}\"")),
+            [format!("query `lanes`: `window` names a view variable, as `$name`, and `{wrong}` is not one")]
+        );
+    }
 }
