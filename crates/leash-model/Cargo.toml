@@ -1,9 +1,12 @@
 [package]
 name = "leash-model"
-version = "0.1.0"
-edition = "2021"
-publish = false
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
 description = "The types every part of Leash shares: ids, records, kinds, planes and grades. No I/O."
+
+[lints]
+workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
