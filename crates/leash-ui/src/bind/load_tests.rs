@@ -23,12 +23,16 @@ fn formatters() -> Formatters {
         "spark_points",
         "lane_dim_ink",
         "lane_tokens",
-        "feed_row",
         "agent_ident",
         "agent_where",
         "context_line",
         "spend_line",
         "capture_lines",
+    ] {
+        formatters.add(name, |_| Ok(Formatted::Field(Json::Null)));
+    }
+    for name in [
+        "feed_row",
         "mind_row",
         "hands_row",
         "world_row",
@@ -36,7 +40,7 @@ fn formatters() -> Formatters {
         "plan_row",
         "link_row",
     ] {
-        formatters.add(name, |_| Ok(Formatted::Field(Json::Null)));
+        formatters.add_row(name, |_, _| Ok(Vec::new()));
     }
     formatters
 }
@@ -314,7 +318,7 @@ fn a_text_block_that_is_not_on_a_text_effect_or_has_no_formatter_is_refused_by_i
     );
     assert_eq!(
         planted("format = \"feed_row\"", "format = \"rows\""),
-        ["text 1 (feed): there is no formatter `rows`"]
+        ["text 1 (feed): there is no row formatter `rows`"]
     );
     assert_eq!(
         planted("over = \"hands\"", "over = \"world\""),
@@ -351,7 +355,7 @@ fn every_fault_is_reported_not_only_the_first() {
         [
             "bind 1 (heading.text): the document has no element `heading`",
             "repeat 1 (lane), bind 1 (name.text): the template has no part `name`",
-            "text 1 (feed): there is no formatter `rows`"
+            "text 1 (feed): there is no row formatter `rows`"
         ]
     );
 }

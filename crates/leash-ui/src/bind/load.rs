@@ -382,8 +382,8 @@ impl Screen {
                     entry.element
                 )),
             }
-            if formatters.get(&entry.format).is_none() {
-                fault(format!("there is no formatter `{}`", entry.format));
+            if formatters.get_row(&entry.format).is_none() {
+                fault(format!("there is no row formatter `{}`", entry.format));
             }
             let follow = match entry.follow.as_deref() {
                 None | Some("end") => Follow::End,

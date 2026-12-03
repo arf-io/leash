@@ -49,9 +49,17 @@ pub enum Formatted {
 /// A formatter: pure, a store value in and a field's value out (rule 4).
 pub type Formatter = fn(&Value) -> Result<Formatted, String>;
 
-/// The formatters a binding map may name.
+/// A row formatter: pure, one row of a text block in and its lines out. It is told how many
+/// columns the block has, so prose is wrapped or fitted by the formatter and never cut
+/// mid-word at the panel's edge. A row gives at least one line.
+pub type RowFormatter = fn(&Value, usize) -> Result<Vec<Line>, String>;
+
+/// The formatters a binding map may name: those of a field, and those of a text block's row.
 #[derive(Clone, Default)]
-pub struct Formatters(BTreeMap<&'static str, Formatter>);
+pub struct Formatters {
+    fields: BTreeMap<&'static str, Formatter>,
+    rows: BTreeMap<&'static str, RowFormatter>,
+}
 
 impl Formatters {
     /// The formatters every screen has: `text` and `thousands`.
@@ -75,13 +83,22 @@ impl Formatters {
         formatters
     }
 
-    /// Add a formatter, or replace the one of that name.
+    /// Add a field formatter, or replace the one of that name.
     pub fn add(&mut self, name: &'static str, formatter: Formatter) {
-        self.0.insert(name, formatter);
+        self.fields.insert(name, formatter);
     }
 
     pub fn get(&self, name: &str) -> Option<Formatter> {
-        self.0.get(name).copied()
+        self.fields.get(name).copied()
+    }
+
+    /// Add a row formatter, or replace the one of that name.
+    pub fn add_row(&mut self, name: &'static str, formatter: RowFormatter) {
+        self.rows.insert(name, formatter);
+    }
+
+    pub fn get_row(&self, name: &str) -> Option<RowFormatter> {
+        self.rows.get(name).copied()
     }
 }
 
@@ -160,7 +177,7 @@ pub struct TextBlock {
     pub element: String,
     /// The name of the collection in the store.
     pub over: String,
-    /// The formatter of one row. It must give lines.
+    /// The row formatter of one row.
     pub formatter: String,
     pub follow: Follow,
 }
@@ -185,8 +202,8 @@ pub trait Templates {
 pub trait Layout {
     fn capacity(&self, repeat: &Repeat) -> usize;
 
-    /// How many lines of text an element shows.
-    fn lines(&self, element: &str) -> usize;
+    /// The room an element has for text: its columns and its lines.
+    fn area(&self, element: &str) -> (usize, usize);
 }
 
 /// Why a frame's commands could not be worked out. Nothing is sent and nothing is changed.
@@ -250,8 +267,8 @@ struct State {
     shown: BTreeMap<String, BTreeMap<String, Json>>,
     /// How many slots each repeat has, in the order of the map's repeats.
     slots: Vec<usize>,
-    /// How many lines each text block had room for, in the order of the map's blocks.
-    room: Vec<Option<usize>>,
+    /// The columns and lines each text block had room for, in the order of the map's blocks.
+    room: Vec<Option<(usize, usize)>>,
 }
 
 impl State {
@@ -562,16 +579,16 @@ impl Frame<'_> {
         layout: &dyn Layout,
     ) -> Result<(), EngineError> {
         let binding = || format!("text block `{}` over `{}`", block.element, block.over);
-        let room = layout.lines(&block.element);
+        let (columns, room) = layout.area(&block.element);
         let unchanged = self
             .engine
             .state
             .seen
             .is_some_and(|seen| !self.store.changed_since(&block.over, seen));
-        if unchanged && self.next.room[index] == Some(room) {
+        if unchanged && self.next.room[index] == Some((columns, room)) {
             return Ok(());
         }
-        self.next.room[index] = Some(room);
+        self.next.room[index] = Some((columns, room));
         let rows = match self.store.entry(&block.over) {
             Some(Entry::Rows(rows)) => rows.rows(),
             None => return self.show(&block.element, TEXT_EFFECT, TEXT, Shown::Nothing, &binding),
@@ -595,7 +612,7 @@ impl Frame<'_> {
         let formatter = self
             .engine
             .formatters
-            .get(&block.formatter)
+            .get_row(&block.formatter)
             .ok_or_else(|| EngineError::NoFormatter {
                 binding: binding(),
                 formatter: block.formatter.clone(),
@@ -614,18 +631,12 @@ impl Frame<'_> {
         };
         let mut lines: Vec<Line> = Vec::new();
         for row in near {
-            match formatter(&row.value).map_err(|why| EngineError::Formatter {
-                binding: binding(),
-                why,
-            })? {
-                Formatted::Lines(more) => lines.extend(more),
-                Formatted::Field(_) => {
-                    return Err(EngineError::Formatter {
-                        binding: binding(),
-                        why: format!("`{}` must give lines for a text block", block.formatter),
-                    })
-                }
-            }
+            lines.extend(
+                formatter(&row.value, columns).map_err(|why| EngineError::Formatter {
+                    binding: binding(),
+                    why,
+                })?,
+            );
         }
         if lines.len() > room {
             match block.follow {

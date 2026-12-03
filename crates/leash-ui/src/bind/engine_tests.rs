@@ -112,15 +112,16 @@ impl Templates for Pack {
     }
 }
 
-struct Fits(Cell<usize>, Cell<usize>);
+/// How many slots fit, how many lines a block has, and how many columns.
+struct Fits(Cell<usize>, Cell<usize>, Cell<usize>);
 
 impl Layout for Fits {
     fn capacity(&self, _: &Repeat) -> usize {
         self.0.get()
     }
 
-    fn lines(&self, _: &str) -> usize {
-        self.1.get()
+    fn area(&self, _: &str) -> (usize, usize) {
+        (self.2.get(), self.1.get())
     }
 }
 
@@ -201,7 +202,7 @@ impl Desk {
             engine: Engine::new(map, formatters()),
             scene: Scene::default(),
             store: Store::new(),
-            fits: Fits(Cell::new(4), Cell::new(3)),
+            fits: Fits(Cell::new(4), Cell::new(3), Cell::new(40)),
         }
     }
 
@@ -811,18 +812,28 @@ fn feed() -> BindMap {
     }
 }
 
-/// A feed row: one line for a call, two for a result.
+/// A feed row: one line for a call, two for a result. A row is fitted to the block's width:
+/// text that would pass the edge is cut and ends in an ellipsis.
 fn feed_formatters() -> Formatters {
     let mut formatters = formatters();
-    formatters.add("feed_row", |row| {
+    formatters.add_row("feed_row", |row, columns| {
         let Some(Value::Text(text)) = row.at(&["text"]) else {
             return Err("a feed row has text".into());
         };
-        let mut lines = vec![vec![Segment::ink("ƒ ", 0xb9a3f5), Segment::plain(text)]];
+        let room = columns.saturating_sub(2);
+        let fitted: String = if text.chars().count() > room {
+            text.chars()
+                .take(room.saturating_sub(1))
+                .chain(['…'])
+                .collect()
+        } else {
+            text.to_string()
+        };
+        let mut lines = vec![vec![Segment::ink("ƒ ", 0xb9a3f5), Segment::plain(&fitted)]];
         if row.at(&["result"]).is_some() {
             lines.push(vec![Segment::plain("  ↳ ok")]);
         }
-        Ok(Formatted::Lines(lines))
+        Ok(lines)
     });
     formatters
 }
@@ -983,6 +994,7 @@ fn a_text_block_over_an_unrecorded_surface_says_so_and_a_wrong_block_is_refused(
         },
         call("a", 1, false),
     ];
+    // A field formatter is not a row formatter: the two are named apart.
     let mut wrong = feed();
     wrong.texts[0].formatter = "thousands".into();
     let mut desk = feed_desk();
@@ -990,7 +1002,7 @@ fn a_text_block_over_an_unrecorded_surface_says_so_and_a_wrong_block_is_refused(
     desk.store.apply(&rows).unwrap();
     assert_eq!(
         desk.refused().to_string(),
-        "text block `hands-list` over `hands`: `thousands` takes an integer, not a record"
+        "text block `hands-list` over `hands`: there is no formatter `thousands`"
     );
 
     let mut wrong = feed();
@@ -1001,5 +1013,37 @@ fn a_text_block_over_an_unrecorded_surface_says_so_and_a_wrong_block_is_refused(
     assert_eq!(
         desk.refused().to_string(),
         "text block `hands-list` over `hands`: there is no formatter `nonesuch`"
+    );
+}
+
+#[test]
+fn a_row_formatter_is_told_the_width_of_its_block_and_a_new_width_is_drawn() {
+    let mut desk = feed_desk();
+    let long = "Bash(cargo test retains_on_retry --release)";
+    desk.store
+        .apply(&[
+            Change::Snapshot {
+                name: name("hands"),
+                rows: vec![],
+                total: 0,
+                before: 0,
+            },
+            call(long, 1, false),
+        ])
+        .unwrap();
+    desk.fits.2.set(20);
+    desk.frame();
+    assert_eq!(
+        desk.scene.field("hands-list", "text"),
+        Some(&json!("ƒ Bash(cargo test r…")),
+        "fitted to 20 columns"
+    );
+    assert_eq!(desk.frame(), Vec::<Json>::new());
+    // The panel widens: the same rows are formatted again for the new width.
+    desk.fits.2.set(60);
+    desk.frame();
+    assert_eq!(
+        desk.scene.field("hands-list", "text"),
+        Some(&json!(format!("ƒ {long}")))
     );
 }
