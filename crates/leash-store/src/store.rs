@@ -9,7 +9,9 @@ use crate::custody::{Archive, CustodyError};
 use crate::views;
 
 const SCHEMA: &str = include_str!("schema.sql");
-const VERSION: i32 = 1;
+/// What takes a store from each version to the next. A new store takes the same steps.
+const UPGRADES: [(i32, &str); 1] = [(1, include_str!("schema_2.sql"))];
+const VERSION: i32 = 2;
 /// Held by whoever appends, until it commits. An identity column is numbered at insert, so without
 /// this a slow transaction could commit a cursor below one a subscriber has already passed.
 const APPEND_LOCK: i64 = 0x6c65_6173_685f_6170;
@@ -30,6 +32,8 @@ pub enum StoreError {
     Damaged { id: String, why: String },
     #[error(transparent)]
     Custody(#[from] CustodyError),
+    #[error("a row of the {collection} view cannot be read: {why}")]
+    View { collection: String, why: String },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -69,7 +73,14 @@ impl Store {
         if !exists {
             tx.batch_execute(SCHEMA)?;
         }
-        let found: i32 = tx.query_one("select version from leash.store", &[])?.get(0);
+        let mut found: i32 = tx.query_one("select version from leash.store", &[])?.get(0);
+        for (from, upgrade) in UPGRADES {
+            if found == from {
+                tx.batch_execute(upgrade)?;
+                found = from + 1;
+                tx.execute("update leash.store set version = $1", &[&found])?;
+            }
+        }
         if found != VERSION {
             return Err(StoreError::Version {
                 found,
@@ -195,7 +206,7 @@ fn heard(
 
 /// A repeatable-read view of the store.
 pub struct Snapshot<'a> {
-    tx: Transaction<'a>,
+    pub(crate) tx: Transaction<'a>,
 }
 
 impl Snapshot<'_> {
@@ -287,7 +298,7 @@ fn insert(tx: &mut Transaction, records: &[Record]) -> Result<usize, StoreError>
     Ok(inserted.len())
 }
 
-const SELECT: &str = r#"
+pub(crate) const SELECT: &str = r#"
     select cursor, id, kind, plane,
            to_char(at   at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
            to_char(seen at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
@@ -297,7 +308,7 @@ const SELECT: &str = r#"
 
 /// Rebuild a record from its row. Its id is worked out again from what was read, so a row that was
 /// changed behind the store's back is reported and not served.
-fn stored(row: Row) -> Result<Stored, StoreError> {
+pub(crate) fn stored(row: Row) -> Result<Stored, StoreError> {
     let id: String = row.get(1);
     let damaged = |why: String| StoreError::Damaged {
         id: id.clone(),

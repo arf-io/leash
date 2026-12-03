@@ -5,7 +5,7 @@ mod support;
 use std::collections::BTreeMap;
 
 use leash_model::*;
-use leash_store::{Cursor, Store};
+use leash_store::{Anchor, Cursor, Store};
 use postgres::Client;
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
@@ -54,7 +54,10 @@ fn about(session: &str, second: u32, cwd: &str, live: bool) -> Record {
         session,
         Kind::Life,
         second,
-        json!({ "event": "seen", "harness": "claude", "id": session, "cwd": cwd, "live": live }),
+        json!({
+            "event": if live { "seen" } else { "ended" },
+            "harness": "claude", "id": session, "cwd": cwd, "live": live,
+        }),
     )
 }
 
@@ -212,6 +215,13 @@ fn a_session_is_described_by_its_records_whatever_order_they_come_in() {
         [0, 1]
     );
 
+    // A partial run reports a session without calling it live. That is not an end.
+    let archived = json!({ "event": "seen", "harness": "claude", "id": "a", "live": false });
+    store
+        .append(&[event("a", Kind::Life, 7, archived)])
+        .unwrap();
+    assert_eq!(session(&mut client, "a")["state"], "working");
+
     // Usage reported again with more: the largest counts, once. A fraction of a cent is kept.
     store.append(&[usage("a", 7, "u1", 25, 0.5000015)]).unwrap();
     let spent = session(&mut client, "a");
@@ -265,11 +275,10 @@ fn the_journal_carries_a_reader_from_any_commit_to_the_present() {
         );
         rows.insert(key, change.get(3));
     }
-    for (table, stored) in [("session", "session"), ("agent", "agent")] {
+    for table in ["session", "agent"] {
         let sql = format!("select id, to_jsonb(t)::text from leash_view.{table} t");
         for row in client.query(&sql, &[]).unwrap() {
-            // An agent row is journaled when it is made and never changes.
-            let key = (stored.to_owned(), row.get(0));
+            let key = (table.to_owned(), row.get(0));
             assert_eq!(
                 rows[&key].as_deref(),
                 Some(row.get::<_, &str>(1)),
@@ -349,4 +358,133 @@ fn no_valid_record_can_make_a_view_fail() {
     let built = dump(&mut client);
     store.rebuild().unwrap();
     assert_eq!(built, dump(&mut client), "INV-03, on anything at all");
+}
+
+/// Every state as it stood: what a snapshot showed right after each commit is what it shows for that
+/// commit's cursor ever after.
+#[test]
+fn the_past_is_read_back_as_it_was() {
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    let mut then = Vec::new();
+    for n in 0..14u32 {
+        let s = format!("s{}", n % 3);
+        let batch = [
+            about(&s, n, &format!("/w/{}", n % 2), n % 4 != 0),
+            prompt(&s, n + 100, &format!("p{n}")),
+            usage(&s, n + 200, &format!("u{}", n % 5), 10 * n, 0.25),
+        ];
+        let at = store.append(&batch).unwrap().high_water;
+        let mut now = store.snapshot().unwrap();
+        then.push((
+            at,
+            now.sessions(at).unwrap(),
+            now.agents(at).unwrap(),
+            now.days(at).unwrap(),
+        ));
+    }
+    let mut now = store.snapshot().unwrap();
+    assert_eq!(
+        now.commits_after(Cursor(0), 100).unwrap(),
+        then.iter().map(|t| t.0).collect::<Vec<_>>()
+    );
+    for (at, sessions, agents, days) in &then {
+        assert_eq!(&now.sessions(*at).unwrap(), sessions, "sessions at {at:?}");
+        assert_eq!(&now.agents(*at).unwrap(), agents, "agents at {at:?}");
+        assert_eq!(&now.days(*at).unwrap(), days, "days at {at:?}");
+    }
+    assert!(now.sessions(Cursor(0)).unwrap().is_empty());
+}
+
+#[test]
+fn a_session_is_read_in_pages_by_time() {
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    let id = SessionId::of("claude", "a", &host());
+    // Stored out of order; read by time.
+    let order = [5, 1, 4, 2, 3, 0];
+    let records: Vec<Record> = order
+        .iter()
+        .map(|n| prompt("a", *n, &format!("p{n}")))
+        .collect();
+    store.append(&records).unwrap();
+    let half = store
+        .append(&[usage("a", 9, "u", 1, 0.0)])
+        .unwrap()
+        .high_water;
+    store
+        .append(&[prompt("a", 10, "late"), prompt("b", 1, "other")])
+        .unwrap();
+    let mut now = store.snapshot().unwrap();
+    let mut page = |planes: &[Plane], through, anchor, before, after| {
+        let page = now
+            .session_page(&id, planes, &[], through, anchor, before, after)
+            .unwrap();
+        let seconds: Vec<u64> = page
+            .rows
+            .iter()
+            .map(|r| r.record.source.as_ref().unwrap().offset)
+            .collect();
+        (seconds, page.before, page.total)
+    };
+    let all = Cursor(i64::MAX);
+    assert_eq!(page(&[], all, Anchor::Start, 9, 3), (vec![0, 1, 2], 0, 8));
+    assert_eq!(page(&[], all, Anchor::End, 3, 9), (vec![5, 9, 10], 5, 8));
+    assert_eq!(
+        page(&[], half, Anchor::End, 2, 0),
+        (vec![5, 9], 5, 7),
+        "as it stood"
+    );
+    assert_eq!(
+        page(&[Plane::Mind], all, Anchor::Start, 0, 9),
+        (vec![9], 0, 1)
+    );
+    let at = "2026-12-03T14:00:03Z".parse().unwrap();
+    assert_eq!(
+        page(&[], all, Anchor::At(at, Cursor(0)), 1, 2),
+        (vec![2, 3, 4], 2, 8)
+    );
+}
+
+#[test]
+fn a_stretch_of_the_score_shows_its_most_telling_record() {
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    let uid = |n: u32| json!({ "harness": "claude", "uid": n.to_string() });
+    store
+        .append(&[
+            about("a", 0, "/w", true),
+            // 0 to 4 s: many usage reports, one tool call. 4 to 8 s: usage only.
+            usage("a", 1, "u1", 1, 0.0),
+            usage("a", 2, "u2", 1, 0.0),
+            event("a", Kind::ToolCall, 3, uid(3)),
+            usage("a", 5, "u3", 1, 0.0),
+            // A copy of that tool call in a resumed session is not more activity.
+            about("b", 20, "/w", true),
+            event("b", Kind::ToolCall, 21, uid(3)),
+        ])
+        .unwrap();
+    let mut now = store.snapshot().unwrap();
+    let all = Cursor(i64::MAX);
+    let agent = now.agents(all).unwrap()[0].id.clone();
+    let time = |t: &str| t.parse().unwrap();
+    let cells = now
+        .score(
+            &[agent],
+            time("2026-12-03T14:00:00Z"),
+            time("2026-12-03T14:01:00Z"),
+            4000,
+            all,
+        )
+        .unwrap();
+    let first = cells[0].bucket;
+    let seen: Vec<_> = cells
+        .iter()
+        .map(|c| (c.bucket - first, c.count, c.kind))
+        .collect();
+    // The session's own record counts as activity and marks nothing.
+    assert_eq!(
+        seen,
+        [(0, 4, Some(Kind::ToolCall)), (1, 1, None), (5, 1, None)]
+    );
 }

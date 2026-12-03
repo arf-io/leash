@@ -78,11 +78,18 @@ create table leash_view.usage (
 create index on leash_view.usage (session);
 create index on leash_view.usage (day);
 
+-- What each UTC day cost.
+create table leash_view.day (
+    day    date   primary key,
+    tokens bigint not null,
+    cost   bigint not null                                -- millionths of a dollar
+);
+
 -- Every change to a row that holds a state, so a subscriber can be brought forward from any cursor.
 create table leash_view.change (
     cursor     bigint  not null,                          -- the commit that made it
     seq        integer not null,
-    collection text    not null,                          -- session | agent
+    collection text    not null,                          -- session | agent | day
     key        text    not null,
     before     jsonb,
     after      jsonb   not null,

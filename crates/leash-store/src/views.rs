@@ -72,7 +72,7 @@ pub(crate) fn project(tx: &mut Transaction, from: i64, to: i64) -> Result<(), St
          insert into batch {BATCH}
          where r.cursor > {from} and r.cursor <= {to} and r.subject->>'session' is not null"
     ))?;
-    let before = sessions(tx)?;
+    let before = states(tx)?;
     tx.batch_execute(STATEMENTS)?;
     let made = agents(tx)?;
     journal(tx, to, before, made)
@@ -127,19 +127,14 @@ const STATEMENTS: &str = "
            (array_agg(branch    order by cursor desc) filter (where branch    is not null))[1],
            (array_agg(title     order by cursor desc) filter (where title     is not null))[1],
            (array_agg(model     order by cursor desc) filter (where model     is not null))[1],
-           coalesce((array_agg(state order by cursor desc) filter (where state is not null))[1], 'idle'),
+           'idle',
            min(at), max(at), 0, 0, 0, min(cursor) filter (where workspace is not null)
     from (select session, cursor, at, host, harness, leash_view.txt(body, 'model') as model,
                  case when about then leash_view.txt(body, 'id')     end as own_id,
                  case when about then leash_view.txt(body, 'parent') end as parent,
                  case when about then leash_view.txt(body, 'cwd')    end as workspace,
                  case when about then leash_view.txt(body, 'branch') end as branch,
-                 case when about then leash_view.txt(body, 'title')  end as title,
-                 case when not about                                     then null
-                      when body->'live' = 'false'                        then 'done'
-                      when leash_view.txt(body, 'waiting') is not null   then 'waiting'
-                      when leash_view.txt(body, 'status') = 'idle'       then 'idle'
-                      else 'working' end as state
+                 case when about then leash_view.txt(body, 'title')  end as title
           from batch) f
     group by session
     on conflict (id) do update set
@@ -150,11 +145,23 @@ const STATEMENTS: &str = "
         branch    = coalesce(excluded.branch, s.branch),
         title     = coalesce(excluded.title, s.title),
         model     = coalesce(excluded.model, s.model),
-        state     = case when exists (select from batch b where b.session = s.id and b.about)
-                         then excluded.state else s.state end,
         started   = least(s.started, excluded.started),
         latest    = greatest(s.latest, excluded.latest),
         known_at  = coalesce(s.known_at, excluded.known_at);
+
+    -- A session is done when a record says it ended. One that was merely not reported live, by a
+    -- partial run or an archive, is as it was.
+    update leash_view.session s set state = t.state
+    from (select session, (array_agg(state order by cursor desc) filter (where state is not null))[1] as state
+          from (select session, cursor,
+                       case when leash_view.txt(body, 'event') = 'ended'         then 'done'
+                            when body->'live' is distinct from 'true'            then null
+                            when leash_view.txt(body, 'waiting') is not null     then 'waiting'
+                            when leash_view.txt(body, 'status') = 'idle'         then 'idle'
+                            else 'working' end as state
+                from batch where about) b
+          group by session) t
+    where s.id = t.session and t.state is not null;
 
     update leash_view.session s set
         turns     = (select coalesce(max(turn), 0) from leash_view.event where session = s.id),
@@ -166,18 +173,29 @@ const STATEMENTS: &str = "
                  min(cost_kind) as cost_kind
           from (select distinct session as id from batch) i
           left join leash_view.usage on usage.session = i.id group by i.id) u
-    where s.id = u.id;";
+    where s.id = u.id;
 
-/// The state rows of the batch's sessions, as JSON, by id.
-fn sessions(tx: &mut Transaction) -> Result<BTreeMap<String, String>, StoreError> {
-    Ok(tx
-        .query(
-            "select s.id, to_jsonb(s)::text from leash_view.session s
-             where s.id in (select session from batch)",
-            &[],
-        )?
+    insert into leash_view.day (day, tokens, cost)
+    select day, sum(tokens_in + tokens_out + cached_in + cached_out)::bigint, sum(cost)::bigint
+    from leash_view.usage
+    where day in (select day from leash_view.usage where uid in (select uid from batch))
+    group by day
+    on conflict (day) do update set tokens = excluded.tokens, cost = excluded.cost;";
+
+/// The rows of state this batch can change, as JSON, by collection and key.
+fn states(tx: &mut Transaction) -> Result<BTreeMap<(String, String), String>, StoreError> {
+    let rows = tx.query(
+        "select 'session', s.id, to_jsonb(s)::text from leash_view.session s
+         where s.id in (select session from batch)
+         union all
+         select 'day', d.day::text, to_jsonb(d)::text from leash_view.day d
+         where d.day in (select (at at time zone 'UTC')::date from batch where kind = 'usage'
+                         union select day from leash_view.usage where uid in (select uid from batch))",
+        &[],
+    )?;
+    Ok(rows
         .iter()
-        .map(|row| (row.get(0), row.get(1)))
+        .map(|row| ((row.get(0), row.get(1)), row.get(2)))
         .collect())
 }
 
@@ -215,17 +233,19 @@ fn agents(tx: &mut Transaction) -> Result<Vec<(String, String)>, StoreError> {
 fn journal(
     tx: &mut Transaction,
     commit: i64,
-    before: BTreeMap<String, String>,
+    before: BTreeMap<(String, String), String>,
     made: Vec<(String, String)>,
 ) -> Result<(), StoreError> {
-    let agents = made.into_iter().map(|(key, row)| ("agent", key, None, row));
-    let sessions = sessions(tx)?.into_iter().filter_map(|(key, after)| {
+    let agents = made
+        .into_iter()
+        .map(|(key, row)| ("agent".to_owned(), key, None, row));
+    let changed = states(tx)?.into_iter().filter_map(|(key, after)| {
         let was = before.get(&key).cloned();
-        (was.as_ref() != Some(&after)).then_some(("session", key, was, after))
+        (was.as_ref() != Some(&after)).then_some((key.0, key.1, was, after))
     });
     let (mut seqs, mut collections, mut keys, mut befores, mut afters) =
         (vec![], vec![], vec![], vec![], vec![]);
-    for (seq, (collection, key, was, after)) in agents.chain(sessions).enumerate() {
+    for (seq, (collection, key, was, after)) in agents.chain(changed).enumerate() {
         seqs.push(seq as i32);
         collections.push(collection);
         keys.push(key);
