@@ -183,6 +183,24 @@ fn a_decimal_too_large_to_be_exact_is_refused() {
     }
 }
 
+/// A number in a body is a double. Digits past what a double holds are gone before there is a
+/// record, so the two records hold one body and are told apart by their original bytes.
+#[test]
+fn the_id_covers_the_number_the_record_holds() {
+    let [a, b] = ["0.1", "0.100000000000000001"].map(|n| serde_json::from_str::<Value>(n).unwrap());
+    assert_eq!(a, b);
+    let with = |body: &Value, line: &[u8]| {
+        let mut d = draft(json!({ "cost": body }));
+        d.raw.as_mut().unwrap().slice = BlobId::of(line);
+        id(d)
+    };
+    assert_eq!(with(&a, b"one line"), with(&b, b"one line"));
+    assert_ne!(
+        with(&a, b"cost 0.1"),
+        with(&b, b"cost 0.100000000000000001")
+    );
+}
+
 /// The exact bytes are a promise: a change here gives every stored record a new id.
 #[test]
 fn the_canonical_form_is_pinned() {

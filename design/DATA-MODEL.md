@@ -83,7 +83,9 @@ pub enum RefKind { CausedBy, PartOf, EffectOf, About, Supersedes, Corroborates, 
 with keys sorted by their UTF-8 bytes, no white space, and each number in plain decimal with the
 fewest digits that read back as the same number. (PostgreSQL's `jsonb` re-spells numbers in those
 ways, and an id must survive that.) A decimal of 2^53 or more is refused, because it may have been rounded
-when it was read. `Draft::canonical_form` in `leash-model` is the definition.
+when it was read. Below that a fraction is kept as the nearest double, in the body and so in the id;
+its further digits are in the original bytes. An amount that must be exact is a whole number of small
+units, or text. `Draft::canonical_form` in `leash-model` is the definition.
 
 | Covered | Not covered, because it can differ between two captures of one thing |
 | --- | --- |
