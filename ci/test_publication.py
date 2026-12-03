@@ -12,7 +12,7 @@ RUNNER = Path(__file__).resolve().with_name("run.sh")
 
 class PublicationTest(unittest.TestCase):
     def setUp(self):
-        scratch = tempfile.TemporaryDirectory(dir=os.environ.get("LEASH_BUILD_ROOT"))
+        scratch = tempfile.TemporaryDirectory(dir=os.environ.get("LEASH_BUILD_ROOT") or None)
         self.addCleanup(scratch.cleanup)
         self.repo = Path(scratch.name) / "repo"
         self.repo.mkdir()
@@ -51,8 +51,8 @@ class PublicationTest(unittest.TestCase):
     def assert_rejected(self, result, diagnostic, hidden):
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 1)
-        self.assertIn(diagnostic, output)
-        self.assertNotIn(hidden, output)
+        self.assertTrue(diagnostic in output, f"gate did not report {diagnostic}")
+        self.assertFalse(hidden in output, "gate output disclosed the planted value")
 
     def test_clean_history_passes(self):
         self.commit_file("note.txt", "Synthetic publication fixture.")

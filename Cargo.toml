@@ -1,0 +1,30 @@
+[workspace]
+members = [
+    "crates/leash-model",
+    "crates/leash-store",
+    "crates/leash-api",
+    "crates/leash-capture",
+    "crates/leash-drivers",
+    "crates/leash-wire",
+    "crates/leash-proof",
+    "crates/leash-policy",
+    "crates/leash-cells",
+    "crates/leash-play",
+    "crates/leash-memory",
+    "crates/leash-chief",
+    "crates/leash-mcp",
+    "crates/leash-ui",
+    "crates/leash-cli",
+    "crates/leashd",
+    "crates/leash-testkit",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.lints.clippy]
+todo = "deny"
+unimplemented = "deny"

@@ -1,0 +1,8 @@
+[package]
+name = "leash-memory"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
