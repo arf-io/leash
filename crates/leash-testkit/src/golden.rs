@@ -525,14 +525,21 @@ fn write_whole(root: &Path, relative: &Path, text: &str) -> Result<(), GoldenErr
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder).map_err(failed("making the folder of"))?;
     }
-    let mut partial = path.clone().into_os_string();
+    write_through(&path, |partial| fs::write(partial, text)).map_err(failed("writing"))
+}
+
+/// Write `path` by way of a neighbour: `write` fills the neighbour, which is then renamed
+/// into place. Whatever fails, the neighbour is removed, and `path` is either what it was or
+/// whole.
+fn write_through(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+    let mut partial = path.as_os_str().to_os_string();
     partial.push(".partial");
     let partial = PathBuf::from(partial);
-    fs::write(&partial, text).map_err(failed("writing"))?;
-    fs::rename(&partial, &path).map_err(|error| {
+    let done = write(&partial).and_then(|()| fs::rename(&partial, path));
+    if done.is_err() {
         let _ = fs::remove_file(&partial);
-        failed("writing")(error)
-    })
+    }
+    done
 }
 
 #[cfg(test)]
@@ -541,6 +548,88 @@ mod tests {
 
     fn key() -> GoldenKey {
         GoldenKey::new("pack", "pack", "tidewatch", (160, 48), 4500, Motion::Full).unwrap()
+    }
+
+    /// A folder of this test's own under the system's temporary folder, removed when dropped.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Scratch {
+            let path =
+                std::env::temp_dir().join(format!("leash-testkit-{}-{name}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Scratch(path)
+        }
+
+        fn names(&self) -> Vec<String> {
+            let mut names: Vec<String> = fs::read_dir(&self.0)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_str().unwrap().to_string())
+                .collect();
+            names.sort();
+            names
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_file_is_written_by_way_of_a_neighbour_and_only_then_put_in_place() {
+        // Review r2, finding 6.
+        let scratch = Scratch::new("through");
+        let target = scratch.0.join("a.frame");
+        fs::write(&target, "old").unwrap();
+        let result = write_through(&target, |partial| {
+            assert_eq!(partial, scratch.0.join("a.frame.partial"));
+            fs::write(partial, "new")?;
+            assert_eq!(
+                fs::read_to_string(&target)?,
+                "old",
+                "the file itself is untouched while the new text is written"
+            );
+            Ok(())
+        });
+        assert!(result.is_ok());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "new");
+        assert_eq!(scratch.names(), ["a.frame"]);
+    }
+
+    #[test]
+    fn a_write_that_fails_part_way_leaves_no_partial_file_and_the_old_file_whole() {
+        // Review r2, finding 4: a full disk or a size limit stops the write after some bytes.
+        let scratch = Scratch::new("partial");
+        let target = scratch.0.join("a.frame");
+        fs::write(&target, "old").unwrap();
+        let result = write_through(&target, |partial| {
+            fs::write(partial, "half of the new te")?;
+            Err(io::Error::from(io::ErrorKind::StorageFull))
+        });
+        assert_eq!(
+            result.map_err(|error| error.kind()),
+            Err(io::ErrorKind::StorageFull)
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old");
+        assert_eq!(
+            scratch.names(),
+            ["a.frame"],
+            "nothing is left for accepted() to trip over"
+        );
+
+        // The same when there was no file before, and when the neighbour cannot even be made.
+        let fresh = scratch.0.join("b.frame");
+        assert!(write_through(&fresh, |partial| fs::write(partial, "x")
+            .and(Err(io::Error::from(io::ErrorKind::Other))))
+        .is_err());
+        assert!(write_through(&fresh, |_| Err(io::Error::from(
+            io::ErrorKind::PermissionDenied
+        )))
+        .is_err());
+        assert_eq!(scratch.names(), ["a.frame"]);
     }
 
     #[test]

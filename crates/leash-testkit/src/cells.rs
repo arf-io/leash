@@ -59,16 +59,44 @@ impl Rgb {
 /// One cell: a glyph, the colour it is drawn in and the colour behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
-    pub glyph: char,
-    pub ink: Rgb,
-    pub ground: Rgb,
+    glyph: char,
+    ink: Rgb,
+    ground: Rgb,
 }
 
 impl Cell {
     /// A cell. Refuses a control character as the glyph: a frame holds what is drawn, and an
-    /// empty cell is a space.
+    /// empty cell is a space. This is the only way to make a cell, so no frame holds one
+    /// that its golden form could not carry.
     pub fn new(glyph: char, ink: Rgb, ground: Rgb) -> Option<Cell> {
         (!glyph.is_control()).then_some(Cell { glyph, ink, ground })
+    }
+
+    pub fn glyph(&self) -> char {
+        self.glyph
+    }
+
+    pub fn ink(&self) -> Rgb {
+        self.ink
+    }
+
+    pub fn ground(&self) -> Rgb {
+        self.ground
+    }
+
+    /// This cell with another glyph, or `None` for a control character.
+    pub fn with_glyph(self, glyph: char) -> Option<Cell> {
+        Cell::new(glyph, self.ink, self.ground)
+    }
+
+    /// This cell in another ink.
+    pub fn with_ink(self, ink: Rgb) -> Cell {
+        Cell { ink, ..self }
+    }
+
+    /// This cell on another ground.
+    pub fn with_ground(self, ground: Rgb) -> Cell {
+        Cell { ground, ..self }
     }
 }
 
@@ -260,8 +288,8 @@ impl Frame {
             let (x, y) = (number(0, "x")?, number(1, "y")?);
             if x >= u32::from(MAX_SIDE) || y >= u32::from(MAX_SIDE) {
                 return Err(FrameError::Size {
-                    columns: x + 1,
-                    rows: y + 1,
+                    columns: x.saturating_add(1),
+                    rows: y.saturating_add(1),
                 });
             }
             let scalar = number(2, "scalar")?;
@@ -462,7 +490,7 @@ impl Frame {
                         ));
                     }
                     last = Some(colour);
-                    if colours.len() - before + count > usize::from(columns) {
+                    if count > usize::from(columns) - (colours.len() - before) {
                         return Err(bad(
                             line_no,
                             format!("the runs cover more than the {columns} cells of the row"),
@@ -496,11 +524,27 @@ impl Frame {
             .zip(ground)
             .map(|((glyph, ink), ground)| Cell { glyph, ink, ground })
             .collect();
-        Ok(Frame {
+        let frame = Frame {
             columns,
             rows,
             cells,
-        })
+        };
+        // One frame has one golden text. Whatever else reads as the same cells (other line
+        // ends, a signed or padded number) is not what `to_golden` writes, and is refused,
+        // so a golden in the repository is always exactly what accepting its frame writes.
+        let written = frame.to_golden();
+        if written != text {
+            let line = written
+                .split('\n')
+                .zip(text.split('\n'))
+                .position(|(ours, theirs)| ours != theirs)
+                .map_or(0, |index| index + 1);
+            return Err(bad(
+                line,
+                "this is not how the frame is written; a golden is exactly what accepting its frame writes".into(),
+            ));
+        }
+        Ok(frame)
     }
 }
 
@@ -709,6 +753,95 @@ mod tests {
         assert_eq!(Cell::new('\n', ink, ink), None);
         assert_eq!(Cell::new('\u{7f}', ink, ink), None);
         assert!(Cell::new(' ', ink, ink).is_some());
+    }
+
+    #[test]
+    fn a_cell_is_changed_only_into_another_cell() {
+        let was = cell('a', 1, 2);
+        assert_eq!(
+            (was.glyph(), was.ink().value(), was.ground().value()),
+            ('a', 1, 2)
+        );
+        assert_eq!(was.with_glyph('b'), Some(cell('b', 1, 2)));
+        assert_eq!(was.with_glyph('\n'), None, "no way round Cell::new");
+        assert_eq!(was.with_ink(Rgb::new(9).unwrap()), cell('a', 9, 2));
+        assert_eq!(was.with_ground(Rgb::new(9).unwrap()), cell('a', 1, 9));
+    }
+
+    #[test]
+    fn one_frame_has_one_golden_text() {
+        // Review r2, finding 1: each of these reads as the same cells and is not what
+        // to_golden writes.
+        let frame = Frame::filled(12, 2, cell('a', 0xabcdef, 0x000001)).unwrap();
+        let good = frame.to_golden();
+        assert!(good.contains("0: 12xabcdef\n") && good.contains("size 12 2\n"));
+        let line = |text: String| match Frame::from_golden(&text) {
+            Err(FrameError::Line { line, .. }) => line,
+            other => panic!("expected a refusal with its line, got {other:?}"),
+        };
+        assert_eq!(line(good.replace('\n', "\r\n")), 1, "CRLF line ends");
+        assert_eq!(
+            line(good.replacen("0: 12xabcdef", "0: +12xabcdef", 1)),
+            7,
+            "a signed count"
+        );
+        assert_eq!(
+            line(good.replacen("0: 12xabcdef", "0: 012xabcdef", 1)),
+            7,
+            "a padded count"
+        );
+        assert_eq!(
+            line(good.replacen("size 12 2", "size +12 02", 1)),
+            2,
+            "a signed and a padded size"
+        );
+        assert_eq!(
+            line(good.replacen("1: 12xabcdef", "01: 12xabcdef", 1)),
+            8,
+            "a padded row number"
+        );
+        assert_eq!(Frame::from_golden(&good), Ok(frame));
+    }
+
+    #[test]
+    fn a_run_longer_than_any_row_is_refused_without_arithmetic_on_it() {
+        // Review r2, finding 2: this count once overflowed the sum it was checked with.
+        let good = Frame::filled(12, 2, cell('a', 0xabcdef, 0x000001))
+            .unwrap()
+            .to_golden();
+        let huge = good.replacen(
+            "0: 12xabcdef",
+            &format!("0: 1xabcdef {}x000000", usize::MAX),
+            1,
+        );
+        assert!(matches!(
+            Frame::from_golden(&huge),
+            Err(FrameError::Line { line: 7, .. })
+        ));
+        let one_over = good.replacen("0: 12xabcdef", "0: 1xabcdef 12x000000", 1);
+        assert!(matches!(
+            Frame::from_golden(&one_over),
+            Err(FrameError::Line { line: 7, .. })
+        ));
+    }
+
+    #[test]
+    fn a_dump_coordinate_at_the_top_of_its_range_is_refused_not_added_to() {
+        // Review r2, finding 3.
+        assert_eq!(
+            Frame::from_dump("4294967295 0 97 1 1\n"),
+            Err(FrameError::Size {
+                columns: u32::MAX,
+                rows: 1
+            })
+        );
+        assert_eq!(
+            Frame::from_dump("0 4294967295 97 1 1\n"),
+            Err(FrameError::Size {
+                columns: 1,
+                rows: u32::MAX
+            })
+        );
     }
 
     #[test]

@@ -45,8 +45,8 @@ pub fn svg_marked(frame: &Frame, marked: &[(u16, u16)]) -> String {
         let row = frame.row(y).unwrap_or(&[]);
         let mut x = 0;
         while x < row.len() {
-            let ground = row[x].ground;
-            let run = row[x..].iter().take_while(|c| c.ground == ground).count();
+            let ground = row[x].ground();
+            let run = row[x..].iter().take_while(|c| c.ground() == ground).count();
             if ground != base {
                 rect(
                     &mut out,
@@ -69,13 +69,13 @@ pub fn svg_marked(frame: &Frame, marked: &[(u16, u16)]) -> String {
         let mut inks: Vec<(Rgb, String, String)> = Vec::new();
         for (x, cell) in row.iter().enumerate() {
             let left = x as u32 * W;
-            if cell.glyph == ' ' || shape(&mut out, cell.glyph, left, top, cell.ink) {
+            if cell.glyph() == ' ' || shape(&mut out, cell.glyph(), left, top, cell.ink()) {
                 continue;
             }
-            let index = match inks.iter().position(|(ink, _, _)| *ink == cell.ink) {
+            let index = match inks.iter().position(|(ink, _, _)| *ink == cell.ink()) {
                 Some(index) => index,
                 None => {
-                    inks.push((cell.ink, String::new(), String::new()));
+                    inks.push((cell.ink(), String::new(), String::new()));
                     inks.len() - 1
                 }
             };
@@ -84,7 +84,7 @@ pub fn svg_marked(frame: &Frame, marked: &[(u16, u16)]) -> String {
                 places.push(' ');
             }
             places.push_str(&left.to_string());
-            escape(text, cell.glyph);
+            escape(text, cell.glyph());
         }
         for (ink, places, text) in inks {
             out.push_str(&format!(
@@ -112,9 +112,12 @@ fn commonest_ground(frame: &Frame) -> Rgb {
     let mut counts: Vec<(Rgb, usize)> = Vec::new();
     for y in 0..frame.rows() {
         for cell in frame.row(y).unwrap_or(&[]) {
-            match counts.iter_mut().find(|(ground, _)| *ground == cell.ground) {
+            match counts
+                .iter_mut()
+                .find(|(ground, _)| *ground == cell.ground())
+            {
                 Some((_, count)) => *count += 1,
-                None => counts.push((cell.ground, 1)),
+                None => counts.push((cell.ground(), 1)),
             }
         }
     }
@@ -315,6 +318,67 @@ mod tests {
             [part(4, 0, 4, 8), part(0, 8, 4, 8), part(4, 8, 4, 8)]
         );
         assert_eq!(drawn('▒'), ["<rect x=\"0\" y=\"0\" width=\"8\" height=\"16\" fill=\"#aaaaaa\" fill-opacity=\"0.5\"/>"]);
+    }
+
+    #[test]
+    fn every_block_element_is_drawn_as_its_own_parts() {
+        // Review r2, finding 7: people accept goldens by looking at these pictures, so each
+        // glyph's shape is pinned. Parts are (x, y, width, height) in the cell's 8 x 16 units.
+        let (ul, ur, ll, lr) = ((0, 0, 4, 8), (4, 0, 4, 8), (0, 8, 4, 8), (4, 8, 4, 8));
+        type Part = (u32, u32, u32, u32);
+        let expected: [(char, &[Part]); 29] = [
+            ('▀', &[(0, 0, 8, 8)]),
+            ('▁', &[(0, 14, 8, 2)]),
+            ('▂', &[(0, 12, 8, 4)]),
+            ('▃', &[(0, 10, 8, 6)]),
+            ('▄', &[(0, 8, 8, 8)]),
+            ('▅', &[(0, 6, 8, 10)]),
+            ('▆', &[(0, 4, 8, 12)]),
+            ('▇', &[(0, 2, 8, 14)]),
+            ('█', &[(0, 0, 8, 16)]),
+            ('▉', &[(0, 0, 7, 16)]),
+            ('▊', &[(0, 0, 6, 16)]),
+            ('▋', &[(0, 0, 5, 16)]),
+            ('▌', &[(0, 0, 4, 16)]),
+            ('▍', &[(0, 0, 3, 16)]),
+            ('▎', &[(0, 0, 2, 16)]),
+            ('▏', &[(0, 0, 1, 16)]),
+            ('▐', &[(4, 0, 4, 16)]),
+            ('▔', &[(0, 0, 8, 2)]),
+            ('▕', &[(7, 0, 1, 16)]),
+            ('▖', &[ll]),
+            ('▗', &[lr]),
+            ('▘', &[ul]),
+            ('▙', &[ul, ll, lr]),
+            ('▚', &[ul, lr]),
+            ('▛', &[ul, ur, ll]),
+            ('▜', &[ul, ur, lr]),
+            ('▝', &[ur]),
+            ('▞', &[ur, ll]),
+            ('▟', &[ur, ll, lr]),
+        ];
+        for (glyph, parts) in expected {
+            let picture = svg(&one_row(vec![cell(glyph, 0xaaaaaa, 0)]));
+            let drawn: Vec<&str> = picture.lines().filter(|l| l.contains("aaaaaa")).collect();
+            let wanted: Vec<String> = parts
+                .iter()
+                .map(|(x, y, w, h)| {
+                    format!(
+                        "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"#aaaaaa\"/>"
+                    )
+                })
+                .collect();
+            assert_eq!(drawn, wanted, "U+{:04X} {glyph}", glyph as u32);
+        }
+        // The codes run without a gap from U+2580 to U+259F; the three shades are the rest.
+        for (glyph, opacity) in [('░', "0.25"), ('▒', "0.5"), ('▓', "0.75")] {
+            let picture = svg(&one_row(vec![cell(glyph, 0xaaaaaa, 0)]));
+            assert!(
+                picture.contains(&format!("fill=\"#aaaaaa\" fill-opacity=\"{opacity}\"/>")),
+                "{glyph}"
+            );
+        }
+        assert_eq!(expected.len() + 3, 0x20);
     }
 
     #[test]

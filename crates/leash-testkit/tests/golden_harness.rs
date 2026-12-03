@@ -105,15 +105,9 @@ fn a_frame_one_cell_from_its_golden_fails_and_the_failure_names_the_cell() {
     // One change at a time, each to one cell: its glyph, then its ink, then its ground.
     let was = screen().cell(3, 1).unwrap();
     for now in [
-        Cell { glyph: 'R', ..was },
-        Cell {
-            ink: Rgb::new(0x7fe0c1).unwrap(),
-            ..was
-        },
-        Cell {
-            ground: Rgb::new(0x0a0d15).unwrap(),
-            ..was
-        },
+        was.with_glyph('R').unwrap(),
+        was.with_ink(Rgb::new(0x7fe0c1).unwrap()),
+        was.with_ground(Rgb::new(0x0a0d15).unwrap()),
     ] {
         let mut wrong = screen();
         wrong.set(3, 1, now).unwrap();
