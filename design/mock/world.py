@@ -42,7 +42,7 @@ STATE_INK = {"working": P["mint"], "waiting": P["amber"], "held": P["rose"], "id
              "listening": P["bright"], "done": P["dim"]}
 
 TOKENS = {"marlowe": "41k", "rook": "182k", "vesper": "96k", "kepler": "74k", "juno": "23k", "moss": "8k", "wren": "55k"}
-COST = {"marlowe": 3.12, "rook": 14.90, "vesper": 9.44, "kepler": 6.02, "juno": 1.18, "moss": 0.31, "wren": 0.0}
+COST = {"marlowe": 3.22, "rook": 14.90, "vesper": 9.44, "kepler": 6.02, "juno": 1.18, "moss": 0.31, "wren": 0.0}
 SPARK = {
     "marlowe": [1, 1, 2, 1, 1, 3, 1, 1, 2, 1, 1, 2, 4, 1, 1, 2],
     "rook": [2, 4, 3, 6, 8, 5, 7, 9, 6, 8, 9, 7, 8, 9, 6, 8],

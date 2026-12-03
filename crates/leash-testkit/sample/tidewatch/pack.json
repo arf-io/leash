@@ -1,0 +1,557 @@
+{
+ "world": "tidewatch",
+ "about": "The sample world as the Pack screen's queries return it. Every name, time and number is invented.",
+ "now_s": 1796135531,
+ "queries": {
+  "overview": {
+   "single": {
+    "pack": "tidewatch",
+    "repository": "ledger-core",
+    "branch": "milestone/m3-witness",
+    "agents": 7,
+    "live": 5,
+    "holds_open": 1,
+    "spend_today_cents": 3507
+   }
+  },
+  "lanes": {
+   "rows": [
+    {
+     "key": "ag_marlowe",
+     "sort": "0000",
+     "row": {
+      "agent": "ag_marlowe",
+      "ordinal": null,
+      "name": "marlowe",
+      "role": "chief of staff",
+      "state": "listening",
+      "control": "owned",
+      "harness": "claude",
+      "model": "opus-5.5",
+      "host": "studio",
+      "cell": "host",
+      "tokens_total": 41000,
+      "activity": [
+       1,
+       1,
+       2,
+       1,
+       1,
+       3,
+       1,
+       1,
+       2,
+       1,
+       1,
+       2,
+       4,
+       1,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "bucket": 449033831,
+        "kind": "msg"
+       },
+       {
+        "bucket": 449033848,
+        "kind": "prose"
+       },
+       {
+        "bucket": 449033857,
+        "kind": "memory"
+       },
+       {
+        "bucket": 449033871,
+        "kind": "msg"
+       },
+       {
+        "bucket": 449033880,
+        "kind": "prose"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_rook",
+     "sort": "0001",
+     "row": {
+      "agent": "ag_rook",
+      "ordinal": 0,
+      "name": "rook",
+      "role": "implementer",
+      "state": "working",
+      "control": "owned",
+      "harness": "claude",
+      "model": "opus-5.5",
+      "host": "studio",
+      "cell": "worktree",
+      "tokens_total": 182000,
+      "activity": [
+       2,
+       4,
+       3,
+       6,
+       8,
+       5,
+       7,
+       9,
+       6,
+       8,
+       9,
+       7,
+       8,
+       9,
+       6,
+       8
+      ],
+      "marks": [
+       {
+        "bucket": 449033833,
+        "kind": "prompt"
+       },
+       {
+        "bucket": 449033835,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033837,
+        "kind": "think"
+       },
+       {
+        "bucket": 449033840,
+        "kind": "tool"
+       },
+       {
+        "bucket": 449033843,
+        "kind": "tool"
+       },
+       {
+        "bucket": 449033846,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033850,
+        "kind": "think"
+       },
+       {
+        "bucket": 449033853,
+        "kind": "tool"
+       },
+       {
+        "bucket": 449033857,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033861,
+        "kind": "think"
+       },
+       {
+        "bucket": 449033865,
+        "kind": "edit"
+       },
+       {
+        "bucket": 449033868,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033870,
+        "kind": "result"
+       },
+       {
+        "bucket": 449033873,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033876,
+        "kind": "edit"
+       },
+       {
+        "bucket": 449033878,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033880,
+        "kind": "wire"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_vesper",
+     "sort": "0002",
+     "row": {
+      "agent": "ag_vesper",
+      "ordinal": 1,
+      "name": "vesper",
+      "role": "implementer",
+      "state": "held",
+      "control": "wrapped",
+      "harness": "codex",
+      "model": "gpt-6.2-sol",
+      "host": "forge",
+      "cell": "cell",
+      "tokens_total": 96000,
+      "activity": [
+       3,
+       5,
+       7,
+       6,
+       8,
+       9,
+       7,
+       8,
+       6,
+       4,
+       2,
+       1,
+       0,
+       0,
+       0,
+       0
+      ],
+      "marks": [
+       {
+        "bucket": 449033831,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033832,
+        "kind": "tool"
+       },
+       {
+        "bucket": 449033836,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033841,
+        "kind": "result"
+       },
+       {
+        "bucket": 449033844,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033847,
+        "kind": "tool"
+       },
+       {
+        "bucket": 449033851,
+        "kind": "think"
+       },
+       {
+        "bucket": 449033855,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033860,
+        "kind": "tool"
+       },
+       {
+        "bucket": 449033865,
+        "kind": "edit"
+       },
+       {
+        "bucket": 449033869,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033872,
+        "kind": "result"
+       },
+       {
+        "bucket": 449033875,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033879,
+        "kind": "hold"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_kepler",
+     "sort": "0003",
+     "row": {
+      "agent": "ag_kepler",
+      "ordinal": 2,
+      "name": "kepler",
+      "role": "reviewer",
+      "state": "working",
+      "control": "wrapped",
+      "harness": "agy",
+      "model": "gemini-4-neon",
+      "host": "studio",
+      "cell": "worktree",
+      "tokens_total": 74000,
+      "activity": [
+       0,
+       1,
+       1,
+       3,
+       2,
+       4,
+       5,
+       3,
+       6,
+       5,
+       7,
+       6,
+       5,
+       7,
+       8,
+       6
+      ],
+      "marks": [
+       {
+        "bucket": 449033838,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033840,
+        "kind": "tool"
+       },
+       {
+        "bucket": 449033845,
+        "kind": "tool"
+       },
+       {
+        "bucket": 449033849,
+        "kind": "think"
+       },
+       {
+        "bucket": 449033854,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033858,
+        "kind": "prose"
+       },
+       {
+        "bucket": 449033863,
+        "kind": "tool"
+       },
+       {
+        "bucket": 449033867,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033874,
+        "kind": "prose"
+       },
+       {
+        "bucket": 449033877,
+        "kind": "msg"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_juno",
+     "sort": "0004",
+     "row": {
+      "agent": "ag_juno",
+      "ordinal": 3,
+      "name": "juno",
+      "role": "tests",
+      "state": "waiting",
+      "control": "owned",
+      "harness": "claude",
+      "model": "sonnet-5.5",
+      "host": "studio",
+      "cell": "worktree",
+      "tokens_total": 23000,
+      "activity": [
+       0,
+       0,
+       2,
+       5,
+       7,
+       6,
+       3,
+       1,
+       0,
+       0,
+       1,
+       4,
+       6,
+       2,
+       0,
+       0
+      ],
+      "marks": [
+       {
+        "bucket": 449033842,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033845,
+        "kind": "edit"
+       },
+       {
+        "bucket": 449033849,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033852,
+        "kind": "result"
+       },
+       {
+        "bucket": 449033866,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033869,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033880,
+        "kind": "result"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_moss",
+     "sort": "0005",
+     "row": {
+      "agent": "ag_moss",
+      "ordinal": 4,
+      "name": "moss",
+      "role": "docs",
+      "state": "idle",
+      "control": "owned",
+      "harness": "codex",
+      "model": "gpt-6-luna",
+      "host": "forge",
+      "cell": "cell",
+      "tokens_total": 8000,
+      "activity": [
+       1,
+       2,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "marks": [
+       {
+        "bucket": 449033831,
+        "kind": "wire"
+       },
+       {
+        "bucket": 449033832,
+        "kind": "edit"
+       },
+       {
+        "bucket": 449033836,
+        "kind": "prose"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_wren",
+     "sort": "0006",
+     "row": {
+      "agent": "ag_wren",
+      "ordinal": 5,
+      "name": "wren",
+      "role": "bench",
+      "state": "working",
+      "control": "observed",
+      "harness": "opencode",
+      "model": "ollama/qwen3-coder",
+      "host": "harbor",
+      "cell": "host",
+      "tokens_total": 55000,
+      "activity": [
+       4,
+       4,
+       5,
+       4,
+       6,
+       5,
+       5,
+       6,
+       4,
+       5,
+       6,
+       5,
+       4,
+       6,
+       5,
+       5
+      ],
+      "marks": [
+       {
+        "bucket": 449033831,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033834,
+        "kind": "result"
+       },
+       {
+        "bucket": 449033839,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033846,
+        "kind": "result"
+       },
+       {
+        "bucket": 449033851,
+        "kind": "net"
+       },
+       {
+        "bucket": 449033856,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033862,
+        "kind": "result"
+       },
+       {
+        "bucket": 449033868,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033874,
+        "kind": "result"
+       },
+       {
+        "bucket": 449033879,
+        "kind": "shell"
+       }
+      ]
+     }
+    }
+   ],
+   "total": 7,
+   "before": 0,
+   "score": {
+    "bucket_s": 4,
+    "first_bucket": 449033831,
+    "buckets": 50
+   }
+  }
+ },
+ "view": {
+  "place": "pack",
+  "selected": "ag_rook",
+  "cursor_bucket": 449033865
+ }
+}
