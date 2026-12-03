@@ -253,3 +253,81 @@ fn the_pack_screen_is_drawn_from_an_empty_store_without_a_refusal() {
         "no lane is drawn"
     );
 }
+
+#[test]
+fn a_recorded_session_replays_into_a_fresh_scene_as_the_same_frames() {
+    // Rule 7 of the binding design: everything the engine sends is a plain scene command, so
+    // the document, its pack and the record of what was sent are the whole session.
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+    let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+    runtime.record();
+    let mut store = sample_world();
+    let mut clock = ManualClock::new(0);
+    let mut drawn = Vec::new();
+    // A session: the screen arrives, the operator moves the selection, a lane's tokens move.
+    for (time_us, change) in [
+        (0u64, None),
+        (900_000, None),
+        (
+            2_000_000,
+            Some(Change::Single {
+                name: name("$selected"),
+                value: Value::text("ag_vesper"),
+            }),
+        ),
+        (
+            4_500_000,
+            Some(Change::Single {
+                name: name("$cursor_bucket"),
+                value: Value::Int(449_033_860),
+            }),
+        ),
+    ] {
+        if let Some(change) = change {
+            store.apply(&[change]).unwrap();
+        }
+        clock.set(time_us);
+        drawn.push((
+            time_us,
+            runtime
+                .frame(&store, &clock, (160, 48))
+                .expect("the frame is drawn")
+                .to_dump_text(),
+        ));
+    }
+    let record = runtime.recorded().to_vec();
+    assert!(
+        record.len() >= 3,
+        "the lanes, then two changes of view: {} transactions",
+        record.len()
+    );
+
+    // Replay: a fresh scene, the same document and pack, no store, no engine, no formatters.
+    let mut host = leash_ui::host::SceneHost::new().expect("a scene host");
+    host.load_document_with_packs(SCENE, &[PACK])
+        .expect("the document loads");
+    let mut clock = ManualClock::new(0);
+    let mut sent = record.iter().peekable();
+    for (time_us, expected) in &drawn {
+        while let Some(transaction) = sent.next_if(|transaction| transaction.at_us <= *time_us) {
+            clock.set(transaction.at_us);
+            host.step_render(&clock, (160, 48))
+                .expect("the scene is laid out");
+            host.apply_commands(&transaction.commands)
+                .expect("a recorded transaction is taken");
+        }
+        clock.set(*time_us);
+        let replayed = host
+            .step_render(&clock, (160, 48))
+            .expect("the replayed frame is drawn")
+            .to_dump_text();
+        assert!(
+            replayed == *expected,
+            "the replayed frame at {time_us} us is not the frame that was drawn"
+        );
+    }
+    assert!(
+        sent.next().is_none(),
+        "every recorded transaction was replayed"
+    );
+}

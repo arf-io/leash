@@ -76,6 +76,16 @@ pub struct Runtime {
     declared_rows: BTreeMap<String, usize>,
     /// What could not be shown in the frame last drawn.
     faults: Vec<EngineError>,
+    /// The commands sent, when recording.
+    recorded: Option<Vec<Recorded>>,
+}
+
+/// One transaction the runtime sent to the scene, and the clock's time when it did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recorded {
+    pub at_us: u64,
+    /// The commands, as the JSON array that was sent.
+    pub commands: String,
 }
 
 impl Runtime {
@@ -114,7 +124,21 @@ impl Runtime {
             pack,
             declared_rows,
             faults: Vec::new(),
+            recorded: None,
         })
+    }
+
+    /// Keep every transaction sent to the scene from now on. Everything the engine sends is a
+    /// plain scene command (rule 7), so the document, its pack and this record are a session:
+    /// replayed into a fresh scene at the recorded times they give the same frames. A bug
+    /// report can carry one.
+    pub fn record(&mut self) {
+        self.recorded.get_or_insert_with(Vec::new);
+    }
+
+    /// The transactions recorded since [`Runtime::record`], in order.
+    pub fn recorded(&self) -> &[Recorded] {
+        self.recorded.as_deref().unwrap_or(&[])
     }
 
     /// What could not be shown in the frame last drawn. Each fault failed its own cell, which
@@ -151,8 +175,14 @@ impl Runtime {
                 self.engine.commit(batch);
                 return Ok(frame);
             }
-            self.host
-                .apply_commands(&Json::Array(batch.commands.clone()).to_string())?;
+            let commands = Json::Array(batch.commands.clone()).to_string();
+            self.host.apply_commands(&commands)?;
+            if let Some(recorded) = &mut self.recorded {
+                recorded.push(Recorded {
+                    at_us: clock.now_us(),
+                    commands,
+                });
+            }
             self.engine.commit(batch);
         }
         Err(RuntimeError::Unsettled { passes: PASSES })
