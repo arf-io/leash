@@ -6,6 +6,10 @@
 //! [`Store::apply`], which takes one delta and applies it whole or not at all, so a frame never
 //! sees half of a change.
 //!
+//! The store holds windows, not collections: a collection's rows here are the ones a screen
+//! asked for, a few hundred at most, however many the query matches. A delta costs time in
+//! proportion to the windows it touches.
+//!
 //! Nothing here blocks, reads a clock or talks to anything. Deltas are handed in by whoever
 //! received them, between two frames. Every change is stamped with a version that only grows;
 //! a binding remembers the version it last drew and asks [`Store::changed_since`]. That is all
@@ -54,6 +58,17 @@ impl Value {
                 .and_then(|index| items.get(index)),
             _ => None,
         })
+    }
+
+    /// Whether every number in the value is finite. A NaN is not equal to itself, so a store
+    /// holding one could not tell that nothing changed; none is let in.
+    pub fn is_finite(&self) -> bool {
+        match self {
+            Value::Float(number) => number.is_finite(),
+            Value::List(items) => items.iter().all(Value::is_finite),
+            Value::Record(fields) => fields.values().all(Value::is_finite),
+            _ => true,
+        }
     }
 
     /// What kind of value this is, for messages.
@@ -111,18 +126,56 @@ impl Rows {
         self.rows.iter().find(|row| &*row.key == key)
     }
 
+    /// Rows from a snapshot, in order. `None` names a key that is given twice.
+    fn from_snapshot(
+        given: &[(Arc<str>, SortKey, Value)],
+        total: u64,
+        before: u64,
+        version: u64,
+    ) -> Result<Rows, Arc<str>> {
+        let mut keys: Vec<&Arc<str>> = given.iter().map(|(key, _, _)| key).collect();
+        keys.sort();
+        if let Some(pair) = keys.windows(2).find(|pair| pair[0] == pair[1]) {
+            return Err(pair[0].clone());
+        }
+        let mut rows: Vec<Row> = given
+            .iter()
+            .map(|(key, sort, value)| Row {
+                key: key.clone(),
+                sort: sort.clone(),
+                value: value.clone(),
+                version,
+            })
+            .collect();
+        rows.sort_by(|a, b| (&a.sort, &a.key).cmp(&(&b.sort, &b.key)));
+        Ok(Rows {
+            rows,
+            total,
+            before,
+        })
+    }
+
+    /// Give every row that is as it was in `old` the version it had there, so a row is
+    /// stamped only by a delta that really changed it.
+    fn keep_versions_of(&mut self, old: &Rows) {
+        let was: BTreeMap<&str, &Row> = old.rows.iter().map(|row| (&*row.key, row)).collect();
+        for row in &mut self.rows {
+            if let Some(old) = was
+                .get(&*row.key)
+                .filter(|old| old.sort == row.sort && old.value == row.value)
+            {
+                row.version = old.version;
+            }
+        }
+    }
+
     fn position(&self, key: &str) -> Option<usize> {
         self.rows.iter().position(|row| &*row.key == key)
     }
 
-    /// Add or replace a row. False when the same row was there already: that changes
-    /// nothing and dirties nothing.
-    fn upsert(&mut self, key: Arc<str>, sort: SortKey, value: Value, version: u64) -> bool {
+    /// Add a row, or replace the row with that key.
+    fn upsert(&mut self, key: Arc<str>, sort: SortKey, value: Value, version: u64) {
         if let Some(at) = self.position(&key) {
-            let old = &self.rows[at];
-            if old.sort == sort && old.value == value {
-                return false;
-            }
             self.rows.remove(at);
         }
         let at = self
@@ -137,7 +190,6 @@ impl Rows {
                 version,
             },
         );
-        true
     }
 }
 
@@ -207,6 +259,8 @@ pub enum StoreError {
         name: String,
         key: String,
     },
+    /// A value holding a number that is not finite.
+    NotFinite { step: usize, name: String },
 }
 
 impl fmt::Display for StoreError {
@@ -225,6 +279,12 @@ impl fmt::Display for StoreError {
                 write!(
                     f,
                     "step {step} of the delta gives row `{key}` of `{name}` twice"
+                )
+            }
+            StoreError::NotFinite { step, name } => {
+                write!(
+                    f,
+                    "step {step} of the delta gives `{name}` a number that is not finite"
                 )
             }
         }
@@ -293,28 +353,37 @@ impl Store {
         }
     }
 
-    /// Apply one delta, whole or not at all, and return the store's version after it. A
-    /// delta that changes nothing (the same rows again) leaves the version as it was, so
-    /// nothing is drawn again for it.
+    /// Apply one delta, whole or not at all, and return the store's version after it.
+    ///
+    /// What counts is where the delta ends, not the steps it took: a delta that leaves a name
+    /// as it was (the same rows again, a row removed and given back, a name made and dropped)
+    /// changes no version, so nothing is drawn again for it.
     pub fn apply(&mut self, delta: &[Change]) -> Result<u64, StoreError> {
         let version = self.version + 1;
         // Work on copies of the names the delta touches; commit only when every step is in.
-        let mut work: BTreeMap<Arc<str>, (Option<Entry>, bool)> = BTreeMap::new();
+        let mut work: BTreeMap<Arc<str>, Option<Entry>> = BTreeMap::new();
         for (index, change) in delta.iter().enumerate() {
             let name = change.name();
-            let (slot, changed) = work
+            let slot = work
                 .entry(name.clone())
-                .or_insert_with(|| (self.held.get(name).map(|held| held.entry.clone()), false));
-            *changed |= step(slot, index + 1, change, version)?;
+                .or_insert_with(|| self.held.get(name).map(|held| held.entry.clone()));
+            step(slot, index + 1, change, version)?;
         }
-        if !work.values().any(|(_, changed)| *changed) {
+        let mut changed = Vec::new();
+        for (name, mut slot) in work {
+            let old = self.held.get(&name).map(|held| &held.entry);
+            if let (Some(Entry::Rows(old)), Some(Entry::Rows(new))) = (old, slot.as_mut()) {
+                new.keep_versions_of(old);
+            }
+            if old != slot.as_ref() {
+                changed.push((name, slot));
+            }
+        }
+        if changed.is_empty() {
             return Ok(self.version);
         }
         self.version = version;
-        for (name, (slot, changed)) in work {
-            if !changed {
-                continue;
-            }
+        for (name, slot) in changed {
             match slot {
                 Some(entry) => {
                     self.dropped.remove(&name);
@@ -328,105 +397,100 @@ impl Store {
         }
         Ok(version)
     }
+
+    /// Forget the names dropped at or before version `seen`. The store remembers a dropped
+    /// name so that a binding which drew it learns it has gone; once every binding has
+    /// looked at version `seen`, the host calls this, and the memory does not grow with every
+    /// name a screen ever subscribed to.
+    pub fn forget_dropped(&mut self, seen: u64) {
+        self.dropped.retain(|_, at| *at > seen);
+    }
 }
 
-/// Apply one step to the working copy of its name. True when it changed anything.
+/// Apply one step to the working copy of its name.
 fn step(
     slot: &mut Option<Entry>,
     index: usize,
     change: &Change,
     version: u64,
-) -> Result<bool, StoreError> {
+) -> Result<(), StoreError> {
     let holds = match slot {
         None => "nothing",
         Some(Entry::Single(_)) => "a single value",
         Some(Entry::Rows(_)) => "rows",
         Some(Entry::NotRecorded { .. }) => "a surface that is not recorded",
     };
+    let name = || change.name().to_string();
     let not_rows = || StoreError::NotRows {
         step: index,
-        name: change.name().to_string(),
+        name: name(),
         holds,
     };
-    let set = |slot: &mut Option<Entry>, entry: Entry| {
-        let changed = slot.as_ref() != Some(&entry);
-        *slot = Some(entry);
-        changed
+    let finite = |value: &Value| {
+        if value.is_finite() {
+            Ok(())
+        } else {
+            Err(StoreError::NotFinite {
+                step: index,
+                name: name(),
+            })
+        }
     };
     match change {
-        Change::Single { value, .. } => Ok(set(slot, Entry::Single(value.clone()))),
-        Change::NotRecorded { surface, .. } => Ok(set(
-            slot,
-            Entry::NotRecorded {
+        Change::Single { value, .. } => {
+            finite(value)?;
+            *slot = Some(Entry::Single(value.clone()));
+        }
+        Change::NotRecorded { surface, .. } => {
+            *slot = Some(Entry::NotRecorded {
                 surface: surface.clone(),
-            },
-        )),
-        Change::Drop { .. } => Ok(slot.take().is_some()),
+            })
+        }
+        Change::Drop { .. } => *slot = None,
         Change::Snapshot {
-            name,
             rows,
             total,
             before,
+            ..
         } => {
-            let old = match slot {
-                Some(Entry::Rows(old)) => Some(&*old),
-                _ => None,
-            };
-            let mut next = Rows {
-                rows: Vec::with_capacity(rows.len()),
-                total: *total,
-                before: *before,
-            };
-            for (key, sort, value) in rows {
-                if next.get(key).is_some() {
-                    return Err(StoreError::KeyTwice {
-                        step: index,
-                        name: name.to_string(),
-                        key: key.to_string(),
-                    });
+            rows.iter().try_for_each(|(_, _, value)| finite(value))?;
+            let rows = Rows::from_snapshot(rows, *total, *before, version).map_err(|key| {
+                StoreError::KeyTwice {
+                    step: index,
+                    name: name(),
+                    key: key.to_string(),
                 }
-                // A row the snapshot repeats unchanged keeps its version: nothing redraws it.
-                let kept = old
-                    .and_then(|old| old.get(key))
-                    .filter(|row| row.sort == *sort && row.value == *value);
-                next.upsert(
-                    key.clone(),
-                    sort.clone(),
-                    value.clone(),
-                    kept.map_or(version, |row| row.version),
-                );
-            }
-            Ok(set(slot, Entry::Rows(next)))
+            })?;
+            *slot = Some(Entry::Rows(rows));
         }
         Change::Upsert {
             key, sort, value, ..
         } => {
+            finite(value)?;
             let Some(Entry::Rows(rows)) = slot else {
                 return Err(not_rows());
             };
-            Ok(rows.upsert(key.clone(), sort.clone(), value.clone(), version))
+            rows.upsert(key.clone(), sort.clone(), value.clone(), version);
         }
-        Change::Remove { name, key } => {
+        Change::Remove { key, .. } => {
             let Some(Entry::Rows(rows)) = slot else {
                 return Err(not_rows());
             };
             let at = rows.position(key).ok_or_else(|| StoreError::NoSuchRow {
                 step: index,
-                name: name.to_string(),
+                name: name(),
                 key: key.to_string(),
             })?;
             rows.rows.remove(at);
-            Ok(true)
         }
         Change::Counts { total, before, .. } => {
             let Some(Entry::Rows(rows)) = slot else {
                 return Err(not_rows());
             };
-            let changed = (rows.total, rows.before) != (*total, *before);
             (rows.total, rows.before) = (*total, *before);
-            Ok(changed)
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]
