@@ -19,7 +19,7 @@ from = "overview | mast_pack"
 [[bind]]
 element = "mast-cost"
 field = "text"
-from = "overview.spend_today | spend_today"
+from = "overview.spend_today_cents | spend_today"
 
 # ---- the Score: one lane a slot ---------------------------------------------------------
 

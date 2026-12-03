@@ -1,0 +1,199 @@
+//! T0.5: the Pack screen, drawn by leash-ui from the sample world through the binding engine
+//! and the Nocturne host, held against its golden frames.
+//!
+//! The goldens at 124 x 38 and 160 x 48 are the mock's own frames, so passing here means the
+//! product draws the mock cell for cell. The store is filled from the sample world as the
+//! Pack screen's queries return it (leash-testkit's `sample/tidewatch/pack.json`).
+//!
+//! What is drawn from the store today: the lanes of the Score and two fields of the
+//! masthead. The rest of the screen (the Moment, the Hold strip, the lens, the composer) is
+//! still the document's own content, and is bound as its queries arrive.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use leash_testkit::cells::Frame;
+use leash_testkit::golden::{GoldenKey, Goldens, Motion};
+use leash_ui::bind::load::Screen;
+use leash_ui::format;
+use leash_ui::host::ManualClock;
+use leash_ui::runtime::Runtime;
+use leash_ui::store::{Change, SortKey, Store, Value};
+use serde_json::Value as Json;
+
+const SCENE: &str = include_str!("../../../screens/pack/pack.scene.json");
+const PACK: &str = include_str!("../../../screens/pack/pack.pack.json");
+const MAP: &str = include_str!("../../../screens/pack/pack.bind.toml");
+const SAMPLE: &str = include_str!("../../leash-testkit/sample/tidewatch/pack.json");
+
+fn name(text: &str) -> Arc<str> {
+    Arc::from(text)
+}
+
+/// The sample world in a store: the two queries' results and the view the mock was drawn in.
+fn sample_world() -> Store {
+    let sample: Json = serde_json::from_str(SAMPLE).expect("the sample is JSON");
+    let queries = &sample["queries"];
+    let lanes = &queries["lanes"];
+    let rows = lanes["rows"]
+        .as_array()
+        .expect("the lanes are rows")
+        .iter()
+        .map(|row| {
+            let key = row["key"].as_str().expect("a row has a key");
+            let sort = row["sort"].as_str().expect("a row has a sort key");
+            (
+                name(key),
+                SortKey::new(sort.as_bytes()),
+                Value::from_json(&row["row"]),
+            )
+        })
+        .collect();
+    let single = |variable: &str, value: &Json| Change::Single {
+        name: name(variable),
+        value: Value::from_json(value),
+    };
+    let mut store = Store::new();
+    store
+        .apply(&[
+            single("overview", &queries["overview"]["single"]),
+            Change::Snapshot {
+                name: name("lanes"),
+                rows,
+                total: lanes["total"].as_u64().unwrap(),
+                before: lanes["before"].as_u64().unwrap(),
+            },
+            single("$selected", &sample["view"]["selected"]),
+            single("$cursor_bucket", &sample["view"]["cursor_bucket"]),
+            single("$score_first_bucket", &lanes["score"]["first_bucket"]),
+            single("$score_buckets", &lanes["score"]["buckets"]),
+        ])
+        .expect("the sample world is a sound delta");
+    store
+}
+
+fn goldens() -> Goldens {
+    let screens = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../screens");
+    Goldens::new(
+        screens,
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("golden-evidence"),
+    )
+}
+
+/// Open the Pack screen, draw it at each of the three golden moments, and check each frame.
+fn check_at(size: (u16, u16)) {
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).unwrap_or_else(|faults| {
+        panic!(
+            "screens/pack does not load:\n{}",
+            faults
+                .iter()
+                .map(|fault| fault.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    });
+    let mut runtime =
+        Runtime::open(screen, format::all()).expect("the Pack screen opens in a scene");
+    let store = sample_world();
+    let mut clock = ManualClock::new(0);
+    let mut failures = Vec::new();
+    for time_ms in [0u64, 900, 4500] {
+        clock.set(time_ms * 1000);
+        let drawn = runtime
+            .frame(&store, &clock, size)
+            .expect("the frame is drawn");
+        let frame = Frame::from_dump(&drawn.to_dump_text()).expect("the host's dump is a frame");
+        let key = GoldenKey::new("pack", "pack", "tidewatch", size, time_ms, Motion::Full)
+            .expect("a golden's key");
+        if let Err(failure) = goldens().check(&key, &frame) {
+            failures.push(failure.to_string());
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn the_pack_screen_at_160x48_is_the_mock_cell_for_cell() {
+    check_at((160, 48));
+}
+
+#[test]
+fn the_pack_screen_at_124x38_is_the_mock_cell_for_cell() {
+    check_at((124, 38));
+}
+
+#[test]
+fn the_pack_screen_at_84x26_matches_its_golden() {
+    check_at((84, 26));
+}
+
+#[test]
+fn a_frame_drawn_twice_from_the_same_store_and_time_is_the_same_frame() {
+    // INV-23, through the whole front end: two runtimes, the same store, the same moments.
+    let draw = || {
+        let screen =
+            Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+        let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+        let store = sample_world();
+        let mut clock = ManualClock::new(0);
+        [0u64, 900_000, 4_500_000].map(|time_us| {
+            clock.set(time_us);
+            runtime
+                .frame(&store, &clock, (160, 48))
+                .expect("the frame is drawn")
+                .to_dump_text()
+        })
+    };
+    assert_eq!(draw(), draw());
+}
+
+#[test]
+fn moving_the_selection_changes_the_frame_only_where_the_selection_shows() {
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+    let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+    let mut store = sample_world();
+    let clock = ManualClock::new(4_500_000);
+    let before = Frame::from_dump(
+        &runtime
+            .frame(&store, &clock, (160, 48))
+            .unwrap()
+            .to_dump_text(),
+    )
+    .unwrap();
+    store
+        .apply(&[Change::Single {
+            name: name("$selected"),
+            value: Value::text("ag_vesper"),
+        }])
+        .unwrap();
+    let after = Frame::from_dump(
+        &runtime
+            .frame(&store, &clock, (160, 48))
+            .unwrap()
+            .to_dump_text(),
+    )
+    .unwrap();
+
+    let Some(leash_testkit::cells::Difference::Cells(changed)) =
+        leash_testkit::cells::compare(&before, &after)
+    else {
+        panic!("moving the selection must change the frame, and not its size")
+    };
+    // Lanes are three rows each from row 6: rook is the second lane, vesper the third. The
+    // bar is one column; the name is nine. Nothing else on the screen may move.
+    let rows: Vec<u16> = {
+        let mut rows: Vec<u16> = changed.iter().map(|cell| cell.y).collect();
+        rows.dedup();
+        rows
+    };
+    assert_eq!(
+        rows.len(),
+        4,
+        "two lines of bar in each of two lanes, the name on the first of each: rows {rows:?}"
+    );
+    assert!(
+        changed.len() <= 2 * (2 + 9),
+        "{} cells changed",
+        changed.len()
+    );
+}
