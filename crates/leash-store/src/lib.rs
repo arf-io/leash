@@ -11,4 +11,4 @@ mod store;
 
 pub use custody::{Archive, CustodyError, Kept};
 pub use postgres;
-pub use store::{Appended, Batch, Cursor, Snapshot, Store, StoreError, Stored};
+pub use store::{Appended, Batch, Cursor, Detail, Snapshot, Store, StoreError, Stored};

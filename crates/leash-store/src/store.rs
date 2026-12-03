@@ -5,6 +5,8 @@ use postgres::fallible_iterator::FallibleIterator;
 use postgres::{Client, IsolationLevel, NoTls, Row, Transaction};
 use serde_json::{json, Value};
 
+use crate::custody::{Archive, CustodyError};
+
 const SCHEMA: &str = include_str!("schema.sql");
 const VERSION: i32 = 1;
 /// Held by whoever appends, until it commits. An identity column is numbered at insert, so without
@@ -25,12 +27,21 @@ pub enum StoreError {
     Version { found: i32, known: i32 },
     #[error("record {id} is damaged in the store and is not served: {why}")]
     Damaged { id: String, why: String },
+    #[error(transparent)]
+    Custody(#[from] CustodyError),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stored {
     pub cursor: Cursor,
     pub record: Record,
+}
+
+/// A record and the original bytes it names. `raw` is `None` for a record that claims none.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Detail {
+    pub stored: Stored,
+    pub raw: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,6 +193,23 @@ impl Snapshot<'_> {
             .query_opt(&sql, &[&id.as_str()])?
             .map(stored)
             .transpose()
+    }
+
+    /// A record with its original bytes, checked. This is how a record's detail is served: when the
+    /// bytes it names are missing or changed, the answer is that error and not the record (INV-01).
+    pub fn detail(
+        &mut self,
+        archive: &Archive,
+        id: &RecordId,
+    ) -> Result<Option<Detail>, StoreError> {
+        let Some(stored) = self.get(id)? else {
+            return Ok(None);
+        };
+        let raw = match &stored.record.raw {
+            Some(at) => Some(archive.read(at)?),
+            None => None,
+        };
+        Ok(Some(Detail { stored, raw }))
     }
 
     /// Records after a cursor, in the order they were committed.

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use leash_model::*;
-use leash_store::{Cursor, Store, StoreError};
+use leash_store::{Archive, Cursor, Store, StoreError};
 use serde_json::{json, Value};
 use support::Database;
 
@@ -368,4 +368,45 @@ fn a_batch_is_committed_whole_or_leaves_nothing() {
             .len(),
         2
     );
+}
+
+/// INV-01, where it is served: the record is there, its bytes are not the ones it names.
+#[test]
+fn a_record_whose_bytes_changed_is_not_served_in_detail() {
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    let root = std::env::var_os("LEASH_BUILD_ROOT").map_or_else(std::env::temp_dir, Into::into);
+    let dir = tempfile::Builder::new()
+        .prefix("leash-detail-")
+        .tempdir_in(root)
+        .unwrap();
+    let archive = Archive::open(dir.path()).unwrap();
+    let kept = archive
+        .keep(&host(), "a.jsonl", &b"the original line"[..])
+        .unwrap();
+    let mut held = draft(json!({}));
+    held.raw = Some(kept.whole());
+    let held = held.seal().unwrap();
+    store.append(std::slice::from_ref(&held)).unwrap();
+    let detail = |store: &mut Store| store.snapshot().unwrap().detail(&archive, held.id());
+    assert_eq!(
+        detail(&mut store).unwrap().unwrap().raw.unwrap(),
+        b"the original line"
+    );
+
+    let objects = dir.path().join("objects");
+    let shard = std::fs::read_dir(&objects)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let chunk = std::fs::read_dir(shard)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    std::fs::write(chunk, b"something else").unwrap();
+    assert!(matches!(detail(&mut store), Err(StoreError::Custody(_))));
 }
