@@ -29,7 +29,10 @@ fn formatters() -> Formatters {
         "agent_where",
         "context_line",
         "spend_line",
-        "capture_lines",
+        "grade_counts",
+        "mind_filter",
+        "hands_filter",
+        "world_filter",
     ] {
         formatters.add(name, |_, _| Ok(Formatted::Field(Json::Null)));
     }

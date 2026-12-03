@@ -4,19 +4,24 @@
 //! width (rule 1 of the binding design). Each screen has a module here; a binding map names
 //! a formatter after a `|`.
 
-use leash_model::Kind;
+use leash_model::{Kind, Timestamp};
 
 use crate::bind::engine::Formatters;
 use crate::bind::rich::Colour;
 use crate::store::Value;
-use crate::tokens::{KindToken, Rgba};
+use crate::tokens::{
+    agent_identity, AgentIdentity, AgentStateToken, GradeToken, KindToken, Rgba, CHIEF_IDENTITY,
+    LEASH_PALETTE,
+};
 
+pub mod agent;
 pub mod pack;
 
 /// Every formatter Leash's screens name: the stock ones and each screen's.
 pub fn all() -> Formatters {
     let mut formatters = Formatters::stock();
     pack::add_to(&mut formatters);
+    agent::add_to(&mut formatters);
     formatters
 }
 
@@ -71,13 +76,116 @@ pub fn fit(text: &str, width: usize) -> String {
     }
 }
 
-/// A count as an operator reads it at a glance: 950, 8k, 182k, 1.2M.
+/// A count as an operator reads it at a glance: 950, 8k, 182k, 1M, 1.2M.
 pub fn short_count(count: i64) -> String {
     match count {
         ..=999 => count.to_string(),
         1_000..=999_499 => format!("{}k", (count + 500) / 1000),
-        _ => format!("{:.1}M", count as f64 / 1_000_000.0),
+        _ => {
+            let tenths = (count + 50_000) / 100_000;
+            if tenths % 10 == 0 {
+                format!("{}M", tenths / 10)
+            } else {
+                format!("{}.{}M", tenths / 10, tenths % 10)
+            }
+        }
     }
+}
+
+/// The role whose agent carries the bright neutral in place of a hue: it speaks for the
+/// operator and is not one of the pack.
+const CHIEF: &str = "chief of staff";
+
+/// Who an agent is on screen: its sigil and hues, for life, from its ordinal. `of` is any
+/// record with `ordinal` and `role`: a lane, or an agent's identity.
+pub fn identity(of: &Value) -> Result<AgentIdentity, String> {
+    if matches!(of.at(&["role"]), Some(Value::Text(role)) if &**role == CHIEF) {
+        return Ok(CHIEF_IDENTITY);
+    }
+    let ordinal = int(of, "ordinal")?;
+    usize::try_from(ordinal)
+        .map(agent_identity)
+        .map_err(|_| format!("an agent's ordinal is not negative, and this is {ordinal}"))
+}
+
+/// The ink of an agent's state.
+pub fn state_ink(state: &str) -> Result<Rgba, String> {
+    [
+        AgentStateToken::Working,
+        AgentStateToken::Waiting,
+        AgentStateToken::Held,
+        AgentStateToken::Idle,
+        AgentStateToken::Listening,
+        AgentStateToken::Done,
+    ]
+    .into_iter()
+    .find(|token| token.key() == state)
+    .map(|token| token.ink(&LEASH_PALETTE))
+    .ok_or_else(|| format!("`{state}` is not a state an agent can be in"))
+}
+
+/// The grade a record's row names.
+pub fn grade(name: &str) -> Result<GradeToken, String> {
+    GradeToken::ALL
+        .into_iter()
+        .find(|token| token.key() == name)
+        .ok_or_else(|| format!("`{name}` is not a grade"))
+}
+
+/// A record's time as the operator's clock shows it: `14:31:07`. `at` is the model's
+/// timestamp, in UTC; `utc_offset_s` is where the operator is, which the view holds, so the
+/// same store and view give the same text on any machine.
+pub fn clock(at: &str, utc_offset_s: i64) -> Result<String, String> {
+    let at: Timestamp = at.parse().map_err(|_| format!("`{at}` is not a time"))?;
+    let seconds = (at.unix_micros().div_euclid(1_000_000) + utc_offset_s).rem_euclid(86_400);
+    Ok(format!(
+        "{:02}:{:02}:{:02}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
+    ))
+}
+
+/// How long something took, as it is read at a glance: 412 ms, 8.2 s, 2 min.
+pub fn duration(ms: i64) -> String {
+    match ms {
+        ..=999 => format!("{ms} ms"),
+        1_000..=59_999 => format!("{}.{} s", ms / 1000, ms % 1000 / 100),
+        _ => format!("{} min", (ms + 30_000) / 60_000),
+    }
+}
+
+/// Text broken into lines of at most `width` cells, at spaces. A word longer than a line is
+/// cut across lines; nothing is dropped. Counts one cell a character.
+pub fn wrap(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let mut word: Vec<char> = word.chars().collect();
+        loop {
+            let used = line.chars().count();
+            let gap = usize::from(used > 0);
+            if used + gap + word.len() <= width {
+                if gap == 1 {
+                    line.push(' ');
+                }
+                line.extend(word.iter());
+                break;
+            }
+            if used > 0 {
+                lines.push(std::mem::take(&mut line));
+                continue;
+            }
+            // The word alone is longer than a line: fill this line and go on with the rest.
+            line.extend(word.drain(..width));
+            lines.push(std::mem::take(&mut line));
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
 }
 
 /// A record's text field.
@@ -131,6 +239,100 @@ mod tests {
     }
 
     #[test]
+    fn a_time_is_shown_on_the_operators_clock() {
+        assert_eq!(
+            clock("2026-12-01T14:31:07.000000Z", 0),
+            Ok("14:31:07".into())
+        );
+        assert_eq!(
+            clock("2026-12-01T14:31:07.999999Z", 3600),
+            Ok("15:31:07".into())
+        );
+        assert_eq!(
+            clock("2026-12-01T00:10:00.000000Z", -3600),
+            Ok("23:10:00".into()),
+            "the day before, by the clock"
+        );
+        assert_eq!(
+            clock("half past two", 0),
+            Err("`half past two` is not a time".into())
+        );
+    }
+
+    #[test]
+    fn a_duration_is_read_at_a_glance() {
+        for (ms, text) in [
+            (0, "0 ms"),
+            (412, "412 ms"),
+            (999, "999 ms"),
+            (1000, "1.0 s"),
+            (8200, "8.2 s"),
+            (59_999, "59.9 s"),
+            (60_000, "1 min"),
+            (150_000, "3 min"),
+        ] {
+            assert_eq!(duration(ms), text);
+        }
+    }
+
+    #[test]
+    fn text_is_wrapped_at_spaces_and_nothing_is_dropped() {
+        assert_eq!(
+            wrap("make the witness retain exact records", 16),
+            ["make the witness", "retain exact", "records"]
+        );
+        assert_eq!(wrap("  spaces   collapse  ", 40), ["spaces collapse"]);
+        assert_eq!(wrap("", 10), Vec::<String>::new());
+        assert_eq!(
+            wrap("a verylongwordindeed b", 6),
+            ["a", "verylo", "ngword", "indeed", "b"]
+        );
+        assert_eq!(wrap("exactly ten", 11), ["exactly ten"]);
+        for width in 1..30 {
+            let lines = wrap(
+                "Retention has to come before the co-sign, or a crash leaves a signed head.",
+                width,
+            );
+            assert!(
+                lines.iter().all(|line| line.chars().count() <= width),
+                "width {width}: {lines:?}"
+            );
+            assert_eq!(
+                lines.join("").replace(' ', ""),
+                "Retentionhastocomebeforetheco-sign,oracrashleavesasignedhead."
+            );
+        }
+    }
+
+    #[test]
+    fn an_agent_is_its_ordinal_for_life_and_the_chief_is_the_bright_neutral() {
+        let lane = |ordinal: Value, role: &str| {
+            Value::record([("ordinal", ordinal), ("role", Value::text(role))])
+        };
+        assert_eq!(
+            identity(&lane(Value::Int(0), "implementer")),
+            Ok(agent_identity(0))
+        );
+        assert_eq!(
+            identity(&lane(Value::Int(5), "bench")),
+            Ok(agent_identity(5))
+        );
+        assert_eq!(
+            identity(&lane(Value::Null, "chief of staff")),
+            Ok(CHIEF_IDENTITY)
+        );
+        assert_eq!(
+            identity(&lane(Value::Int(3), "chief of staff")),
+            Ok(CHIEF_IDENTITY),
+            "the role decides, whatever the ordinal"
+        );
+        assert!(identity(&lane(Value::Int(-1), "bench")).is_err());
+        assert!(state_ink("held").is_ok() && state_ink("asleep").is_err());
+        assert_eq!(grade("witnessed"), Ok(GradeToken::Witnessed));
+        assert!(grade("certain").is_err());
+    }
+
+    #[test]
     fn text_is_fitted_to_exactly_its_width() {
         assert_eq!(fit("rook", 9), "rook     ");
         assert_eq!(fit("claude·opus-5.5", 25).chars().count(), 25);
@@ -157,7 +359,9 @@ mod tests {
             assert_eq!(short_count(count), short);
         }
         assert_eq!(short_count(1_200_000), "1.2M");
-        assert_eq!(short_count(999_500), "1.0M");
+        assert_eq!(short_count(1_000_000), "1M");
+        assert_eq!(short_count(999_500), "1M");
+        assert_eq!(short_count(1_950_000), "2M");
     }
 
     #[test]

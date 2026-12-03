@@ -9,17 +9,11 @@ use serde_json::{json, Value as Json};
 
 use leash_model::Kind;
 
-use super::{fit, ink, int, list, mark_of, text};
+use super::{fit, identity, ink, int, list, mark_of, state_ink, text};
 use crate::bind::engine::{Formatted, Formatters, View};
 use crate::bind::rich::{Line, Segment};
 use crate::store::Value;
-use crate::tokens::{
-    agent_identity, AgentIdentity, AgentStateToken, KindToken, CHIEF_IDENTITY, LEASH_PALETTE as P,
-};
-
-/// The role whose agent carries the bright neutral in place of a hue: it speaks for the
-/// operator and is not one of the pack.
-const CHIEF: &str = "chief of staff";
+use crate::tokens::{KindToken, LEASH_PALETTE as P};
 
 /// Add the Pack screen's formatters.
 pub fn add_to(formatters: &mut Formatters) {
@@ -33,17 +27,6 @@ pub fn add_to(formatters: &mut Formatters) {
     formatters.add("spark_points", spark_points);
     formatters.add("lane_dim_ink", lane_dim_ink);
     formatters.add("lane_tokens", lane_tokens);
-}
-
-/// Who a lane is: its sigil and hues. For life, from the agent's ordinal.
-fn identity(lane: &Value) -> Result<AgentIdentity, String> {
-    if matches!(lane.at(&["role"]), Some(Value::Text(role)) if &**role == CHIEF) {
-        return Ok(CHIEF_IDENTITY);
-    }
-    let ordinal = int(lane, "ordinal")?;
-    usize::try_from(ordinal)
-        .map(agent_identity)
-        .map_err(|_| format!("an agent's ordinal is not negative, and this is {ordinal}"))
 }
 
 /// Whether the lane being formatted is the selected one. A lane's key is its agent's id.
@@ -125,18 +108,7 @@ fn lane_bar(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
 fn lane_ident(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
     let who = identity(lane)?;
     let state = text(lane, "state")?;
-    let state_ink = [
-        AgentStateToken::Working,
-        AgentStateToken::Waiting,
-        AgentStateToken::Held,
-        AgentStateToken::Idle,
-        AgentStateToken::Listening,
-        AgentStateToken::Done,
-    ]
-    .into_iter()
-    .find(|token| token.key() == state)
-    .ok_or_else(|| format!("`{state}` is not a state an agent can be in"))?
-    .ink(&P);
+    let state_ink = state_ink(state)?;
     let name_ink = if selected(view) { P.bright } else { P.text };
     lines(vec![vec![
         Segment::ink(&format!("{} ", who.sigil), ink(who.hue)),
