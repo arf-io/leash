@@ -7,7 +7,9 @@
 //! A frame can take more than one pass. How many slots a list has depends on the layout, and
 //! the layout depends on what the list holds: the first pass lays out the document, the next
 //! fills the lists, and a list that only then learns how tall a slot really is gets one more.
-//! The passes happen at one moment of scene time, and only the last is the frame.
+//! The passes happen at one moment of scene time, and only the last is the frame. A screen
+//! that has not settled within its allowance of passes is drawn as far as it got and marked
+//! unsettled: a live screen that says so is better than none.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -32,8 +34,6 @@ pub enum RuntimeError {
     Engine(EngineError),
     /// The pack is not what a screen's pack must be.
     Pack(String),
-    /// The lists and the layout did not settle: each pass changed what the next would do.
-    Unsettled { passes: usize },
 }
 
 impl fmt::Display for RuntimeError {
@@ -42,12 +42,6 @@ impl fmt::Display for RuntimeError {
             RuntimeError::Host(error) => write!(f, "{error}"),
             RuntimeError::Engine(error) => write!(f, "{error}"),
             RuntimeError::Pack(why) => write!(f, "the screen's pack: {why}"),
-            RuntimeError::Unsettled { passes } => {
-                write!(
-                    f,
-                    "the screen's lists and its layout did not settle in {passes} passes"
-                )
-            }
         }
     }
 }
@@ -78,6 +72,8 @@ pub struct Runtime {
     faults: Vec<EngineError>,
     /// The commands sent, when recording.
     recorded: Option<Vec<Recorded>>,
+    /// Whether the frame last drawn was drawn unsettled.
+    unsettled: bool,
 }
 
 /// One transaction the runtime sent to the scene, and the clock's time when it did.
@@ -125,6 +121,7 @@ impl Runtime {
             declared_rows,
             faults: Vec::new(),
             recorded: None,
+            unsettled: false,
         })
     }
 
@@ -159,8 +156,29 @@ impl Runtime {
         clock: &dyn Clock,
         size: (u16, u16),
     ) -> Result<FrameDump, RuntimeError> {
+        self.frame_within(store, clock, size, PASSES)
+    }
+
+    /// Whether the frame last drawn was drawn before its lists and its layout had settled.
+    /// It is then the best frame there was: every command sent was taken, but one more pass
+    /// would have sent more. The host reports it; the operator still has a live screen.
+    pub fn unsettled(&self) -> bool {
+        self.unsettled
+    }
+
+    /// [`Runtime::frame`] with a given allowance of passes, for tests that need to see what a
+    /// screen does when it is given too few.
+    #[doc(hidden)]
+    pub fn frame_within(
+        &mut self,
+        store: &Store,
+        clock: &dyn Clock,
+        size: (u16, u16),
+        passes: usize,
+    ) -> Result<FrameDump, RuntimeError> {
         self.faults.clear();
-        for _ in 0..PASSES {
+        self.unsettled = false;
+        for _ in 0..passes.max(1) {
             let frame = self.host.step_render(clock, size)?;
             let batch = {
                 let scene = Hosted {
@@ -185,7 +203,11 @@ impl Runtime {
             }
             self.engine.commit(batch);
         }
-        Err(RuntimeError::Unsettled { passes: PASSES })
+        // The lists and the layout are still chasing each other. No frame at all would leave
+        // the operator looking at a stale screen, so what has been sent is drawn, and the
+        // screen is marked as unsettled for the host to report.
+        self.unsettled = true;
+        Ok(self.host.step_render(clock, size)?)
     }
 }
 

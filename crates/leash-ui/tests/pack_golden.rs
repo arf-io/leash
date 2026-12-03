@@ -362,3 +362,41 @@ fn a_recorded_session_replays_into_a_fresh_scene_as_the_same_frames() {
         "every recorded transaction was replayed"
     );
 }
+
+#[test]
+fn a_screen_given_too_few_passes_draws_what_it_has_and_says_it_has_not_settled() {
+    // Review r12, a note: a screen whose lists and layout did not settle returned an error
+    // and no frame, so the operator saw nothing new. The Pack screen needs more than one
+    // pass; given one, it must still draw, and say so.
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+    let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+    let store = sample_world();
+    // The scene's time starts at its first frame, so this is the screen at its arrival.
+    let clock = ManualClock::new(0);
+    let hurried = runtime
+        .frame_within(&store, &clock, (160, 48), 1)
+        .expect("a frame is drawn all the same");
+    assert!(
+        runtime.unsettled(),
+        "one pass is not enough for a screen with a list"
+    );
+    let rows = Frame::from_dump(&hurried.to_dump_text())
+        .expect("the host's dump is a frame")
+        .text();
+    assert!(
+        rows.iter().any(|row| row.contains("marlowe")),
+        "what was sent in that one pass is on the screen"
+    );
+
+    // The next frame, with the usual allowance, settles and is the golden frame.
+    let settled = runtime
+        .frame(&store, &clock, (160, 48))
+        .expect("the frame is drawn");
+    assert!(!runtime.unsettled());
+    let frame = Frame::from_dump(&settled.to_dump_text()).expect("the host's dump is a frame");
+    let key = GoldenKey::new("pack", "pack", "tidewatch", (160, 48), 0, Motion::Full)
+        .expect("a golden's key");
+    if let Err(failure) = goldens().check(&key, &frame) {
+        panic!("{failure}");
+    }
+}
