@@ -1,0 +1,4 @@
+.build/
+__pycache__/
+# moving pictures are rebuilt with: build.py --animate
+render/*.apng

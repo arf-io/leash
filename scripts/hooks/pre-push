@@ -1,0 +1,12 @@
+#!/bin/sh
+# Every commit about to leave this machine is checked again, with its message and its identities.
+# See design/PUBLIC.md. Git gives one line a ref on stdin: <local ref> <local sha> <remote ref> <remote sha>
+check="$(git rev-parse --show-toplevel)/scripts/public-check"
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ "$local_sha" = "$zero" ] && continue                      # a deleted ref sends nothing
+    if [ "$remote_sha" = "$zero" ]; then span="$local_sha"; else span="$remote_sha..$local_sha"; fi
+    "$check" --range "$span" --require-denylist || status=1
+done
+exit $status

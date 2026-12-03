@@ -1,0 +1,53 @@
+#!/bin/sh
+# Play the Leash mock screens live in this terminal, at Nocturne's own frame rate.
+#
+#   design/mock/play            start at the first screen
+#   design/mock/play 16         start at the screen whose name starts with 16
+#   design/mock/play 01 --serve also serve the same frames to a browser (prints the address)
+#
+#   n tab right  next      p left  previous      1..9 0  jump      r  play the arrival again      ctrl-q  quit
+#
+# The first run builds an optimized copy of the Nocturne SDK and the player into
+# design/mock/.build (about a minute). Nothing outside that folder is written, and the SDK
+# checkout is only read. Measured with that build on an M-series Mac at 160 x 48:
+# the 2D screens take 7 to 8 ms a frame and the 3D Strata view 22 ms.
+#
+#   NOCTURNE   the Nocturne SDK source tree (default: ~/nocturne-sdk or a checkout inside it)
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+sdk=${NOCTURNE:-}
+if [ -z "$sdk" ]; then
+    for place in "$HOME/nocturne-sdk" "$HOME"/nocturne-sdk/*; do
+        [ -f "$place/apps/kit/nk_app.c" ] && sdk=$place && break
+    done
+fi
+sdk=${sdk:-$HOME/nocturne-sdk}
+build=$here/.build
+player=$build/player/leash-play
+
+if [ ! -f "$sdk/CMakeLists.txt" ] || [ ! -f "$sdk/apps/kit/nk_app.c" ]; then
+    echo "Set NOCTURNE to the Nocturne SDK 2 source tree (looked in $sdk)." >&2
+    exit 1
+fi
+if [ ! -d "$here/scenes" ] || ! ls "$here"/scenes/*.json >/dev/null 2>&1; then
+    echo "No scene documents yet. Run: python3 design/mock/build.py" >&2
+    exit 1
+fi
+if [ ! -x "$player" ] || [ "$here/player/leash_play.c" -nt "$player" ]; then
+    echo "Building an optimized Nocturne SDK and the player into $build (first run only) ..." >&2
+    mkdir -p "$build"
+    {
+        cmake -S "$sdk" -B "$build/sdk" -DCMAKE_BUILD_TYPE=Release -DNOCTURNE_BUILD_POSIX_HOST=ON \
+              -DNOCTURNE_BUILD_WEB_HOST=ON -DBUILD_TESTING=OFF &&
+        cmake --build "$build/sdk" -j &&
+        cmake --install "$build/sdk" --prefix "$build/sdk-install" &&
+        cmake -S "$here/player" -B "$build/player" -DCMAKE_PREFIX_PATH="$build/sdk-install" \
+              -DNOCTURNE_KIT_DIR="$sdk/apps/kit" &&
+        cmake --build "$build/player" -j
+    } >"$build/build.log" 2>&1 || {
+        echo "The build failed. The log is $build/build.log; its last lines:" >&2
+        tail -n 20 "$build/build.log" >&2
+        exit 1
+    }
+fi
+exec "$player" "$here/scenes" "$@"

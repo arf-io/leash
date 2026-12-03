@@ -1,0 +1,3 @@
+#!/bin/sh
+# Nothing private may enter a commit message. See design/PUBLIC.md.
+exec "$(git rev-parse --show-toplevel)/scripts/public-check" --message "$1" --require-denylist

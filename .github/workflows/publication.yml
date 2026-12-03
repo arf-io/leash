@@ -1,0 +1,27 @@
+# Nothing private may be published (design/PUBLIC.md). This runs the same check as the local hooks
+# over every commit that arrives, on a machine that holds no private list: the generic rules and
+# the commit identities. The full CI is task T0.1 and joins this file's job, it does not replace it.
+name: publication
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  nothing-private:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Check every arriving commit, its message and its identities
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          zero=0000000000000000000000000000000000000000
+          if [ -n "$BASE" ]; then range="$BASE..HEAD"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "$zero" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then range="$BEFORE..HEAD"
+          else range="HEAD"; fi
+          python3 scripts/public-check --range "$range"

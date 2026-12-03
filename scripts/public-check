@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""public-check: stop anything private from entering a public repository.
+
+    scripts/public-check                     every file in the working tree that Git would add
+    scripts/public-check --staged            what is staged (the pre-commit hook)
+    scripts/public-check --range A..B        every commit in the range: added lines, messages, identities
+                                             (the pre-push hook, and CI)
+    scripts/public-check --message FILE      one commit message (the commit-msg hook)
+    scripts/public-check --require-denylist  fail when the private denylist is missing (on the operator's machines)
+
+It looks for five kinds of thing and exits 1 when it finds any:
+
+  secret     key material and tokens: private keys, provider and forge tokens, literal passwords
+  path       a home or volume path that names a person or a machine
+  address    a private network address
+  email      an address outside the allowed list
+  denylist   a term from the operator's private list: names, user names, host names, internal domains
+  file       a file whose name or kind should never be published (.env, *.pem, databases, large binaries)
+  identity   a commit whose author or committer is not the operator's public identity
+  trailer    a co-author or attribution line in a commit message: the operator is the only contributor
+
+The private list is NOT in the repository. It is one term a line (case-insensitive; a line starting
+`re:` is a regular expression; `#` starts a comment) at $LEASH_PUBLIC_DENYLIST, else
+~/.config/leash/public-denylist. A denylist finding prints the line number of the term, never the term,
+so this program's own output is safe to publish. Other findings are printed masked.
+
+Allowed, in the repository and therefore public:
+  .public-allow        one regular expression a line; a finding whose text matches one is accepted
+  .public-identities   one shell pattern a line for an allowed author or committer email: the operator's
+                       public commit address, and the forge's own for merges it makes
+A line containing `public-check: allow` is skipped, so an exception is visible in review.
+
+It also runs `gitleaks` when that is installed. Standard library only.
+"""
+import fnmatch
+import os
+import re
+import subprocess
+import sys
+
+RULES = [
+    ("secret", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
+    ("secret", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("secret", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}\b")),
+    ("secret", re.compile(r"\bsk-(?!arf-managed-placeholder\b|leash-managed)[A-Za-z0-9_-]{20,}")),
+    ("secret", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}")),
+    ("secret", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
+    ("secret", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,}")),
+    ("secret", re.compile(r"""(?i)\b(pass(word|wd)?|secret|token|api[_-]?key|auth[_-]?key)\b\s*[:=]\s*['"][^'"\s$<{]{8,}['"]""")),
+    ("path", re.compile(r"/Users/(?!(me|you|user|USER|operator|example|Shared)\b)[A-Za-z0-9._-]+")),
+    ("path", re.compile(r"/home/(?!(me|user|agent|runner|operator|example)\b|\*)[a-z0-9._-]+")),
+    ("path", re.compile(r"/Volumes/(?!example\b)[A-Za-z0-9._-]+")),
+    ("path", re.compile(r"(?i)\b[A-Z]:\\Users\\(?!(me|user|example)\b)[A-Za-z0-9._-]+")),
+    ("address", re.compile(r"\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}"
+                           r"|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3})\b")),
+    ("email", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+\b")),
+]
+ALLOWED_EMAIL = re.compile(r"(?i)@(([a-z0-9-]+\.)*(invalid|example|test|localhost)|example\.(com|org|net)|users\.noreply\.github\.com"
+                           r"|noreply\.github\.com|anthropic\.com)$|^(noreply|git)@")
+TRAILER = re.compile(r"(?i)^\s*(co-authored-by|generated with|🤖 generated)\b")
+# "NAME@84x26.png" and the like are file names, not addresses
+NOT_AN_EMAIL = re.compile(r"(?i)\.(png|apng|jpe?g|gif|svg|webp|json|cells|md|txt|toml|ya?ml|rs|py|c|h|sh|lock)$")
+RISKY_NAMES = [".env", ".env.*", "*.env", "*.pem", "*.p12", "*.pfx", "*.key", "id_rsa*", "id_ed25519*", "auth.json",
+               ".credentials.json", "*.kdbx", "*.sqlite", "*.sqlite3", "*.db", "*.wal", "hosts.toml", ".netrc", "*.keychain*"]
+BINARY_OK = ("design/mock/render/", "design/book/", "media/")
+BIG = 1 << 20
+
+
+def git(*args, check=True, binary=False):
+    done = subprocess.run(["git", *args], capture_output=True)
+    if check and done.returncode:
+        sys.exit("public-check: git %s: %s" % (" ".join(args), done.stderr.decode(errors="replace").strip()))
+    return done.stdout if binary else done.stdout.decode(errors="replace")
+
+
+def mask(text):
+    text = text.strip()
+    if len(text) <= 8:
+        return text[:2] + "…"
+    return text[:4] + "…" + text[-2:] + " (%d chars)" % len(text)
+
+
+class Checker:
+    def __init__(self, require_denylist):
+        self.findings = []
+        self.allow = self._lines(".public-allow", regex=True)
+        self.identities = [line for line in self._raw(".public-identities")] or ["*@*.invalid"]
+        self.deny = []
+        path = os.environ.get("LEASH_PUBLIC_DENYLIST", os.path.expanduser("~/.config/leash/public-denylist"))
+        self.denylist_path = path
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                for number, line in enumerate(handle, 1):
+                    line = line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    try:
+                        pattern = re.compile(line[3:].strip() if line.startswith("re:") else re.escape(line), re.I)
+                    except re.error as error:
+                        sys.exit("public-check: denylist line %d is not a valid pattern: %s" % (number, error))
+                    self.deny.append((number, pattern))
+        elif require_denylist:
+            sys.exit("public-check: the private denylist is missing: %s\n"
+                     "Write one term a line (your names, user names, host names, internal domains), keep it out of every\n"
+                     "repository, and run again. Without it nothing here can recognise what is yours." % path)
+        else:
+            print("public-check: no private denylist here (%s); generic checks only" % path, file=sys.stderr)
+
+    @staticmethod
+    def _raw(name):
+        root = git("rev-parse", "--show-toplevel").strip()
+        path = os.path.join(root, name)
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as handle:
+            return [line.strip() for line in handle if line.strip() and not line.startswith("#")]
+
+    def _lines(self, name, regex=False):
+        return [re.compile(line) for line in self._raw(name)] if regex else self._raw(name)
+
+    def report(self, where, kind, shown):
+        self.findings.append("%s: %s: %s" % (where, kind, shown))
+
+    def text(self, where, line_number, line):
+        if "public-check: allow" in line:
+            return
+        at = "%s:%s" % (where, line_number) if line_number else where
+        for kind, pattern in RULES:
+            for found in pattern.finditer(line):
+                value = found.group(0)
+                if kind == "email" and (ALLOWED_EMAIL.search(value) or NOT_AN_EMAIL.search(value)
+                                        or any(fnmatch.fnmatch(value.lower(), p.lower()) for p in self.identities)):
+                    continue                 # the operator's public commit address is public on purpose
+                if any(allowed.search(value) for allowed in self.allow):
+                    continue
+                self.report(at, kind, mask(value))
+        for number, pattern in self.deny:
+            if pattern.search(line):
+                self.report(at, "denylist", "a term from line %d of the private list" % number)
+
+    def content(self, where, data):
+        if b"\0" in data[:8192]:
+            if len(data) > BIG and not where.startswith(BINARY_OK):
+                self.report(where, "file", "a binary of %d bytes outside the folders where binaries are expected" % len(data))
+            return
+        for number, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1):
+            self.text(where, number, line)
+
+    def name(self, path):
+        base = os.path.basename(path)
+        if any(fnmatch.fnmatch(base, pattern) for pattern in RISKY_NAMES):
+            self.report(path, "file", "a file of this name is never published")
+        for number, pattern in self.deny:
+            if pattern.search(path):
+                self.report(path, "denylist", "its path holds a term from line %d of the private list" % number)
+
+    def identity(self, where, role, name, email):
+        # An identity the repository allows is the operator's own public one, chosen on purpose:
+        # it is not tested against the private list, which usually holds the operator's names.
+        if any(fnmatch.fnmatch(email.lower(), pattern.lower()) for pattern in self.identities):
+            return
+        self.report(where, "identity", "%s email %s is not an allowed public identity (.public-identities)" % (role, mask(email)))
+        for number, pattern in self.deny:
+            if pattern.search(name) or pattern.search(email):
+                self.report(where, "denylist", "the %s holds a term from line %d of the private list" % (role, number))
+
+    def message(self, where, number, line):
+        # The operator answers for this work and is its only contributor: no co-author lines.
+        if TRAILER.match(line):
+            self.report("%s:%s" % (where, number), "trailer", "a co-author or attribution line; the operator is the only contributor")
+        self.text(where, number, line)
+
+
+def check_tree(check):
+    files = [f for f in git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0") if f]
+    for path in files:
+        check.name(path)
+        if os.path.islink(path) or not os.path.isfile(path):
+            continue
+        with open(path, "rb") as handle:
+            check.content(path, handle.read())
+    return len(files)
+
+
+def check_staged(check):
+    files = [f for f in git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z").split("\0") if f]
+    for path in files:
+        check.name(path)
+        check.content(path, git("show", ":" + path, binary=True))
+    return len(files)
+
+
+def check_range(check, span):
+    commits = [c for c in git("rev-list", "--reverse", span).split() if c]
+    for commit in commits:
+        short = commit[:10]
+        an, ae, cn, ce = git("show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce", commit).rstrip("\n").split("\0")
+        check.identity(short, "author", an, ae)
+        check.identity(short, "committer", cn, ce)
+        for number, line in enumerate(git("show", "-s", "--format=%B", commit).splitlines(), 1):
+            check.message(short + " message", number, line)
+        for path in [f for f in git("diff-tree", "--no-commit-id", "--name-only", "-r", "--diff-filter=ACMR", "-z", "--root", commit).split("\0") if f]:
+            check.name(path)
+            data = subprocess.run(["git", "show", "%s:%s" % (commit, path)], capture_output=True)
+            if data.returncode == 0:
+                check.content("%s %s" % (short, path), data.stdout)
+    return len(commits)
+
+
+def gitleaks(mode, span):
+    exe = next((os.path.join(d, "gitleaks") for d in os.environ.get("PATH", "").split(os.pathsep)
+                if os.path.isfile(os.path.join(d, "gitleaks"))), None)
+    if not exe:
+        return None
+    if mode == "staged":
+        argv = [exe, "protect", "--staged", "--redact", "--no-banner"]
+    elif mode == "range":
+        argv = [exe, "detect", "--redact", "--no-banner", "--log-opts", span]
+    else:
+        argv = [exe, "detect", "--no-git", "--redact", "--no-banner"]
+    return subprocess.run(argv, capture_output=True, text=True).returncode == 0
+
+
+def main(argv):
+    mode, span, message, require = "tree", None, None, False
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--staged":
+            mode = "staged"
+        elif arg == "--range":
+            mode, span = "range", argv[i + 1]
+            i += 1
+        elif arg == "--message":
+            mode, message = "message", argv[i + 1]
+            i += 1
+        elif arg == "--require-denylist":
+            require = True
+        elif arg in ("-h", "--help"):
+            print(__doc__)
+            return 0
+        else:
+            sys.exit("public-check: unexpected argument %s" % arg)
+        i += 1
+    check = Checker(require)
+    if mode == "message":
+        with open(message, encoding="utf-8", errors="replace") as handle:
+            for number, line in enumerate(handle, 1):
+                if not line.startswith("#"):
+                    check.message("commit message", number, line.rstrip("\n"))
+        count, what = 1, "message"
+    elif mode == "staged":
+        count, what = check_staged(check), "staged file(s)"
+    elif mode == "range":
+        count, what = check_range(check, span), "commit(s)"
+    else:
+        count, what = check_tree(check), "file(s)"
+    leaks = None if mode == "message" else gitleaks(mode, span)
+    if leaks is False:
+        check.report("gitleaks", "secret", "gitleaks found something; run it to see where (its output is redacted)")
+    for finding in check.findings:
+        print(finding)
+    if check.findings:
+        print("public-check: %d finding(s) in %d %s. Nothing private may be published: remove it, or if it is truly\n"
+              "public, allow it in .public-allow where a reviewer will see the exception." % (len(check.findings), count, what), file=sys.stderr)
+        return 1
+    print("public-check: clean (%d %s%s%s)" % (count, what, "" if check.deny else ", no private denylist",
+                                               "" if leaks is None else ", gitleaks clean"), file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
