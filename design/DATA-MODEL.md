@@ -240,8 +240,6 @@ create table leash.ref (                   -- every record's edges, to be walked
     primary key (src, kind, dst)
 );
 
-create table leash.blob (id text primary key, bytes bigint not null, manifest text not null, secret boolean not null default false);
-
 -- projections: every table below is rebuildable, and carries projection_version
 create table leash.session (...);   create table leash.turn (...);
 create table leash.tool_call (...); create table leash.exchange (...);
@@ -276,6 +274,18 @@ their SHA-256; a manifest lists a logical object's chunks, length and digest. SQ
 databases are captured as one consistent read. Restoring needs only the archive and the
 `leash-history` binary. The legacy vault's content is imported by hash, not by copy, where
 the chunks already exist.
+
+An archive is a folder that only its owner can enter.
+
+```text
+objects/ab/ab12….zst      a chunk, under the SHA-256 of its own bytes
+manifests/cd34….json      what a file was cut into, under the SHA-256 of this text
+blobs/ef/ef56…            the manifest that holds the blob bl_ef56…
+```
+
+Bytes are checked each time they are read: the manifest, every chunk and the slice a record names. What
+does not match is reported and not served (INV-01). `leash-store` has a test that restores an archive it
+wrote with the `leash-history` program, run where that program is installed.
 
 ### 7.3 Edge spool
 

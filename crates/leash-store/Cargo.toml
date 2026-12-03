@@ -11,8 +11,13 @@ workspace = true
 [dependencies]
 leash-model = { path = "../leash-model" }
 postgres = "0.19"
+rustix = { version = "1", features = ["fs"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+zstd = "0.13"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 
 [dev-dependencies]
 proptest = "1"
+tempfile = "3"

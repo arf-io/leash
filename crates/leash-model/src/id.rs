@@ -193,7 +193,12 @@ impl RecordId {
 impl BlobId {
     /// The blob that holds exactly these bytes.
     pub fn of(bytes: &[u8]) -> Self {
-        Self(format!("{}{}", Self::PREFIX, hex(&Sha256::digest(bytes))))
+        Self::from_digest(Sha256::digest(bytes).into())
+    }
+
+    /// The blob whose bytes have this SHA-256, when they were too many to hold at once.
+    pub fn from_digest(sha256: [u8; 32]) -> Self {
+        Self(format!("{}{}", Self::PREFIX, hex(&sha256)))
     }
 }
 

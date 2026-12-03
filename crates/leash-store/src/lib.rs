@@ -6,7 +6,9 @@
 
 #![forbid(unsafe_code)]
 
+mod custody;
 mod store;
 
+pub use custody::{Archive, CustodyError, Kept};
 pub use postgres;
 pub use store::{Appended, Batch, Cursor, Snapshot, Store, StoreError, Stored};
