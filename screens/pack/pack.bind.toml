@@ -9,6 +9,28 @@ ask = "PackOverview"
 ask = "PackLanes"
 window = "$lanes_window"
 
+# ---- the frame every screen shares: drawn from the view --------------------------------------
+
+[[bind]]
+element = "mast-trail"
+field = "text"
+from = "$trail | trail"
+
+[[bind]]
+element = "mast-clock"
+field = "text"
+from = "$now_s | clock_now"
+
+[[bind]]
+element = "composer-to"
+field = "text"
+from = "$composer_to | address"
+
+[[bind]]
+element = "composer-draft"
+field = "text"
+from = "$composer_draft | draft"
+
 # ---- the masthead ---------------------------------------------------------------------
 
 [[bind]]

@@ -15,6 +15,10 @@ const AGENT_MAP: &str = include_str!("../../../../screens/agent/agent.bind.toml"
 fn formatters() -> Formatters {
     let mut formatters = Formatters::stock();
     for name in [
+        "trail",
+        "clock_now",
+        "address",
+        "draft",
         "mast_pack",
         "spend_today",
         "score_title",
@@ -200,6 +204,10 @@ fn the_pack_screen_as_committed_loads() {
     assert_eq!(
         scalars,
         [
+            ("mast-trail", "text", "text-effect"),
+            ("mast-clock", "text", "label"),
+            ("composer-to", "text", "text-effect"),
+            ("composer-draft", "text", "text-effect"),
             ("mast-pack", "text", "text-effect"),
             ("mast-cost", "text", "text-effect"),
             ("score", "title", "panel")

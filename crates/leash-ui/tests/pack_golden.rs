@@ -63,13 +63,20 @@ fn sample_world() -> Store {
                 total: lanes["total"].as_u64().unwrap(),
                 before: lanes["before"].as_u64().unwrap(),
             },
-            single("$selected", &sample["view"]["selected"]),
-            single("$cursor_bucket", &sample["view"]["cursor_bucket"]),
             single("$score_first_bucket", &lanes["score"]["first_bucket"]),
             single("$score_buckets", &lanes["score"]["buckets"]),
             single("$score_bucket_s", &lanes["score"]["bucket_s"]),
         ])
         .expect("the sample world is a sound delta");
+    // The view the mock was drawn in: what is selected, where the cursor stands, the trail,
+    // the clock, the composer.
+    let view: Vec<Change> = sample["view"]
+        .as_object()
+        .expect("the sample has a view")
+        .iter()
+        .map(|(variable, value)| single(&format!("${variable}"), value))
+        .collect();
+    store.apply(&view).expect("the view is a sound delta");
     store
 }
 
@@ -239,6 +246,13 @@ fn the_pack_screen_is_drawn_from_an_empty_store_without_a_refusal() {
         !masthead.contains("agents") && !masthead.contains("35.07"),
         "{masthead}"
     );
+    // Nor of the view: no trail, no clock, nobody addressed and nothing drafted.
+    for sample in ["tidewatch", "14:32:11", "@rook", "line 212"] {
+        assert!(
+            !rows.iter().any(|row| row.contains(sample)),
+            "`{sample}` is the document's sample content and is still drawn"
+        );
+    }
     assert!(
         !rows
             .iter()

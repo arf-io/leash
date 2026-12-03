@@ -15,11 +15,13 @@ use crate::tokens::{
 };
 
 pub mod agent;
+pub mod chrome;
 pub mod pack;
 
 /// Every formatter Leash's screens name: the stock ones and each screen's.
 pub fn all() -> Formatters {
     let mut formatters = Formatters::stock();
+    chrome::add_to(&mut formatters);
     pack::add_to(&mut formatters);
     agent::add_to(&mut formatters);
     formatters

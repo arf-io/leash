@@ -552,6 +552,18 @@
  "view": {
   "place": "pack",
   "selected": "ag_rook",
-  "cursor_bucket": 449033865
+  "cursor_bucket": 449033865,
+  "now_s": 1796135531,
+  "utc_offset_s": 0,
+  "composer_to": {
+   "name": "rook",
+   "ordinal": 0,
+   "role": "implementer"
+  },
+  "composer_draft": "line 212: keep the proof when you retry",
+  "trail": [
+   "tidewatch",
+   "pack"
+  ]
  }
 }

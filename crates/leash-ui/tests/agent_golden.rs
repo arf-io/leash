@@ -165,6 +165,10 @@ fn the_agent_screen_is_drawn_from_an_empty_store_without_a_refusal() {
         "append.rs.orig",
         "implementer",
         "Updated with 6 additions",
+        "tidewatch",
+        "14:32:11",
+        "@rook",
+        "line 212",
     ] {
         assert!(
             !rows.iter().any(|row| row.contains(sample)),
