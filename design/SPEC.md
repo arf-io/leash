@@ -656,12 +656,17 @@ the next turn) or interrupt (stop, then deliver). Sending requires the con.
 
 ### 5.9 Screens as documents
 
-Each screen is three files under `screens/<place>/`:
+Each screen is four files under `screens/<place>/`:
 
 - `NAME.scene.json`: the Nocturne scene document, including its reactive style rules.
-- `NAME.bind.toml`: the binding map. Each entry ties an element field to a path in the
-  reactive store, with a formatter: `"lane-id-$agent".text = "agent.$agent | lane_ident"`.
-- `NAME.golden/`: frames rendered from the sample world at fixed sizes and times.
+- `NAME.pack.json`: the screen's templates, as a Nocturne component pack. A list on a
+  screen is one template placed once a row; the Studio browses and edits a pack, and a
+  template's parameter defaults are its sample content.
+- `NAME.bind.toml`: the binding map. It names the Live API queries the screen depends on,
+  and each entry ties an element field to a path in the reactive store, with a formatter:
+  `from = "overview.ledger.seq | thousands"`.
+- `NAME.golden/`: frames rendered from the sample world at fixed sizes and times, kept as
+  text that reads as the screen.
 
 The front end is a host for these documents. It has no layout code per screen. A designer
 changes a screen in the Nocturne Studio and the product changes; a golden frame that
