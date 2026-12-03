@@ -346,6 +346,14 @@ version = "0.1.0"
 [[package]]
 name = "leashd"
 version = "0.1.0"
+dependencies = [
+ "leash-api",
+ "leash-model",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+]
 
 [[package]]
 name = "libc"

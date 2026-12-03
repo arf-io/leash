@@ -8,5 +8,15 @@ publish.workspace = true
 name = "leashd"
 path = "src/main.rs"
 
+[dependencies]
+leash-api = { path = "../leash-api" }
+leash-model = { path = "../leash-model" }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
 [lints]
 workspace = true
