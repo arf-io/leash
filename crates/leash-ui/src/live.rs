@@ -516,12 +516,13 @@ impl LiveSession {
     ) -> Result<RequestId, LiveError> {
         let mut retained_cursor = None;
         if let Some(existing) = self.subscriptions.get(&spec.name) {
-            if existing.spec.query == spec.query {
-                retained_cursor = existing.last_cursor.clone();
-            } else if let Some(old_sub) = existing.active_sub {
+            if let Some(old_sub) = existing.active_sub {
                 transport.send(&ClientMessage::Unsubscribe {
                     subscription_id: old_sub,
                 })?;
+            }
+            if existing.spec.query == spec.query {
+                retained_cursor = existing.last_cursor.clone();
             }
         }
         let request_id = self.alloc_request_id();

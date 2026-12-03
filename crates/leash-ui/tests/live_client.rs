@@ -836,3 +836,99 @@ fn cursor_mismatch_and_unknown_ids_are_refused() {
     srv.join().unwrap();
     let _ = std::fs::remove_file(&sock);
 }
+
+#[test]
+fn resubscribing_identical_active_query_retires_old_subscription_id_and_resumes_cursor() {
+    let sock = temp_socket_path("resub");
+    let (pack, _, _, _) = sample_ids();
+    let listener = UnixListener::bind(&sock).unwrap();
+    let srv = thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(stream);
+        let ClientMessage::Subscribe {
+            request_id: r1,
+            after: None,
+            ..
+        } = read_request(&mut reader, limit()).unwrap().unwrap()
+        else {
+            panic!("expected initial subscribe");
+        };
+        write_reply(
+            reader.get_mut(),
+            &ServerMessage::Snapshot {
+                request_id: r1,
+                subscription_id: SubscriptionId(41),
+                cursor: Cursor("c-41".into()),
+                now: ts(100),
+                result: QueryResult::PackOverview(PackOverview {
+                    name: "tidewatch".into(),
+                    agents: 1,
+                    live_agents: 1,
+                    spend_today: None,
+                }),
+            },
+        )
+        .unwrap();
+
+        // Re-subscribing an identical active query MUST retire SubscriptionId(41) first,
+        // then send Subscribe with after: Some("c-41").
+        let unsub = read_request(&mut reader, limit()).unwrap().unwrap();
+        assert_eq!(
+            unsub,
+            ClientMessage::Unsubscribe {
+                subscription_id: SubscriptionId(41)
+            }
+        );
+        let ClientMessage::Subscribe {
+            request_id: r2,
+            after: Some(after),
+            ..
+        } = read_request(&mut reader, limit()).unwrap().unwrap()
+        else {
+            panic!("expected cursor-resumed replacement subscribe");
+        };
+        assert_eq!(after, Cursor("c-41".into()));
+        write_reply(
+            reader.get_mut(),
+            &ServerMessage::Subscribed {
+                request_id: r2,
+                subscription_id: SubscriptionId(42),
+                after: Cursor("c-41".into()),
+            },
+        )
+        .unwrap();
+    });
+
+    let mut client = LocalClient::connect(&sock).unwrap();
+    let mut store = Store::new();
+    let mut session = LiveSession::new();
+    let spec = SubscriptionSpec::new("overview", Query::PackOverview { pack });
+    session.subscribe(&mut client, spec.clone()).unwrap();
+    assert_eq!(
+        session.step(&mut client, &mut store).unwrap(),
+        StepOutcome::Applied {
+            name: "overview".into(),
+            cursor: Cursor("c-41".into()),
+        }
+    );
+
+    // Re-subscribe identical query with an updated clock period.
+    session
+        .subscribe(
+            &mut client,
+            spec.with_clock_period(NonZeroU32::new(500).unwrap()),
+        )
+        .unwrap();
+    assert_eq!(
+        session.step(&mut client, &mut store).unwrap(),
+        StepOutcome::Resumed {
+            name: "overview".into(),
+            after: Cursor("c-41".into()),
+        }
+    );
+    assert_eq!(session.active_count(), 1);
+    assert_eq!(session.cursor("overview"), Some(&Cursor("c-41".into())));
+
+    srv.join().unwrap();
+    let _ = std::fs::remove_file(&sock);
+}
