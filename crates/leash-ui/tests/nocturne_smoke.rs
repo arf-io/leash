@@ -524,6 +524,99 @@ fn ui1_install_script_refuses_non_empty_unrelated_directory_without_deleting_it(
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn ui1_install_script_preserves_unrelated_files_in_shared_sdk_prefix() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let script = manifest_dir
+        .join("..")
+        .join("..")
+        .join("scripts")
+        .join("nocturne-sdk.sh");
+    let base = std::env::var_os("LEASH_BUILD_ROOT")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = base.join(format!("leash-sdk-shared-{}-{nanos}", std::process::id()));
+    let prefix = root.join("prefix");
+    let work = root.join("work");
+    let stub_bin = root.join("bin");
+    std::fs::create_dir_all(prefix.join("share").join("nocturne")).unwrap();
+    std::fs::create_dir_all(prefix.join("bin")).unwrap();
+    std::fs::create_dir_all(&stub_bin).unwrap();
+
+    // Seed a prior SDK stamp with an older commit plus unrelated files in the same prefix.
+    std::fs::write(
+        prefix.join("share").join("nocturne").join("pinned-commit"),
+        b"0000000000000000000000000000000000000000\n",
+    )
+    .unwrap();
+    let other_share = prefix.join("share").join("someone-elses-file.txt");
+    let other_bin = prefix.join("bin").join("other-program");
+    std::fs::write(&other_share, b"keep share\n").unwrap();
+    std::fs::write(&other_bin, b"keep bin\n").unwrap();
+
+    // Stub git and cmake so the test runs offline and populates the stage prefix.
+    let fake_git = stub_bin.join("git");
+    std::fs::write(&fake_git, "#!/usr/bin/env bash\nexit 0\n").unwrap();
+    std::fs::set_permissions(&fake_git, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let fake_cmake = stub_bin.join("cmake");
+    std::fs::write(
+        &fake_cmake,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+prefix=""
+for arg in "$@"; do
+    case "$arg" in
+        -DCMAKE_INSTALL_PREFIX=*) prefix="${arg#-DCMAKE_INSTALL_PREFIX=}" ;;
+    esac
+done
+if [[ -n "$prefix" ]]; then
+    mkdir -p "$prefix/lib/cmake/Nocturne" "$prefix/include/nocturne"
+    : > "$prefix/lib/cmake/Nocturne/NocturneTargets-release.cmake"
+    for lib in libnocturne.a libnocturne_posix_host.a libnocturne_graph.a libnocturne_spatial.a libnocturne_simulation.a; do
+        : > "$prefix/lib/$lib"
+    done
+    for hdr in scene.h posix_host.h scene_graph.h scene_spatial.h scene_simulation.h; do
+        : > "$prefix/include/nocturne/$hdr"
+    done
+fi
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake_cmake, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let current_path = std::env::var("PATH").unwrap_or_default();
+    let out = std::process::Command::new(&script)
+        .arg("install")
+        .arg(&prefix)
+        .arg(&work)
+        .env("PATH", format!("{}:{current_path}", stub_bin.display()))
+        .output()
+        .expect("run nocturne-sdk.sh with stubbed tools");
+    assert!(
+        out.status.success(),
+        "expected shared-prefix upgrade to succeed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        std::fs::read(&other_share).expect("unrelated share file must survive"),
+        b"keep share\n"
+    );
+    assert_eq!(
+        std::fs::read(&other_bin).expect("unrelated bin file must survive"),
+        b"keep bin\n"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
