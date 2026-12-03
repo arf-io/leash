@@ -1,0 +1,9 @@
+[package]
+name = "leash-testkit"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Leash test support: frames of cells, the golden-frame harness, fixtures and the sample world"
+
+[lib]
+doctest = false
