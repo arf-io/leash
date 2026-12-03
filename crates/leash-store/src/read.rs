@@ -84,6 +84,21 @@ pub struct ScoreMark {
     pub grade: Grade,
 }
 
+/// A record, and the agent it is about.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentRecord {
+    pub agent: AgentId,
+    pub stored: Stored,
+}
+
+/// One stretch of time across agents, with the record before it and the one after.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Moment {
+    pub previous: Option<AgentRecord>,
+    pub rows: Vec<AgentRecord>,
+    pub next: Option<AgentRecord>,
+}
+
 impl Snapshot<'_> {
     /// Where each commit after a cursor ended. What one commit changed, nobody saw half of.
     pub fn commits_after(&mut self, after: Cursor, limit: i64) -> Result<Vec<Cursor>, StoreError> {
@@ -175,6 +190,67 @@ impl Snapshot<'_> {
     /// What each day cost, as known at `through`.
     pub fn days(&mut self, through: Cursor) -> Result<Vec<DayRow>, StoreError> {
         self.as_of("day", "day", through)
+    }
+
+    /// What agents did in `from..to`, in order of (time, cursor), with the nearest record on either
+    /// side. Usage reports and session notes are left out, as they mark nothing in the Score.
+    pub fn moment(
+        &mut self,
+        agents: &[AgentId],
+        from: Timestamp,
+        to: Timestamp,
+        through: Cursor,
+    ) -> Result<Moment, StoreError> {
+        let agents: Vec<&str> = agents.iter().map(|a| a.as_str()).collect();
+        let (from, to) = (from.to_string(), to.to_string());
+        const AMONG: &str = "from leash.record r
+             join leash_view.event e on e.record = r.id and not e.carried
+             join leash_view.session s on s.id = e.session
+             where s.agent = any($1) and r.cursor <= $4 and s.known_at <= $4
+               -- Each query uses one or both bounds; PostgreSQL must still know their type.
+               and $2::text is not null and $3::text is not null
+               and r.kind not in ('usage', 'life')";
+        let mut found: Vec<(i8, String, String)> = Vec::new();
+        // Before, within, after: one query each, so that only the nearest of the outer two is read.
+        for (place, within) in [
+            (
+                -1,
+                "r.at < $2::text::timestamptz order by r.at desc, r.cursor desc limit 1",
+            ),
+            (
+                0,
+                "r.at >= $2::text::timestamptz and r.at < $3::text::timestamptz order by r.at, r.cursor",
+            ),
+            (
+                1,
+                "r.at >= $3::text::timestamptz order by r.at, r.cursor limit 1",
+            ),
+        ] {
+            let sql = format!("select r.id, s.agent {AMONG} and {within}");
+            for row in self.tx.query(&sql, &[&agents, &from, &to, &through.0])? {
+                found.push((place, row.get(0), row.get(1)));
+            }
+        }
+        let mut moment = Moment::default();
+        for (place, id, agent) in found {
+            let damaged = |why: String| StoreError::View {
+                collection: "moment".to_owned(),
+                why,
+            };
+            let row = self
+                .tx
+                .query_one(&format!("{SELECT} where id = $1"), &[&id])?;
+            let record = AgentRecord {
+                agent: agent.parse().map_err(|e| damaged(format!("{e}")))?,
+                stored: stored(row)?,
+            };
+            match place {
+                0 => moment.rows.push(record),
+                ..=-1 => moment.previous = Some(record),
+                _ => moment.next = Some(record),
+            }
+        }
+        Ok(moment)
     }
 
     /// How many records of a session were captured at each grade, up to `through`.
