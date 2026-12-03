@@ -5,9 +5,15 @@
 //! acknowledges the supplied cursor and emits each subsequent change in order.
 //! An invalid cursor is refused, so taking a new snapshot is the client's choice.
 
+#[cfg(unix)]
+mod client;
+mod framing;
 mod projection;
 mod query;
 
+#[cfg(unix)]
+pub use client::LocalClient;
+pub use framing::{read_request, write_reply, FrameError};
 pub use projection::*;
 pub use query::*;
 

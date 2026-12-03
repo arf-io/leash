@@ -329,6 +329,7 @@ dependencies = [
  "leash-model",
  "serde",
  "serde_json",
+ "thiserror",
 ]
 
 [[package]]
