@@ -26,8 +26,8 @@ so this program's own output is safe to publish. Other findings are printed mask
 
 Allowed, in the repository and therefore public:
   .public-allow        one regular expression a line; a finding whose text matches one is accepted
-  .public-identities   one shell pattern a line for an allowed author or committer email: the operator's
-                       public commit address, and the forge's own for merges it makes
+  .public-identities   one shell pattern a line for the operator's allowed public commit addresses;
+                       each author and committer must match
 A line containing `public-check: allow` is skipped, so an exception is visible in review.
 
 It also runs `gitleaks` when that is installed. Standard library only.
@@ -159,7 +159,7 @@ class Checker:
         # it is not tested against the private list, which usually holds the operator's names.
         if any(fnmatch.fnmatch(email.lower(), pattern.lower()) for pattern in self.identities):
             return
-        self.report(where, "identity", "%s email %s is not an allowed public identity (.public-identities)" % (role, mask(email)))
+        self.report(where, "identity", "%s email is not an allowed public identity (.public-identities)" % role)
         for number, pattern in self.deny:
             if pattern.search(name) or pattern.search(email):
                 self.report(where, "denylist", "the %s holds a term from line %d of the private list" % (role, number))

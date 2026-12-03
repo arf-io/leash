@@ -85,6 +85,10 @@ you fix or rebut every finding → reviewer passes it → you merge. The author 
 reviewer never fixes the author's code. Keep changes small enough to review in one
 sitting; a milestone is many changes.
 
+Integrate the reviewed changes in local Git. Fast-forward where possible and create
+any merge commit locally. Push the resulting milestone ref through the pre-push hook
+so the commit identities are checked before publication.
+
 Commit messages say what changed and why, in sentences.
 
 **Every commit is the operator's.** The operator answers for this work and is its only
