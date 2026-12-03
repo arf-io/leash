@@ -79,6 +79,18 @@ impl<'a> View<'a> {
         }
     }
 
+    pub(crate) fn with_shown(
+        store: &'a Store,
+        shown: &'a BTreeMap<String, usize>,
+        key: Option<&'a str>,
+    ) -> View<'a> {
+        View {
+            store,
+            shown: Some(shown),
+            key,
+        }
+    }
+
     /// The key of the row being formatted: an agent's id in the lanes, a record's id in a
     /// feed. `None` for a scalar. The row itself need not carry its key.
     pub fn row_key(&self) -> Option<&'a str> {
