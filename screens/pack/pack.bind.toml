@@ -23,6 +23,12 @@ from = "overview.spend_today_cents | spend_today"
 
 # ---- the Score: one lane a slot ---------------------------------------------------------
 
+# The panel's title says how many lanes there are, and how many of them the window shows.
+[[bind]]
+element = "score"
+field = "title"
+from = "lanes | score_title"
+
 [[repeat]]
 template = "lane"
 into = "lanes"
@@ -37,6 +43,12 @@ over = "lanes"
   part = "who"
   field = "text"
   from = ". | lane_ident"
+
+  # Harness and model. The document folds this line away when the window is compact.
+  [[repeat.bind]]
+  part = "runs"
+  field = "text"
+  from = ". | lane_runs"
 
   [[repeat.bind]]
   part = "marks"

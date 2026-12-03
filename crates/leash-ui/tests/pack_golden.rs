@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use leash_testkit::cells::Frame;
-use leash_testkit::golden::{GoldenKey, Goldens, Motion};
+use leash_testkit::golden::{Accepted, GoldenKey, Goldens, Motion};
 use leash_ui::bind::load::Screen;
 use leash_ui::format;
 use leash_ui::host::ManualClock;
@@ -67,6 +67,7 @@ fn sample_world() -> Store {
             single("$cursor_bucket", &sample["view"]["cursor_bucket"]),
             single("$score_first_bucket", &lanes["score"]["first_bucket"]),
             single("$score_buckets", &lanes["score"]["buckets"]),
+            single("$score_bucket_s", &lanes["score"]["bucket_s"]),
         ])
         .expect("the sample world is a sound delta");
     store
@@ -105,11 +106,24 @@ fn check_at(size: (u16, u16)) {
         let frame = Frame::from_dump(&drawn.to_dump_text()).expect("the host's dump is a frame");
         let key = GoldenKey::new("pack", "pack", "tidewatch", size, time_ms, Motion::Full)
             .expect("a golden's key");
-        if let Err(failure) = goldens().check(&key, &frame) {
+        if accepting() {
+            // Accepting a frame is a person's act: run with LEASH_GOLDEN=accept, look at what
+            // changed, and put the changed goldens up for review. CI never sets it.
+            match goldens().accept(&key, &frame) {
+                Ok(Accepted::Unchanged) => {}
+                Ok(outcome) => println!("golden {key}: accepted ({outcome:?})"),
+                Err(error) => failures.push(error.to_string()),
+            }
+        } else if let Err(failure) = goldens().check(&key, &frame) {
             failures.push(failure.to_string());
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Whether this run accepts the frames it draws as the goldens, in place of checking them.
+fn accepting() -> bool {
+    std::env::var_os("LEASH_GOLDEN").is_some_and(|value| value == "accept")
 }
 
 #[test]

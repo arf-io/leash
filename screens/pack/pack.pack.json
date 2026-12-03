@@ -34,8 +34,8 @@
      "help": "The ink of the selection bar: the agent's hue."
     },
     "who-text": {
-     "default": "★ marlowe  listening owned   \n  claude·opus-5.5          ",
-     "help": "Two lines: sigil, name, state and control grade; then harness and model."
+     "default": "★ marlowe  listening owned   ",
+     "help": "Sigil, name, state and control grade."
     },
     "who-spans": {
      "default": [
@@ -58,14 +58,9 @@
        "begin": 23,
        "end": 31,
        "foreground": "#394258"
-      },
-      {
-       "begin": 32,
-       "end": 60,
-       "foreground": "#68748f"
       }
      ],
-     "help": "The ink of the identity lines."
+     "help": "The ink of the identity line."
     },
     "marks-text": {
      "default": "»················¶········⊛·············»········¶",
@@ -407,6 +402,20 @@
     "slot": {
      "default": 0,
      "help": "The lane's position in the list, from zero. Arrival is staggered by it."
+    },
+    "runs-text": {
+     "default": "  claude·opus-5.5          ",
+     "help": "Harness and model. Folded away when the window is compact."
+    },
+    "runs-spans": {
+     "default": [
+      {
+       "begin": 0,
+       "end": 28,
+       "foreground": "#68748f"
+      }
+     ],
+     "help": "The ink of the harness and model line."
     }
    },
    "commands": [
@@ -462,9 +471,33 @@
      "hitTestable": false
     },
     {
+     "op": "box",
+     "id": "$id-ident",
+     "parent": "$id",
+     "kind": "column",
+     "items": [
+      {
+       "rows": {
+        "min": 1,
+        "max": 1,
+        "bounded": true
+       },
+       "growColumns": true
+      },
+      {
+       "rows": {
+        "min": 1,
+        "max": 1,
+        "bounded": true
+       },
+       "growColumns": true
+      }
+     ]
+    },
+    {
      "op": "text-effect",
      "id": "$id-who",
-     "parent": "$id",
+     "parent": "$id-ident",
      "text": "$(who-text)",
      "spans": "$(who-spans)",
      "foreground": "#b4bfd6",
@@ -473,9 +506,26 @@
      },
      "preferred": {
       "columns": 0,
-      "rows": 2
+      "rows": 1
      },
      "hitTestable": false
+    },
+    {
+     "op": "text-effect",
+     "id": "$id-runs",
+     "parent": "$id-ident",
+     "text": "$(runs-text)",
+     "spans": "$(runs-spans)",
+     "foreground": "#b4bfd6",
+     "layout": {
+      "wrap": "none"
+     },
+     "preferred": {
+      "columns": 0,
+      "rows": 1
+     },
+     "hitTestable": false,
+     "role": "lane-runs"
     },
     {
      "op": "box",

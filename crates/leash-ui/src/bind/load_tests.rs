@@ -17,8 +17,10 @@ fn formatters() -> Formatters {
     for name in [
         "mast_pack",
         "spend_today",
+        "score_title",
         "lane_bar",
         "lane_ident",
+        "lane_runs",
         "lane_marks",
         "spark_points",
         "lane_dim_ink",
@@ -178,15 +180,27 @@ fn the_pack_screen_as_committed_loads() {
         [
             ("bar", "text", "text-effect"),
             ("who", "text", "text-effect"),
+            ("runs", "text", "text-effect"),
             ("marks", "text", "text-effect"),
             ("spark", "data", "plot"),
             ("spark", "foreground", "plot"),
             ("toks", "text", "text-effect")
         ]
     );
-    assert!(
-        screen.map.binds.iter().all(|bind| bind.op == "text-effect"),
-        "the masthead's bound elements are text effects"
+    let scalars: Vec<(&str, &str, &str)> = screen
+        .map
+        .binds
+        .iter()
+        .map(|bind| (bind.element.as_str(), bind.field.as_str(), bind.op.as_str()))
+        .collect();
+    assert_eq!(
+        scalars,
+        [
+            ("mast-pack", "text", "text-effect"),
+            ("mast-cost", "text", "text-effect"),
+            ("score", "title", "panel")
+        ],
+        "each scalar's op is read from the document"
     );
 }
 

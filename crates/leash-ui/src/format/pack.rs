@@ -23,8 +23,10 @@ const CHIEF: &str = "chief of staff";
 pub fn add_to(formatters: &mut Formatters) {
     formatters.add("mast_pack", mast_pack);
     formatters.add("spend_today", spend_today);
+    formatters.add("score_title", score_title);
     formatters.add("lane_bar", lane_bar);
     formatters.add("lane_ident", lane_ident);
+    formatters.add("lane_runs", lane_runs);
     formatters.add("lane_marks", lane_marks);
     formatters.add("spark_points", spark_points);
     formatters.add("lane_dim_ink", lane_dim_ink);
@@ -83,6 +85,29 @@ fn spend_today(cents: &Value, _: &View<'_>) -> Result<Formatted, String> {
     ]])
 }
 
+/// The Score's title: how many lanes, and how long a mark stands for. When the window shows
+/// fewer lanes than there are it says how many of how many, so a list that is cut is never
+/// read as the whole pack.
+fn score_title(lanes: &Value, view: &View<'_>) -> Result<Formatted, String> {
+    let total = int(lanes, "total")?;
+    let shown = view
+        .shown("lanes")
+        .and_then(|shown| i64::try_from(shown).ok())
+        .unwrap_or(total);
+    let how_many = if shown < total {
+        format!("{shown} of {total} lanes")
+    } else {
+        format!("{total} lanes")
+    };
+    let Some(Value::Int(seconds)) = view.get("score_bucket_s") else {
+        return Err("the view has no `score_bucket_s`; the Score's window is not known".into());
+    };
+    Ok(Formatted::Field(json!({
+        "text": format!(" SCORE · {how_many} · {seconds} s a mark "),
+        "style": { "foreground": format!("#{:06x}", ink(P.dim)) },
+    })))
+}
+
 /// The selection bar: two lines, a bar in the agent's hue when its lane is the selected one.
 fn lane_bar(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
     let hue = ink(identity(lane)?.hue);
@@ -93,7 +118,7 @@ fn lane_bar(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
     ])
 }
 
-/// Two lines: sigil, name, state and control grade; then harness and model.
+/// Sigil, name, state and control grade.
 fn lane_ident(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
     let who = identity(lane)?;
     let state = text(lane, "state")?;
@@ -114,19 +139,22 @@ fn lane_ident(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
     } else {
         P.text
     };
+    lines(vec![vec![
+        Segment::ink(&format!("{} ", who.sigil), ink(who.hue)),
+        Segment::ink(&fit(text(lane, "name")?, 9), ink(name_ink)),
+        Segment::ink(&fit(state, 10), ink(state_ink)),
+        Segment::ink(&fit(text(lane, "control")?, 8), ink(P.faint)),
+    ]])
+}
+
+/// Harness and model, under the identity. Its own element, so the document can fold it away
+/// when the window is compact instead of cutting it mid-word.
+fn lane_runs(lane: &Value, _: &View<'_>) -> Result<Formatted, String> {
     let runs_on = format!("{}·{}", text(lane, "harness")?, text(lane, "model")?);
-    lines(vec![
-        vec![
-            Segment::ink(&format!("{} ", who.sigil), ink(who.hue)),
-            Segment::ink(&fit(text(lane, "name")?, 9), ink(name_ink)),
-            Segment::ink(&fit(state, 10), ink(state_ink)),
-            Segment::ink(&fit(text(lane, "control")?, 8), ink(P.faint)),
-        ],
-        vec![Segment::ink(
-            &format!("  {}", fit(&runs_on, 25)),
-            ink(P.dim),
-        )],
-    ])
+    lines(vec![vec![Segment::ink(
+        &format!("  {}", fit(&runs_on, 25)),
+        ink(P.dim),
+    )]])
 }
 
 /// One glyph a bucket of the Score: the kind of the record that stands for the bucket, or a

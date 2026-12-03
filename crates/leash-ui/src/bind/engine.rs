@@ -58,11 +58,20 @@ pub type Formatter = fn(&Value, &View<'_>) -> Result<Formatted, String>;
 #[derive(Clone, Copy)]
 pub struct View<'a> {
     store: &'a Store,
+    /// How many rows each list shows, by the name of its collection.
+    shown: Option<&'a BTreeMap<String, usize>>,
 }
 
 impl<'a> View<'a> {
     pub fn of(store: &'a Store) -> View<'a> {
-        View { store }
+        View { store, shown: None }
+    }
+
+    /// How many rows of a collection its list shows now: as many as fit, which the layout
+    /// decides. `None` when no list is over it. With the collection's `total` this is what a
+    /// title needs to say "5 of 7".
+    pub fn shown(&self, collection: &str) -> Option<usize> {
+        self.shown.and_then(|shown| shown.get(collection).copied())
     }
 
     /// The value of a view variable, by its name without the `$`.
@@ -368,7 +377,14 @@ impl Engine {
             next: self.state.clone(),
             commands: Vec::new(),
             touched: BTreeMap::new(),
+            shown: BTreeMap::new(),
+            slots_changed: false,
         };
+        // Lists first: what a list shows is something a scalar may speak of ("5 of 7 lanes").
+        for (index, repeat) in self.map.repeats.iter().enumerate() {
+            frame.repeat(index, repeat, templates, layout)?;
+        }
+        frame.slots_changed = frame.next.slots != self.state.slots;
         for bind in &self.map.binds {
             let binding = || format!("`{}.{}` from `{}`", bind.element, bind.field, bind.from);
             if matches!(bind.from.origin, Origin::Row) {
@@ -379,9 +395,6 @@ impl Engine {
             }
             let formatted = frame.format(&bind.from, None, &binding)?;
             frame.show(&bind.element, &bind.op, &bind.field, formatted, &binding)?;
-        }
-        for (index, repeat) in self.map.repeats.iter().enumerate() {
-            frame.repeat(index, repeat, templates, layout)?;
         }
         for (index, block) in self.map.texts.iter().enumerate() {
             frame.text(index, block, layout)?;
@@ -402,6 +415,10 @@ struct Frame<'a> {
     commands: Vec<Json>,
     /// Where in `commands` the update of each element is, so one element gets one command.
     touched: BTreeMap<String, usize>,
+    /// How many rows each list shows after this evaluation, by the name of its collection.
+    shown: BTreeMap<String, usize>,
+    /// Whether any list gained or lost a slot in this evaluation.
+    slots_changed: bool,
 }
 
 impl Frame<'_> {
@@ -411,6 +428,14 @@ impl Frame<'_> {
             Origin::Query(name) => Some(name.clone()),
             Origin::View(name) => Some(format!("${name}")),
             Origin::Row => None,
+        }
+    }
+
+    /// The view a formatter is given: the store's view variables and what the lists show.
+    fn view(&self) -> View<'_> {
+        View {
+            store: self.store,
+            shown: Some(&self.shown),
         }
     }
 
@@ -431,7 +456,7 @@ impl Frame<'_> {
 
     /// Whether what a `from` reads is as it was when the engine last looked.
     fn unchanged(&self, from: &From) -> bool {
-        if from.formatter.is_some() && self.view_changed() {
+        if from.formatter.is_some() && (self.view_changed() || self.slots_changed) {
             return false;
         }
         match (self.engine.state.seen, Self::name(from)) {
@@ -452,6 +477,7 @@ impl Frame<'_> {
         // null, not missing. So a path that leads nowhere in it is a mistake in the map, and
         // drawing it as blank would hide the mistake.
         let nowhere = || EngineError::NoField { binding: binding() };
+        let counts;
         let found: Option<&Value> = match (&from.origin, row) {
             (Origin::Row, Some(row)) => Some(row.at(&fields).ok_or_else(nowhere)?),
             (Origin::Row, None) => {
@@ -460,8 +486,19 @@ impl Frame<'_> {
             _ => match Self::name(from).and_then(|name| self.store.entry(&name)) {
                 Some(Entry::Single(value)) => Some(value.at(&fields).ok_or_else(nowhere)?),
                 Some(Entry::NotRecorded { .. }) => return Ok(Shown::NotRecorded),
-                // Rows read as a scalar, or nothing arrived yet: there is no value to show.
-                Some(Entry::Rows(_)) | None => None,
+                // A collection read as a scalar is its counts: how many rows the query matches,
+                // how many come before the window, how many the window holds.
+                Some(Entry::Rows(rows)) => {
+                    let count = |number: u64| Value::Int(i64::try_from(number).unwrap_or(i64::MAX));
+                    counts = Value::record([
+                        ("total", count(rows.total)),
+                        ("before", count(rows.before)),
+                        ("held", count(rows.rows().len() as u64)),
+                    ]);
+                    Some(counts.at(&fields).ok_or_else(nowhere)?)
+                }
+                // Nothing arrived yet: there is no value to show.
+                None => None,
             },
         };
         let Some(value) = found.filter(|value| !matches!(value, Value::Null)) else {
@@ -477,7 +514,7 @@ impl Frame<'_> {
                             binding: binding(),
                             formatter: name.clone(),
                         })?;
-                formatter(value, &View::of(self.store))
+                formatter(value, &self.view())
                     .map(Shown::Value)
                     .map_err(|why| EngineError::Formatter {
                         binding: binding(),
@@ -581,6 +618,7 @@ impl Frame<'_> {
             }
         };
         let want = rows.len().min(capacity);
+        self.shown.insert(repeat.over.clone(), want);
         let rows_unchanged = self
             .engine
             .state
@@ -688,14 +726,12 @@ impl Frame<'_> {
         };
         let mut lines: Vec<Line> = Vec::new();
         for row in near {
-            lines.extend(
-                formatter(&row.value, &View::of(self.store), columns).map_err(|why| {
-                    EngineError::Formatter {
-                        binding: binding(),
-                        why,
-                    }
-                })?,
-            );
+            lines.extend(formatter(&row.value, &self.view(), columns).map_err(|why| {
+                EngineError::Formatter {
+                    binding: binding(),
+                    why,
+                }
+            })?);
         }
         if lines.len() > room {
             match block.follow {

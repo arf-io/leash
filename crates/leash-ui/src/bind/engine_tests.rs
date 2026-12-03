@@ -1189,3 +1189,115 @@ fn a_path_that_leads_nowhere_in_a_value_that_has_arrived_is_refused_not_drawn_bl
         "`toks.text` of `lane` from `.tokens_total | thousands`: the value has no such field"
     );
 }
+
+#[test]
+fn a_title_can_say_how_many_rows_a_list_shows_of_how_many_there_are() {
+    let mut formatters = formatters();
+    formatters.add("lanes_title", |counts, view| {
+        let (Some(Value::Int(total)), shown) = (counts.at(&["total"]), view.shown("lanes")) else {
+            return Err("a collection read as a scalar has a total".into());
+        };
+        let text = match shown {
+            Some(shown) if (shown as i64) < *total => format!("{shown} of {total} lanes"),
+            _ => format!("{total} lanes"),
+        };
+        Ok(Formatted::Field(Json::String(text)))
+    });
+    let mut desk = Desk::new(BindMap {
+        texts: vec![],
+        binds: vec![bind("title", "label", "text", "lanes | lanes_title")],
+        repeats: vec![lanes()],
+    });
+    desk.engine = Engine::new(desk.engine_map(), formatters);
+    let rows = ["a", "b", "c"]
+        .iter()
+        .enumerate()
+        .map(|(at, who)| (name(who), SortKey::new(&[at as u8]), lane(who, 1, 1)))
+        .collect();
+    desk.store
+        .apply(&[Change::Snapshot {
+            name: name("lanes"),
+            rows,
+            total: 7,
+            before: 0,
+        }])
+        .unwrap();
+    desk.frame();
+    assert_eq!(
+        desk.scene.field("title", "text"),
+        Some(&json!("3 of 7 lanes")),
+        "three rows are held, seven are matched"
+    );
+
+    // The window shrinks. Nothing in the store changed; the title is formatted again.
+    desk.fits.0.set(2);
+    let commands = desk.frame();
+    assert_eq!(
+        desk.scene.field("title", "text"),
+        Some(&json!("2 of 7 lanes"))
+    );
+    assert!(commands.contains(&json!({"op": "label", "id": "title", "text": "2 of 7 lanes"})));
+    assert_eq!(desk.frame(), Vec::<Json>::new());
+
+    // Every row the query matches fits: the title needs no "of".
+    desk.fits.0.set(9);
+    desk.store
+        .apply(&[Change::Counts {
+            name: name("lanes"),
+            total: 3,
+            before: 0,
+        }])
+        .unwrap();
+    desk.frame();
+    assert_eq!(desk.scene.field("title", "text"), Some(&json!("3 lanes")));
+}
+
+#[test]
+fn a_collection_read_as_a_scalar_is_its_counts() {
+    let mut desk = Desk::new(BindMap {
+        texts: vec![],
+        binds: vec![
+            bind("total", "label", "text", "lanes.total | thousands"),
+            bind("before", "label", "text", "lanes.before"),
+            bind("held", "label", "text", "lanes.held"),
+        ],
+        repeats: vec![],
+    });
+    let rows = vec![(name("a"), SortKey::new(&[1]), lane("a", 1, 1))];
+    desk.store
+        .apply(&[Change::Snapshot {
+            name: name("lanes"),
+            rows,
+            total: 1204,
+            before: 40,
+        }])
+        .unwrap();
+    desk.frame();
+    assert_eq!(desk.scene.field("total", "text"), Some(&json!("1,204")));
+    assert_eq!(
+        (
+            desk.scene.field("before", "text"),
+            desk.scene.field("held", "text")
+        ),
+        (Some(&json!(40)), Some(&json!(1)))
+    );
+
+    let mut wrong = Desk::new(BindMap {
+        texts: vec![],
+        binds: vec![bind("x", "label", "text", "lanes.rows")],
+        repeats: vec![],
+    });
+    wrong
+        .store
+        .apply(&[Change::Snapshot {
+            name: name("lanes"),
+            rows: vec![],
+            total: 0,
+            before: 0,
+        }])
+        .unwrap();
+    assert_eq!(
+        wrong.refused().to_string(),
+        "`x.text` from `lanes.rows`: the value has no such field"
+    );
+}
