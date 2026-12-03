@@ -88,6 +88,10 @@ pub enum AgentState {
     Waiting,
     Idle,
     Done,
+    /// Held at a rule while awaiting an operator decision.
+    Held,
+    /// A chief of staff available to take a request.
+    Listening,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

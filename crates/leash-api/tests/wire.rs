@@ -357,3 +357,17 @@ fn unknown_views_and_invalid_typed_arguments_are_refused() {
         assert!(serde_json::from_value::<Query>(invalid).is_err());
     }
 }
+
+#[test]
+fn the_sample_world_states_have_stable_wire_spellings() {
+    for (state, spelling) in [
+        (AgentState::Held, "held"),
+        (AgentState::Listening, "listening"),
+    ] {
+        assert_eq!(serde_json::to_value(state).unwrap(), json!(spelling));
+        assert_eq!(
+            serde_json::from_value::<AgentState>(json!(spelling)).unwrap(),
+            state
+        );
+    }
+}
