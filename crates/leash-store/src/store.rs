@@ -71,15 +71,17 @@ impl Store {
     /// Store records that are not stored yet, all or none. One that is there already is left
     /// exactly as it is, whatever this copy says in the fields its id does not cover.
     pub fn append(&mut self, records: &[Record]) -> Result<Appended, StoreError> {
+        let mut batch = self.batch()?;
+        batch.append(records)?;
+        batch.commit()
+    }
+
+    /// Start a transaction that can append records together with other changes. It holds the
+    /// append lock until it ends, so what it reads cannot be overtaken, and others wait for it.
+    pub fn batch(&mut self) -> Result<Batch<'_>, StoreError> {
         let mut tx = self.client.transaction()?;
         tx.execute("select pg_advisory_xact_lock($1)", &[&APPEND_LOCK])?;
-        let new = insert(&mut tx, records)?;
-        let high_water = high_water(&mut tx)?;
-        if new > 0 {
-            tx.execute("select pg_notify($1, '')", &[&CHANNEL])?;
-        }
-        tx.commit()?;
-        Ok(Appended { new, high_water })
+        Ok(Batch { tx, new: 0 })
     }
 
     /// One moment of the store: everything read from it agrees.
@@ -107,6 +109,38 @@ impl Store {
         let mut notices = self.client.notifications();
         let in_time = notices.timeout_iter(at_most).next()?.is_some();
         heard(in_time, || Ok(notices.iter().next()?.is_some()))
+    }
+}
+
+/// An append that is not committed yet. Dropped without [`Batch::commit`], it leaves nothing.
+pub struct Batch<'a> {
+    tx: Transaction<'a>,
+    new: usize,
+}
+
+impl<'a> Batch<'a> {
+    /// Store records that are not stored yet, and say how many were new.
+    pub fn append(&mut self, records: &[Record]) -> Result<usize, StoreError> {
+        let new = insert(&mut self.tx, records)?;
+        self.new += new;
+        Ok(new)
+    }
+
+    /// For the caller's own tables, such as a collector's read positions.
+    pub fn transaction(&mut self) -> &mut Transaction<'a> {
+        &mut self.tx
+    }
+
+    pub fn commit(mut self) -> Result<Appended, StoreError> {
+        let high_water = high_water(&mut self.tx)?;
+        if self.new > 0 {
+            self.tx.execute("select pg_notify($1, '')", &[&CHANNEL])?;
+        }
+        self.tx.commit()?;
+        Ok(Appended {
+            new: self.new,
+            high_water,
+        })
     }
 }
 

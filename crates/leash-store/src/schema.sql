@@ -53,14 +53,17 @@ create trigger edges after insert on leash.record for each row execute function 
 
 create function leash.refuse_edge() returns trigger language plpgsql as $$
 begin
-    -- Inside write_edges the depth is 2: its own trigger, then this one.
-    if pg_trigger_depth() < 2 then
-        raise exception 'leash.ref is written with its record: an edge cannot be added later'
+    if not exists (
+        select from leash.record
+        where id = new.src
+          and refs @> jsonb_build_array(jsonb_build_object('kind', new.kind, 'to', new.dst))
+    ) then
+        raise exception 'leash.ref holds only the edges its record names: insert refused'
             using errcode = 'integrity_constraint_violation';
     end if;
     return new;
 end $$;
-create trigger from_its_record before insert on leash.ref
+create trigger named_by_its_record before insert on leash.ref
     for each row execute function leash.refuse_edge();
 
 -- INV-02: a record is immutable. The database itself refuses, whoever asks.

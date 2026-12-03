@@ -168,11 +168,18 @@ fn a_record_cannot_be_changed_or_removed() {
         "delete from leash.ref",
         "truncate leash.ref",
         "insert into leash.ref (src, kind, dst) select id, 'about', id from leash.record",
+        // The same, from inside another trigger.
+        "create function other() returns trigger language plpgsql as $$ begin
+             insert into leash.ref (src, kind, dst) select id, 'about', id from leash.record;
+             return null; end $$;
+         create table other (n int);
+         create trigger t after insert on other for each row execute function other();
+         insert into other values (1)",
     ] {
         let refused = client.batch_execute(sql).unwrap_err();
         let said = refused.as_db_error().expect(sql).message();
         assert!(
-            said.contains("immutable") || said.contains("cannot be added later"),
+            said.contains("immutable") || said.contains("only the edges its record names"),
             "{sql}: {said}"
         );
     }
@@ -321,4 +328,44 @@ fn opening_twice_keeps_the_store_and_another_version_is_refused() {
         Store::open(&db.url()),
         Err(StoreError::Version { found: 99, .. })
     ));
+}
+
+/// What a collector does: its records and the place it read up to are stored together or not at all.
+#[test]
+fn a_batch_is_committed_whole_or_leaves_nothing() {
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    db.client()
+        .batch_execute("create table place (at int); insert into place values (0)")
+        .unwrap();
+    let place = || -> i32 {
+        db.client()
+            .query_one("select at from place", &[])
+            .unwrap()
+            .get(0)
+    };
+    let mut step = |commit: bool| {
+        let mut batch = store.batch().unwrap();
+        assert_eq!(batch.append(&[record(1), record(2)]).unwrap(), 2);
+        batch
+            .transaction()
+            .execute("update place set at = at + 1", &[])
+            .unwrap();
+        if commit {
+            assert_eq!(batch.commit().unwrap().new, 2);
+        }
+    };
+    step(false);
+    assert_eq!(place(), 0);
+    step(true);
+    assert_eq!(place(), 1);
+    assert_eq!(
+        store
+            .snapshot()
+            .unwrap()
+            .records_after(Cursor(0), 10)
+            .unwrap()
+            .len(),
+        2
+    );
 }

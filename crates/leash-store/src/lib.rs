@@ -8,4 +8,5 @@
 
 mod store;
 
-pub use store::{Appended, Cursor, Snapshot, Store, StoreError, Stored};
+pub use postgres;
+pub use store::{Appended, Batch, Cursor, Snapshot, Store, StoreError, Stored};
