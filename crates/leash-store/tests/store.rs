@@ -410,3 +410,31 @@ fn a_record_whose_bytes_changed_is_not_served_in_detail() {
     std::fs::write(chunk, b"something else").unwrap();
     assert!(matches!(detail(&mut store), Err(StoreError::Custody(_))));
 }
+
+/// A store made before batches were kept: what it holds becomes one batch, and nothing is lost.
+#[test]
+fn a_store_of_the_first_version_is_brought_up_to_date() {
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    store.append(&[record(1)]).unwrap();
+    let high = store.append(&[record(2)]).unwrap().high_water;
+    let sessions = |s: &mut Store| s.snapshot().unwrap().sessions(high).unwrap();
+    let before = sessions(&mut store);
+    drop(store);
+    db.client()
+        .batch_execute(
+            "drop schema leash_view cascade; drop table leash.commit; update leash.store set version = 1",
+        )
+        .unwrap();
+    let mut store = Store::open(&db.url()).unwrap();
+    assert_eq!(
+        store
+            .snapshot()
+            .unwrap()
+            .commits_after(Cursor(0), 9)
+            .unwrap(),
+        [high]
+    );
+    assert_eq!(sessions(&mut store), before);
+    assert_eq!(store.append(&[record(3)]).unwrap().new, 1);
+}

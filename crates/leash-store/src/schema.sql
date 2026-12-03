@@ -76,8 +76,3 @@ create trigger immutable before update or delete or truncate on leash.record
     for each statement execute function leash.refuse_change();
 create trigger immutable before update or delete or truncate on leash.ref
     for each statement execute function leash.refuse_change();
-
--- Where each committed batch ended. Views are worked out batch by batch, so a rebuild needs to know them.
-create table leash.commit (cursor bigint primary key);
-create trigger immutable before update or delete or truncate on leash.commit
-    for each statement execute function leash.refuse_change();
