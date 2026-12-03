@@ -3,17 +3,33 @@
 use leash_model::*;
 use proptest::prelude::*;
 
+const LAST_MICROS: i64 = 253_402_300_799_999_999;
+
+fn at(micros: i64) -> Timestamp {
+    Timestamp::from_unix_micros(micros).unwrap()
+}
+
+fn host(n: u8) -> HostId {
+    HostId::assign(at(1), [n; 10]).unwrap()
+}
+
 proptest! {
     #[test]
-    fn assigned_ids_sort_by_time(a in 0u64..1 << 47, b in 0u64..1 << 47, x: u128, y: u128) {
-        prop_assume!(a < b);
-        prop_assert!(AgentId::assign(a, x) < AgentId::assign(b, y));
+    fn assigned_ids_sort_by_time(a in 0..=LAST_MICROS, b in 0..=LAST_MICROS, x: [u8; 10], y: [u8; 10]) {
+        prop_assume!(a / 1000 < b / 1000);
+        prop_assert!(AgentId::assign(at(a), x).unwrap() < AgentId::assign(at(b), y).unwrap());
     }
 
     #[test]
-    fn assigned_ids_read_back(ms in 0u64..1 << 48, random: u128) {
-        let id = HostId::assign(ms, random);
+    fn assigned_ids_read_back(micros in 0..=LAST_MICROS, random: [u8; 10]) {
+        let id = HostId::assign(at(micros), random).unwrap();
         prop_assert_eq!(id.as_str().parse::<HostId>().unwrap(), id);
+    }
+
+    #[test]
+    fn every_bit_of_the_randomness_counts(x: [u8; 10], y: [u8; 10]) {
+        prop_assume!(x != y);
+        prop_assert_ne!(AgentId::assign(at(1), x).unwrap(), AgentId::assign(at(1), y).unwrap());
     }
 
     #[test]
@@ -26,14 +42,14 @@ proptest! {
     #[test]
     fn derived_ids_keep_their_parts_apart(a in ".{0,8}", b in ".{0,8}", c in ".{0,8}", d in ".{0,8}") {
         prop_assume!((&a, &b) != (&c, &d));
-        let host = HostId::assign(1, 1);
+        let host = host(1);
         prop_assert_ne!(SessionId::of(&a, &b, &host), SessionId::of(&c, &d, &host));
     }
 }
 
 #[test]
 fn a_wrong_prefix_is_refused() {
-    let session = SessionId::of("codex", "1", &HostId::assign(1, 1));
+    let session = SessionId::of("codex", "1", &host(1));
     assert!(matches!(
         session.as_str().parse::<RecordId>(),
         Err(IdError::Prefix { .. })
@@ -43,13 +59,19 @@ fn a_wrong_prefix_is_refused() {
         Err(IdError::Malformed(_))
     ));
     assert!(matches!("zz_12".parse::<AnyId>(), Err(IdError::Unknown(_))));
-    let lower = HostId::assign(1_700_000_000_000, 7)
-        .to_string()
-        .to_lowercase();
+    let lower = host(7).to_string().to_lowercase();
     assert!(
         lower.parse::<HostId>().is_err(),
         "a second spelling of one id"
     );
+}
+
+#[test]
+fn an_id_is_not_assigned_before_1970() {
+    assert!(matches!(
+        AgentId::assign(at(-1), [0; 10]),
+        Err(IdError::BeforeEpoch(_))
+    ));
 }
 
 #[test]

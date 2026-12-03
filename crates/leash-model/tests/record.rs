@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use serde_json::{json, Map, Value};
 
 fn host() -> HostId {
-    HostId::assign(1_700_000_000_000, 7)
+    HostId::assign("2026-12-03T14:00:00Z".parse().unwrap(), [7; 10]).unwrap()
 }
 
 fn draft(body: Value) -> Draft {
@@ -228,7 +228,9 @@ fn every_covered_field_changes_the_id() {
         ("at", |d| {
             d.at = "2026-12-03T14:31:07.000413Z".parse().unwrap()
         }),
-        ("host", |d| d.host = HostId::assign(1, 1)),
+        ("host", |d| {
+            d.host = HostId::assign("2026-12-03T14:00:00Z".parse().unwrap(), [8; 10]).unwrap()
+        }),
         ("surface", |d| d.producer.surface = Surface::Wire),
         ("subject", |d| d.subject.session = None),
         ("refs", |d| {

@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use ulid::Ulid;
 
+use crate::timestamp::Timestamp;
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum IdError {
     #[error("{text:?} is not {what}: it should start with {prefix:?}")]
@@ -20,6 +22,8 @@ pub enum IdError {
     Malformed(String),
     #[error("{0:?} has no prefix Leash knows")]
     Unknown(String),
+    #[error("an id cannot be assigned at {0}, before 1970")]
+    BeforeEpoch(Timestamp),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,9 +114,12 @@ macro_rules! ids {
     };
     (@assigned Ulid $type:ident $prefix:literal) => {
         impl $type {
-            /// An assigned id. The caller brings the clock and the randomness.
-            pub fn assign(unix_millis: u64, random: u128) -> Self {
-                Self(format!("{}{}", $prefix, Ulid::from_parts(unix_millis, random)))
+            /// An assigned id. The caller brings the moment and the randomness, all 80 bits a ULID has.
+            pub fn assign(at: Timestamp, random: [u8; 10]) -> Result<Self, IdError> {
+                // Every Timestamp from 1970 on fits a ULID's 48 bits of milliseconds.
+                let millis = u64::try_from(at.unix_micros()).map_err(|_| IdError::BeforeEpoch(at))? / 1000;
+                let random = random.iter().fold(0u128, |n, b| n << 8 | u128::from(*b));
+                Ok(Self(format!("{}{}", $prefix, Ulid::from_parts(millis, random))))
             }
         }
     };
