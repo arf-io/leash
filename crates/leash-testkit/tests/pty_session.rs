@@ -90,14 +90,17 @@ fn the_program_sees_the_size_it_was_given_and_every_resize() {
 fn the_program_gets_a_small_fixed_environment_and_what_the_test_adds() {
     let mut session = PtySession::start(
         "/bin/sh",
-        &["-c", "env; read line"],
+        // The marker comes after everything `env` wrote, so the whole list is on the screen.
+        &["-c", "env; echo that-is-all; read line"],
         &[("LEASH_TEST_WORLD", "tidewatch")],
         (100, 40),
     )
     .unwrap();
-    let frame = session
-        .wait_for_text(SOON, "LEASH_TEST_WORLD=tidewatch")
-        .unwrap();
+    let frame = session.wait_for_text(SOON, "that-is-all").unwrap();
+    assert!(frame
+        .text()
+        .iter()
+        .any(|row| row.trim_end() == "LEASH_TEST_WORLD=tidewatch"));
     let rows = frame.text();
     for wanted in [
         "TERM=xterm-256color",
