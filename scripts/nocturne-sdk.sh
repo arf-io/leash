@@ -148,7 +148,13 @@ install_prefix() {
     mkdir -p "$stage_dir"
 
     # Build and stage completely before touching any existing install prefix.
+    local cmake_cc_args=()
+    if [[ -z "${CC:-}" ]] && command -v clang >/dev/null 2>&1; then
+        cmake_cc_args=(-DCMAKE_C_COMPILER=clang)
+    fi
+
     cmake -S "$src_dir" -B "$build_dir" \
+        "${cmake_cc_args[@]}" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_LIBDIR=lib \
         -DNOCTURNE_BUILD_EXAMPLES=OFF \
