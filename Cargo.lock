@@ -382,6 +382,11 @@ dependencies = [
 [[package]]
 name = "leash-api"
 version = "0.1.0"
+dependencies = [
+ "leash-model",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "leash-capture"
