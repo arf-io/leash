@@ -29,7 +29,7 @@ fn formatters() -> Formatters {
         "spend_line",
         "capture_lines",
     ] {
-        formatters.add(name, |_| Ok(Formatted::Field(Json::Null)));
+        formatters.add(name, |_, _| Ok(Formatted::Field(Json::Null)));
     }
     for name in [
         "feed_row",
@@ -40,7 +40,7 @@ fn formatters() -> Formatters {
         "plan_row",
         "link_row",
     ] {
-        formatters.add_row(name, |_, _| Ok(Vec::new()));
+        formatters.add_row(name, |_, _, _| Ok(Vec::new()));
     }
     formatters
 }

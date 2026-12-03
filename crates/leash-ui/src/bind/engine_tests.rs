@@ -148,7 +148,7 @@ fn upsert(key: &str, sort: u8, value: Value) -> Change {
 
 fn formatters() -> Formatters {
     let mut formatters = Formatters::stock();
-    formatters.add("lane_ident", |row| {
+    formatters.add("lane_ident", |row, _| {
         let (Some(Value::Text(who)), Some(Value::Int(hue))) = (row.at(&["name"]), row.at(&["hue"]))
         else {
             return Err("a lane has a name and a hue".into());
@@ -190,6 +190,7 @@ fn lanes() -> Repeat {
 
 /// An engine, a scene and a store, stepped a frame at a time.
 struct Desk {
+    map: BindMap,
     engine: Engine,
     scene: Scene,
     store: Store,
@@ -199,6 +200,7 @@ struct Desk {
 impl Desk {
     fn new(map: BindMap) -> Desk {
         Desk {
+            map: map.clone(),
             engine: Engine::new(map, formatters()),
             scene: Scene::default(),
             store: Store::new(),
@@ -216,6 +218,11 @@ impl Desk {
         self.scene.apply(&commands);
         self.engine.commit(batch);
         commands
+    }
+
+    /// The map the desk's engine was made with.
+    fn engine_map(&self) -> BindMap {
+        self.map.clone()
     }
 
     fn refused(&self) -> EngineError {
@@ -816,7 +823,7 @@ fn feed() -> BindMap {
 /// text that would pass the edge is cut and ends in an ellipsis.
 fn feed_formatters() -> Formatters {
     let mut formatters = formatters();
-    formatters.add_row("feed_row", |row, columns| {
+    formatters.add_row("feed_row", |row, _, columns| {
         let Some(Value::Text(text)) = row.at(&["text"]) else {
             return Err("a feed row has text".into());
         };
@@ -1045,5 +1052,140 @@ fn a_row_formatter_is_told_the_width_of_its_block_and_a_new_width_is_drawn() {
     assert_eq!(
         desk.scene.field("hands-list", "text"),
         Some(&json!(format!("ƒ {long}")))
+    );
+}
+
+#[test]
+fn a_formatter_reads_the_view_and_what_it_formatted_is_drawn_again_when_the_view_changes() {
+    // The selection bar of a lane: a bar when the lane is the selected one.
+    let mut formatters = formatters();
+    formatters.add("lane_bar", |row, view| {
+        let Some(Value::Text(who)) = row.at(&["name"]) else {
+            return Err("a lane has a name".into());
+        };
+        let bar = if view.is("selected", who) { "▎" } else { " " };
+        Ok(Formatted::Field(Json::String(bar.into())))
+    });
+    let mut lanes = lanes();
+    lanes.binds = vec![PartBind {
+        part: "toks".into(),
+        op: "label".into(),
+        field: "text".into(),
+        from: From::parse(". | lane_bar").unwrap(),
+    }];
+    let mut desk = Desk::new(BindMap {
+        texts: vec![],
+        binds: vec![],
+        repeats: vec![lanes],
+    });
+    desk.engine = Engine::new(desk.engine_map(), formatters);
+    desk.store
+        .apply(&[
+            Change::Snapshot {
+                name: name("lanes"),
+                rows: vec![],
+                total: 0,
+                before: 0,
+            },
+            upsert("rook", 1, lane("rook", 1, 1)),
+            upsert("vesper", 2, lane("vesper", 1, 1)),
+            Change::Single {
+                name: name("$selected"),
+                value: Value::text("rook"),
+            },
+        ])
+        .unwrap();
+    desk.frame();
+    assert_eq!(
+        (
+            desk.scene.field("lane-0-toks", "text"),
+            desk.scene.field("lane-1-toks", "text")
+        ),
+        (Some(&json!("▎")), Some(&json!(" ")))
+    );
+    // The operator moves to the next lane. No row changed; two fields do.
+    desk.store
+        .apply(&[Change::Single {
+            name: name("$selected"),
+            value: Value::text("vesper"),
+        }])
+        .unwrap();
+    assert_eq!(
+        desk.frame(),
+        [
+            json!({"op": "label", "id": "lane-0-toks", "text": " "}),
+            json!({"op": "label", "id": "lane-1-toks", "text": "▎"})
+        ]
+    );
+    assert_eq!(desk.frame(), Vec::<Json>::new());
+    // The selection is dropped: nothing is selected.
+    desk.store
+        .apply(&[Change::Drop {
+            name: name("$selected"),
+        }])
+        .unwrap();
+    assert_eq!(
+        desk.frame(),
+        [json!({"op": "label", "id": "lane-1-toks", "text": " "})]
+    );
+}
+
+#[test]
+fn a_path_that_leads_nowhere_in_a_value_that_has_arrived_is_refused_not_drawn_blank() {
+    // Found by the first Pack golden: the map read `overview.spend_today`, the row has
+    // `spend_today_cents`, and the masthead drew twelve blank cells where the spend belongs.
+    let mut desk = Desk::new(BindMap {
+        texts: vec![],
+        binds: vec![bind("cost", "label", "text", "overview.spend_today")],
+        repeats: vec![],
+    });
+    assert_eq!(
+        desk.frame().len(),
+        1,
+        "before the overview arrives the field is blank"
+    );
+    desk.store
+        .apply(&[Change::Single {
+            name: name("overview"),
+            value: Value::record([("spend_today_cents", Value::Int(3507))]),
+        }])
+        .unwrap();
+    assert_eq!(
+        desk.refused().to_string(),
+        "`cost.text` from `overview.spend_today`: the value has no such field"
+    );
+
+    // A field that is there and null is absent, not a mistake: it is drawn blank.
+    desk.store
+        .apply(&[Change::Single {
+            name: name("overview"),
+            value: Value::record([("spend_today", Value::Null)]),
+        }])
+        .unwrap();
+    desk.frame();
+    assert_eq!(desk.scene.field("cost", "text"), Some(&json!("")));
+
+    // The same inside a repeat.
+    let mut lanes = lanes();
+    lanes.binds[1].from = From::parse(".tokens_total | thousands").unwrap();
+    let mut desk = Desk::new(BindMap {
+        texts: vec![],
+        binds: vec![],
+        repeats: vec![lanes],
+    });
+    desk.store
+        .apply(&[
+            Change::Snapshot {
+                name: name("lanes"),
+                rows: vec![],
+                total: 0,
+                before: 0,
+            },
+            upsert("rook", 1, lane("rook", 1, 1)),
+        ])
+        .unwrap();
+    assert_eq!(
+        desk.refused().to_string(),
+        "`toks.text` of `lane` from `.tokens_total | thousands`: the value has no such field"
     );
 }

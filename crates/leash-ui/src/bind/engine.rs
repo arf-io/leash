@@ -47,12 +47,42 @@ pub enum Formatted {
 }
 
 /// A formatter: pure, a store value in and a field's value out (rule 4).
-pub type Formatter = fn(&Value) -> Result<Formatted, String>;
+pub type Formatter = fn(&Value, &View<'_>) -> Result<Formatted, String>;
+
+/// The view state a formatter may read: what is selected, where the cursor stands, the window
+/// a list was asked for. View variables are single values the front end itself keeps in the
+/// store, under names that begin with `$`.
+///
+/// A formatter stays pure: its result depends on its value and on the view, and on nothing
+/// else. Whatever is formatted is formatted again when a view variable changes.
+#[derive(Clone, Copy)]
+pub struct View<'a> {
+    store: &'a Store,
+}
+
+impl<'a> View<'a> {
+    pub fn of(store: &'a Store) -> View<'a> {
+        View { store }
+    }
+
+    /// The value of a view variable, by its name without the `$`.
+    pub fn get(&self, name: &str) -> Option<&'a Value> {
+        match self.store.entry(&format!("${name}")) {
+            Some(Entry::Single(value)) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// Whether a view variable holds exactly this text. Used for "is this row the selected one".
+    pub fn is(&self, name: &str, text: &str) -> bool {
+        matches!(self.get(name), Some(Value::Text(held)) if &**held == text)
+    }
+}
 
 /// A row formatter: pure, one row of a text block in and its lines out. It is told how many
 /// columns the block has, so prose is wrapped or fitted by the formatter and never cut
 /// mid-word at the panel's edge. A row gives at least one line.
-pub type RowFormatter = fn(&Value, usize) -> Result<Vec<Line>, String>;
+pub type RowFormatter = fn(&Value, &View<'_>, usize) -> Result<Vec<Line>, String>;
 
 /// The formatters a binding map may name: those of a field, and those of a text block's row.
 #[derive(Clone, Default)]
@@ -65,7 +95,7 @@ impl Formatters {
     /// The formatters every screen has: `text` and `thousands`.
     pub fn stock() -> Formatters {
         let mut formatters = Formatters::default();
-        formatters.add("text", |value| match value {
+        formatters.add("text", |value, _| match value {
             Value::Text(text) => Ok(Formatted::Field(Json::String(text.to_string()))),
             Value::Int(number) => Ok(Formatted::Field(Json::String(number.to_string()))),
             other => Err(format!(
@@ -73,7 +103,7 @@ impl Formatters {
                 other.kind()
             )),
         });
-        formatters.add("thousands", |value| match value {
+        formatters.add("thousands", |value, _| match value {
             Value::Int(number) => Ok(Formatted::Field(Json::String(thousands(*number)))),
             other => Err(format!(
                 "`thousands` takes an integer, not {}",
@@ -217,6 +247,8 @@ pub enum EngineError {
     LinesElsewhere { binding: String },
     /// A row binding (`.`) outside a repeat.
     RowOutsideRepeat { binding: String },
+    /// A path that leads nowhere in a value that has arrived.
+    NoField { binding: String },
     /// A repeat over something that is not a collection.
     NotRows {
         repeat: String,
@@ -241,6 +273,9 @@ impl fmt::Display for EngineError {
                 f,
                 "{binding}: `.` is the row of a repeat, and this is not in one"
             ),
+            EngineError::NoField { binding } => {
+                write!(f, "{binding}: the value has no such field")
+            }
             EngineError::NotRows {
                 repeat,
                 over,
@@ -379,8 +414,26 @@ impl Frame<'_> {
         }
     }
 
+    /// Whether any view variable changed since the engine last looked. Formatters may read
+    /// the view, so whatever is formatted is formatted again when this is true. View
+    /// variables change when the operator does something, which is rare beside frames.
+    fn view_changed(&self) -> bool {
+        match self.engine.state.seen {
+            None => true,
+            Some(seen) => {
+                self.store
+                    .names()
+                    .any(|name| name.starts_with('$') && self.store.changed_since(name, seen))
+                    || self.store.dropped_view_since(seen)
+            }
+        }
+    }
+
     /// Whether what a `from` reads is as it was when the engine last looked.
     fn unchanged(&self, from: &From) -> bool {
+        if from.formatter.is_some() && self.view_changed() {
+            return false;
+        }
         match (self.engine.state.seen, Self::name(from)) {
             (Some(seen), Some(name)) => !self.store.changed_since(&name, seen),
             _ => false,
@@ -395,13 +448,17 @@ impl Frame<'_> {
         binding: &dyn Fn() -> String,
     ) -> Result<Shown, EngineError> {
         let fields: Vec<&str> = from.fields.iter().map(String::as_str).collect();
+        // A value that has arrived has every field its row type has; one that is absent is
+        // null, not missing. So a path that leads nowhere in it is a mistake in the map, and
+        // drawing it as blank would hide the mistake.
+        let nowhere = || EngineError::NoField { binding: binding() };
         let found: Option<&Value> = match (&from.origin, row) {
-            (Origin::Row, Some(row)) => row.at(&fields),
+            (Origin::Row, Some(row)) => Some(row.at(&fields).ok_or_else(nowhere)?),
             (Origin::Row, None) => {
                 return Err(EngineError::RowOutsideRepeat { binding: binding() })
             }
             _ => match Self::name(from).and_then(|name| self.store.entry(&name)) {
-                Some(Entry::Single(value)) => value.at(&fields),
+                Some(Entry::Single(value)) => Some(value.at(&fields).ok_or_else(nowhere)?),
                 Some(Entry::NotRecorded { .. }) => return Ok(Shown::NotRecorded),
                 // Rows read as a scalar, or nothing arrived yet: there is no value to show.
                 Some(Entry::Rows(_)) | None => None,
@@ -420,7 +477,7 @@ impl Frame<'_> {
                             binding: binding(),
                             formatter: name.clone(),
                         })?;
-                formatter(value)
+                formatter(value, &View::of(self.store))
                     .map(Shown::Value)
                     .map_err(|why| EngineError::Formatter {
                         binding: binding(),
@@ -529,7 +586,7 @@ impl Frame<'_> {
             .state
             .seen
             .is_some_and(|seen| !self.store.changed_since(&repeat.over, seen));
-        if rows_unchanged && want == had {
+        if rows_unchanged && want == had && !self.view_changed() {
             return Ok(());
         }
         // Slots leave from the end, and before any is made, so children stay in slot order.
@@ -585,7 +642,7 @@ impl Frame<'_> {
             .state
             .seen
             .is_some_and(|seen| !self.store.changed_since(&block.over, seen));
-        if unchanged && self.next.room[index] == Some((columns, room)) {
+        if unchanged && self.next.room[index] == Some((columns, room)) && !self.view_changed() {
             return Ok(());
         }
         self.next.room[index] = Some((columns, room));
@@ -632,9 +689,11 @@ impl Frame<'_> {
         let mut lines: Vec<Line> = Vec::new();
         for row in near {
             lines.extend(
-                formatter(&row.value, columns).map_err(|why| EngineError::Formatter {
-                    binding: binding(),
-                    why,
+                formatter(&row.value, &View::of(self.store), columns).map_err(|why| {
+                    EngineError::Formatter {
+                        binding: binding(),
+                        why,
+                    }
                 })?,
             );
         }
