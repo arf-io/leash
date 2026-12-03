@@ -90,7 +90,7 @@ fn any_json() -> impl Strategy<Value = Value> {
         any::<i64>().prop_map(Value::from),
         any::<u64>().prop_map(Value::from),
         any::<f64>()
-            .prop_filter("JSON has no NaN or infinity", |f| f.is_finite())
+            .prop_filter("refused: too large to be exact", |f| f.abs() < 9e15)
             .prop_map(Value::from),
         text.prop_map(Value::from),
     ];
@@ -152,15 +152,34 @@ proptest! {
 
 #[test]
 fn numbers_have_one_spelling() {
-    for same in [
-        ["1", "1.0"],
-        ["100", "1e2"],
-        ["0", "-0.0"],
-        ["100000000000000000000", "1e20"],
-        ["0.5", "5e-1"],
-    ] {
+    for same in [["1", "1.0"], ["100", "1e2"], ["0", "-0.0"], ["0.5", "5e-1"]] {
         let [a, b] = same.map(|s| canonical_json(&serde_json::from_str(s).unwrap()).unwrap());
         assert_eq!(a, b, "{same:?}");
+    }
+}
+
+/// 2^53 + 1 is the first whole number a double cannot hold: read as a decimal, it becomes 2^53.
+#[test]
+fn a_decimal_too_large_to_be_exact_is_refused() {
+    for text in [
+        "9007199254740993.0",
+        "9007199254740992.0",
+        "-1e20",
+        "18446744073709551616",
+    ] {
+        let value: Value = serde_json::from_str(text).unwrap();
+        assert!(
+            matches!(canonical_json(&value), Err(CanonicalError::Inexact(_))),
+            "{text}"
+        );
+    }
+    for exact in [
+        "9007199254740993",
+        "18446744073709551615",
+        "-9223372036854775808",
+    ] {
+        let value: Value = serde_json::from_str(exact).unwrap();
+        assert_eq!(canonical_json(&value).unwrap(), exact);
     }
 }
 

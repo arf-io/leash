@@ -82,7 +82,8 @@ pub enum RefKind { CausedBy, PartOf, EffectOf, About, Supersedes, Corroborates, 
 **What the id covers.** The id is the SHA-256 of the record's canonical form: one line of JSON
 with keys sorted by their UTF-8 bytes, no white space, and each number in plain decimal with the
 fewest digits that read back as the same number. (PostgreSQL's `jsonb` re-spells numbers in those
-ways, and an id must survive that.) `Draft::canonical_form` in `leash-model` is the definition.
+ways, and an id must survive that.) A decimal of 2^53 or more is refused, because it may have been rounded
+when it was read. `Draft::canonical_form` in `leash-model` is the definition.
 
 | Covered | Not covered, because it can differ between two captures of one thing |
 | --- | --- |

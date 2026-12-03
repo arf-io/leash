@@ -11,6 +11,10 @@ pub enum CanonicalError {
     /// `jsonb` cannot hold U+0000. The original bytes belong in custody, where they can be kept.
     #[error("the text contains U+0000, which the store cannot hold; keep it in custody instead")]
     Nul,
+    /// A decimal this large was rounded to the nearest double when it was read, so its digits may
+    /// already be wrong. Whole numbers up to 64 bits are exact when written without a point.
+    #[error("{0} is too large to be exact as a decimal; write it as a whole number or as text")]
+    Inexact(String),
 }
 
 /// The canonical bytes of `value`, as text.
@@ -25,7 +29,7 @@ fn write(value: &Value, out: &mut String) -> Result<(), CanonicalError> {
         Value::Null => out.push_str("null"),
         Value::Bool(true) => out.push_str("true"),
         Value::Bool(false) => out.push_str("false"),
-        Value::Number(n) => out.push_str(&number(n)),
+        Value::Number(n) => out.push_str(&number(n)?),
         Value::String(s) => text(s, out)?,
         Value::Array(items) => {
             out.push('[');
@@ -55,17 +59,20 @@ fn write(value: &Value, out: &mut String) -> Result<(), CanonicalError> {
     Ok(())
 }
 
-fn number(n: &serde_json::Number) -> String {
+/// From here up, doubles skip whole numbers: 9007199254740993.0 is read as 9007199254740992.
+const EXACT_BELOW: f64 = 9_007_199_254_740_992.0;
+
+fn number(n: &serde_json::Number) -> Result<String, CanonicalError> {
     if let Some(i) = n.as_i64() {
-        return i.to_string();
+        return Ok(i.to_string());
     }
     if let Some(u) = n.as_u64() {
-        return u.to_string();
+        return Ok(u.to_string());
     }
     match n.as_f64() {
-        Some(0.0) => "0".to_owned(), // -0.0 as well: jsonb has no negative zero
-        Some(f) => f.to_string(),    // shortest digits that read back, never an exponent
-        None => n.to_string(),
+        Some(0.0) => Ok("0".to_owned()), // -0.0 as well: jsonb has no negative zero
+        Some(f) if f.abs() < EXACT_BELOW => Ok(f.to_string()), // shortest digits, never an exponent
+        _ => Err(CanonicalError::Inexact(n.to_string())),
     }
 }
 
