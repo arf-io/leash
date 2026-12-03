@@ -32,14 +32,36 @@ create table leash.record (
 create index on leash.record ((subject->>'session'), at);
 create index on leash.record (kind, at);
 
--- The edges of every record, to be walked from either end. Derived from leash.record.refs.
+-- The edges of every record, to be walked from either end. Written from leash.record.refs by the
+-- database itself, so an edge exists exactly when its record names it.
 create table leash.ref (
-    src  text     not null references leash.record,
-    kind smallint not null,
-    dst  text     not null,
+    src  text not null references leash.record,
+    kind text not null,
+    dst  text not null,
     primary key (src, kind, dst)
 );
 create index on leash.ref (dst, kind);
+
+create function leash.write_edges() returns trigger language plpgsql as $$
+begin
+    insert into leash.ref (src, kind, dst)
+    select new.id, edge->>'kind', edge->>'to' from jsonb_array_elements(new.refs) edge
+    on conflict do nothing;
+    return null;
+end $$;
+create trigger edges after insert on leash.record for each row execute function leash.write_edges();
+
+create function leash.refuse_edge() returns trigger language plpgsql as $$
+begin
+    -- Inside write_edges the depth is 2: its own trigger, then this one.
+    if pg_trigger_depth() < 2 then
+        raise exception 'leash.ref is written with its record: an edge cannot be added later'
+            using errcode = 'integrity_constraint_violation';
+    end if;
+    return new;
+end $$;
+create trigger from_its_record before insert on leash.ref
+    for each row execute function leash.refuse_edge();
 
 -- INV-02: a record is immutable. The database itself refuses, whoever asks.
 create function leash.refuse_change() returns trigger language plpgsql as $$

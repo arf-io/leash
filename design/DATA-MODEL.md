@@ -236,7 +236,7 @@ create table leash.record (
 );
 
 create table leash.ref (                   -- every record's edges, to be walked from either end
-    src text not null references leash.record, kind smallint not null, dst text not null,
+    src text not null references leash.record, kind text not null, dst text not null,
     primary key (src, kind, dst)
 );
 

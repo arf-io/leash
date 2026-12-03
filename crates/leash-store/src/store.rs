@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::time::Duration;
 
 use leash_model::{Grade, Plane, Record, RecordId};
@@ -101,15 +100,28 @@ impl Store {
         Ok(())
     }
 
-    /// Wait until something was appended, or the time is up. True means "look again"; what was
-    /// appended is read from the last cursor, never from the notice.
+    /// Wait until something was appended, or the time is up. True means "look again": what was
+    /// appended is read from the last cursor, never from the notice. An append is never missed, and
+    /// one look may find nothing new.
     pub fn wait(&mut self, at_most: Duration) -> Result<bool, StoreError> {
         let mut notices = self.client.notifications();
-        let heard = notices.timeout_iter(at_most).next()?.is_some();
-        // One look covers every notice that is already here.
-        while notices.iter().next()?.is_some() {}
-        Ok(heard)
+        let in_time = notices.timeout_iter(at_most).next()?.is_some();
+        heard(in_time, || Ok(notices.iter().next()?.is_some()))
     }
+}
+
+/// Whether there is a reason to look, taking in every notice that is already here: one look covers
+/// them all. A notice that came just after the time was up counts too. It is read off the connection
+/// here, so if it did not, nobody would ever hear of it.
+fn heard(
+    in_time: bool,
+    mut another: impl FnMut() -> Result<bool, StoreError>,
+) -> Result<bool, StoreError> {
+    let mut heard = in_time;
+    while another()? {
+        heard = true;
+    }
+    Ok(heard)
 }
 
 /// A repeatable-read view of the store.
@@ -186,21 +198,7 @@ fn insert(tx: &mut Transaction, records: &[Record]) -> Result<usize, StoreError>
          returning id",
         &[&rows],
     )?;
-    let new: HashSet<String> = inserted.iter().map(|row| row.get(0)).collect();
-    let mut edges: (Vec<&str>, Vec<i16>, Vec<&str>) = Default::default();
-    for record in records.iter().filter(|r| new.contains(r.id().as_str())) {
-        for r in &record.refs {
-            edges.0.push(record.id().as_str());
-            edges.1.push(r.kind.code());
-            edges.2.push(r.to.as_str());
-        }
-    }
-    tx.execute(
-        "insert into leash.ref (src, kind, dst)
-         select * from unnest($1::text[], $2::smallint[], $3::text[]) on conflict do nothing",
-        &[&edges.0, &edges.1, &edges.2],
-    )?;
-    Ok(new.len())
+    Ok(inserted.len())
 }
 
 const SELECT: &str = r#"
@@ -239,4 +237,26 @@ fn stored(row: Row) -> Result<Stored, StoreError> {
         cursor: Cursor(row.get(0)),
         record: serde_json::from_value(record).map_err(|e| damaged(e.to_string()))?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::heard;
+
+    #[test]
+    fn a_notice_that_comes_just_after_the_time_is_up_is_not_lost() {
+        for (in_time, waiting, expected) in [
+            (false, 0, false),
+            (false, 1, true),
+            (true, 0, true),
+            (true, 3, true),
+        ] {
+            let mut left = waiting;
+            let more = || {
+                left -= 1;
+                Ok(left >= 0)
+            };
+            assert_eq!(heard(in_time, more).unwrap(), expected);
+        }
+    }
 }

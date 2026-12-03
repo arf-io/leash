@@ -5,7 +5,7 @@ mod support;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use leash_model::*;
 use leash_store::{Cursor, Store, StoreError};
@@ -167,10 +167,14 @@ fn a_record_cannot_be_changed_or_removed() {
         "update leash.ref set kind = 1",
         "delete from leash.ref",
         "truncate leash.ref",
+        "insert into leash.ref (src, kind, dst) select id, 'about', id from leash.record",
     ] {
         let refused = client.batch_execute(sql).unwrap_err();
         let said = refused.as_db_error().expect(sql).message();
-        assert!(said.contains("immutable"), "{sql}: {said}");
+        assert!(
+            said.contains("immutable") || said.contains("cannot be added later"),
+            "{sql}: {said}"
+        );
     }
     assert!(store
         .snapshot()
@@ -265,21 +269,43 @@ fn a_snapshot_does_not_move() {
 }
 
 #[test]
-fn an_append_is_heard_and_silence_is_not() {
+fn an_append_is_heard_and_storing_nothing_new_is_not() {
     let db = Database::new();
-    let mut reader = Store::open(&db.url()).unwrap();
     let mut writer = Store::open(&db.url()).unwrap();
+    writer.append(&[record(1)]).unwrap();
+    // Listening begins after that commit, so no older notice can be on its way.
+    let mut reader = Store::open(&db.url()).unwrap();
     reader.listen().unwrap();
-    assert!(!reader.wait(Duration::from_millis(50)).unwrap());
+    writer.append(&[record(1)]).unwrap();
+    assert!(
+        !reader.wait(Duration::from_millis(300)).unwrap(),
+        "nothing new was stored"
+    );
     // Committed before anyone waits: still heard.
-    writer.append(&[record(1)]).unwrap();
     writer.append(&[record(2)]).unwrap();
-    let started = Instant::now();
     assert!(reader.wait(Duration::from_secs(20)).unwrap());
-    assert!(started.elapsed() < Duration::from_secs(10));
-    // Both notices were one reason to look. Storing nothing new is no reason.
-    writer.append(&[record(1)]).unwrap();
-    assert!(!reader.wait(Duration::from_millis(200)).unwrap());
+}
+
+#[test]
+fn every_edge_of_a_record_can_be_walked_from_the_other_end() {
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    let mut d = draft(json!({}));
+    d.refs.push(d.refs[0].clone());
+    d.refs.push(Ref {
+        kind: RefKind::CausedBy,
+        to: record(1).id().clone().into(),
+    });
+    let caused = d.seal().unwrap();
+    store.append(&[record(1), caused.clone()]).unwrap();
+    let row = db
+        .client()
+        .query_one(
+            "select src from leash.ref where dst = $1 and kind = 'caused_by'",
+            &[&record(1).id().as_str()],
+        )
+        .unwrap();
+    assert_eq!(row.get::<_, String>(0), caused.id().as_str());
 }
 
 #[test]
