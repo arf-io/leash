@@ -1,0 +1,118 @@
+# The Agent screen's binding map: one agent's firehose, split into feeds.
+# The document (agent.scene.json) owns layout and look; this file owns data; the formatters
+# named after a `|` or as `format` are pure Rust functions in leash-ui.
+# See design/ARCHITECT-NOTES.md, section 3.
+
+[query.overview]
+ask = "PackOverview"
+
+[query.agent]
+ask = "AgentOverview"
+
+# Three feeds side by side, each a window on one plane of the agent's records.
+[query.mind]
+ask = "Feed"
+window = "$mind_window"
+
+[query.hands]
+ask = "Feed"
+window = "$hands_window"
+
+[query.world]
+ask = "Feed"
+window = "$world_window"
+
+# The second shelf.
+[query.terminal]
+ask = "Terminal"
+
+[query.plan]
+ask = "Plan"
+
+[query.linked]
+ask = "Linked"
+
+# ---- the masthead ---------------------------------------------------------------------
+
+[[bind]]
+element = "mast-pack"
+field = "text"
+from = "overview | mast_pack"
+
+[[bind]]
+element = "mast-cost"
+field = "text"
+from = "overview.spend_today | spend_today"
+
+# ---- the header: who this is, where it runs, how full it is, how sure Leash is -------------
+
+[[bind]]
+element = "who-id"
+field = "text"
+from = "agent | agent_ident"
+
+[[bind]]
+element = "who-where"
+field = "text"
+from = "agent | agent_where"
+
+[[bind]]
+element = "who-ctx-a"
+field = "text"
+from = "agent.context | context_line"
+
+[[bind]]
+element = "who-ctx-bar"
+field = "value"
+from = "agent.context.used"
+
+[[bind]]
+element = "who-ctx-bar"
+field = "maximum"
+from = "agent.context.limit"
+
+[[bind]]
+element = "who-ctx-b"
+field = "text"
+from = "agent.spend | spend_line"
+
+[[bind]]
+element = "who-grade"
+field = "text"
+from = "agent.capture | capture_lines"
+
+# ---- the feeds: each a block of lines that follows the newest ----------------------------------
+
+[[text]]
+element = "mind-list"
+over = "mind"
+format = "mind_row"
+
+[[text]]
+element = "hands-list"
+over = "hands"
+format = "hands_row"
+
+[[text]]
+element = "world-list"
+over = "world"
+format = "world_row"
+
+# ---- the second shelf ------------------------------------------------------------------------
+
+[[text]]
+element = "term-lines"
+over = "terminal"
+format = "terminal_line"
+
+[[text]]
+element = "plan-lines"
+over = "plan"
+format = "plan_row"
+follow = "start"
+
+[[text]]
+element = "links-lines"
+over = "linked"
+format = "link_row"
+follow = "start"

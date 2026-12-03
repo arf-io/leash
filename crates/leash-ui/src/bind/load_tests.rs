@@ -8,6 +8,8 @@ use serde_json::Value as Json;
 const PACK_SCENE: &str = include_str!("../../../../screens/pack/pack.scene.json");
 const PACK_PACK: &str = include_str!("../../../../screens/pack/pack.pack.json");
 const PACK_MAP: &str = include_str!("../../../../screens/pack/pack.bind.toml");
+const AGENT_SCENE: &str = include_str!("../../../../screens/agent/agent.scene.json");
+const AGENT_MAP: &str = include_str!("../../../../screens/agent/agent.bind.toml");
 
 /// Formatters by the names the maps in these tests use. What they give does not matter here.
 fn formatters() -> Formatters {
@@ -22,6 +24,17 @@ fn formatters() -> Formatters {
         "lane_dim_ink",
         "lane_tokens",
         "feed_row",
+        "agent_ident",
+        "agent_where",
+        "context_line",
+        "spend_line",
+        "capture_lines",
+        "mind_row",
+        "hands_row",
+        "world_row",
+        "terminal_line",
+        "plan_row",
+        "link_row",
     ] {
         formatters.add(name, |_| Ok(Formatted::Field(Json::Null)));
     }
@@ -171,6 +184,51 @@ fn the_pack_screen_as_committed_loads() {
         screen.map.binds.iter().all(|bind| bind.op == "text-effect"),
         "the masthead's bound elements are text effects"
     );
+}
+
+#[test]
+fn the_agent_screen_as_committed_loads() {
+    let screen =
+        Screen::load(AGENT_SCENE, None, AGENT_MAP, &formatters()).unwrap_or_else(|faults| {
+            panic!(
+                "screens/agent does not load:\n{}",
+                faults
+                    .iter()
+                    .map(Fault::to_string)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
+        });
+    assert_eq!(screen.size, (160, 48));
+    assert!(
+        screen.pack.is_none() && screen.map.repeats.is_empty(),
+        "the Agent screen has no lists of templates"
+    );
+    let blocks: Vec<(&str, &str, Follow)> = screen
+        .map
+        .texts
+        .iter()
+        .map(|block| (block.element.as_str(), block.over.as_str(), block.follow))
+        .collect();
+    assert_eq!(
+        blocks,
+        [
+            ("mind-list", "mind", Follow::End),
+            ("hands-list", "hands", Follow::End),
+            ("world-list", "world", Follow::End),
+            ("term-lines", "terminal", Follow::End),
+            ("plan-lines", "plan", Follow::Start),
+            ("links-lines", "linked", Follow::Start)
+        ]
+    );
+    let bar: Vec<(&str, &str)> = screen
+        .map
+        .binds
+        .iter()
+        .filter(|bind| bind.element == "who-ctx-bar")
+        .map(|bind| (bind.field.as_str(), bind.op.as_str()))
+        .collect();
+    assert_eq!(bar, [("value", "progress"), ("maximum", "progress")]);
 }
 
 #[test]
