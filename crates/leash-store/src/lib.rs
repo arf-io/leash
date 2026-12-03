@@ -13,5 +13,5 @@ mod views;
 
 pub use custody::{Archive, CustodyError, Kept};
 pub use postgres;
-pub use read::{AgentRow, Anchor, DayRow, Page, ScoreCell, SessionRow};
+pub use read::{AgentRow, Anchor, DayRow, Page, ScoreCell, ScoreMark, SessionRow};
 pub use store::{Appended, Batch, Cursor, Detail, Snapshot, Store, StoreError, Stored};

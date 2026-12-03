@@ -451,13 +451,14 @@ fn a_stretch_of_the_score_shows_its_most_telling_record() {
     let db = Database::new();
     let mut store = Store::open(&db.url()).unwrap();
     let uid = |n: u32| json!({ "harness": "claude", "uid": n.to_string() });
+    let call = event("a", Kind::ToolCall, 3, uid(3));
     store
         .append(&[
             about("a", 0, "/w", true),
             // 0 to 4 s: many usage reports, one tool call. 4 to 8 s: usage only.
             usage("a", 1, "u1", 1, 0.0),
             usage("a", 2, "u2", 1, 0.0),
-            event("a", Kind::ToolCall, 3, uid(3)),
+            call.clone(),
             usage("a", 5, "u3", 1, 0.0),
             // A copy of that tool call in a resumed session is not more activity.
             about("b", 20, "/w", true),
@@ -470,7 +471,7 @@ fn a_stretch_of_the_score_shows_its_most_telling_record() {
     let time = |t: &str| t.parse().unwrap();
     let cells = now
         .score(
-            &[agent],
+            std::slice::from_ref(&agent),
             time("2026-12-03T14:00:00Z"),
             time("2026-12-03T14:01:00Z"),
             4000,
@@ -480,11 +481,20 @@ fn a_stretch_of_the_score_shows_its_most_telling_record() {
     let first = cells[0].bucket;
     let seen: Vec<_> = cells
         .iter()
-        .map(|c| (c.bucket - first, c.count, c.kind))
+        .map(|c| (c.bucket - first, c.count, c.mark.as_ref().map(|m| m.kind)))
         .collect();
     // The session's own record counts as activity and marks nothing.
     assert_eq!(
         seen,
         [(0, 4, Some(Kind::ToolCall)), (1, 1, None), (5, 1, None)]
     );
+    assert_eq!(cells[0].mark.as_ref().unwrap().record, *call.id());
+    // Before its session said where it was working, nothing here belonged to an agent.
+    let (from, to) = (time("2026-12-03T14:00:00Z"), time("2026-12-03T14:01:00Z"));
+    assert!(now
+        .score(&[agent], from, to, 4000, Cursor(0))
+        .unwrap()
+        .is_empty());
+    let session = SessionId::of("claude", "a", &host());
+    assert_eq!(now.grades(&session, all).unwrap(), [(Grade::Observed, 5)]);
 }
