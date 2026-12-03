@@ -47,7 +47,7 @@ from = "$trail | trail"
 [[bind]]
 element = "mast-clock"
 field = "text"
-from = "$now_s | clock_now"
+from = "$now | clock_now"
 
 [[bind]]
 element = "composer-to"

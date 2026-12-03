@@ -569,7 +569,6 @@
   "place": "pack",
   "selected": "ag_rook",
   "cursor_bucket": 449033865,
-  "now_s": 1796135531,
   "utc_offset_s": 0,
   "composer_to": {
    "name": "rook",
@@ -580,6 +579,7 @@
   "trail": [
    "tidewatch",
    "pack"
-  ]
+  ],
+  "now": 1796135531000000
  }
 }

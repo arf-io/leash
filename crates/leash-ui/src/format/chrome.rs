@@ -45,12 +45,13 @@ fn trail(crumbs: &Value, _: &View<'_>) -> Result<Formatted, String> {
     Ok(Formatted::Lines(vec![line]))
 }
 
-/// The time now, on the operator's clock: `14:32:11`. `now` is seconds since the epoch, kept
-/// in the view by the host from the daemon's heartbeat and its own injected clock.
+/// The time now, on the operator's clock: `14:32:11`. `now` is microseconds since the epoch,
+/// the wire's own unit, kept in the view by the live client from the daemon's heartbeat and
+/// the host's injected clock.
 fn clock_now(now: &Value, view: &View<'_>) -> Result<Formatted, String> {
-    let Value::Int(seconds) = now else {
+    let Value::Int(micros) = now else {
         return Err(format!(
-            "now is a whole number of seconds, not {}",
+            "now is a whole number of microseconds, not {}",
             now.kind()
         ));
     };
@@ -58,7 +59,7 @@ fn clock_now(now: &Value, view: &View<'_>) -> Result<Formatted, String> {
         Some(Value::Int(offset)) => *offset,
         _ => 0,
     };
-    let of_day = (seconds + offset).rem_euclid(86_400);
+    let of_day = (micros.div_euclid(1_000_000) + offset).rem_euclid(86_400);
     Ok(Formatted::Field(serde_json::Value::String(format!(
         "{:02}:{:02}:{:02}",
         of_day / 3600,
@@ -140,7 +141,10 @@ mod tests {
     fn the_clock_and_the_composer_read_the_view() {
         let mut store = Store::new();
         assert_eq!(
-            shown(clock_now(&Value::Int(1_796_135_531), &View::of(&store))),
+            shown(clock_now(
+                &Value::Int(1_796_135_531_999_999),
+                &View::of(&store)
+            )),
             "14:32:11"
         );
         store
@@ -150,7 +154,10 @@ mod tests {
             }])
             .unwrap();
         assert_eq!(
-            shown(clock_now(&Value::Int(1_796_135_531), &View::of(&store))),
+            shown(clock_now(
+                &Value::Int(1_796_135_531_999_999),
+                &View::of(&store)
+            )),
             "09:32:11"
         );
         let view = View::of(&store);
