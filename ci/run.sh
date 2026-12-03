@@ -13,8 +13,34 @@ publication() {
 }
 
 usage() {
-    printf '%s\n' 'Usage: ci/run.sh quick|full|meta|publication [--range REVISION]' >&2
+    printf '%s\n' \
+        'Usage: ci/run.sh quick|full|rust|fmt|lint|build|test|meta' \
+        '       ci/run.sh deny [advisories|bans|licenses|sources]' \
+        '       ci/run.sh publication [--range REVISION]' >&2
     exit 2
+}
+
+run_rust_stage() {
+    local stage=$1
+    shift
+    case $stage in
+        fmt) cargo fmt --all -- --check ;;
+        lint) cargo clippy --quiet --locked --workspace --all-targets --all-features -- -D warnings ;;
+        deny) cargo deny --locked --all-features check "$@" ;;
+        build) cargo build --quiet --locked --workspace --all-features ;;
+        test) cargo test --quiet --locked --workspace --all-features ;;
+    esac
+}
+
+rust_checks() {
+    local stage
+    for stage in fmt lint deny; do
+        printf 'CI: %s\n' "$stage"
+        run_rust_stage "$stage"
+    done
+    # The system tests compile and start the real binaries. Build them just once.
+    printf '%s\n' 'CI: build and test'
+    run_rust_stage test
 }
 
 mode=${1:-quick}
@@ -29,11 +55,30 @@ case $mode in
     quick)
         [[ $# -eq 0 ]] || usage
         publication
+        rust_checks
         ;;
     full)
         [[ $# -eq 0 ]] || usage
         publication
+        rust_checks
         python3 "$ci_dir/test_publication.py"
+        python3 "$ci_dir/test_rust.py"
+        ;;
+    rust)
+        [[ $# -eq 0 ]] || usage
+        rust_checks
+        python3 "$ci_dir/test_rust.py"
+        ;;
+    deny)
+        [[ $# -le 1 ]] || usage
+        case ${1:-} in
+            ''|advisories|bans|licenses|sources) run_rust_stage deny "$@" ;;
+            *) usage ;;
+        esac
+        ;;
+    fmt|lint|build|test)
+        [[ $# -eq 0 ]] || usage
+        run_rust_stage "$mode"
         ;;
     meta)
         [[ $# -eq 0 ]] || usage
