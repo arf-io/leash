@@ -3,6 +3,21 @@ name = "leash-model"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+description = "The types every part of Leash shares: ids, records, kinds, planes and grades. No I/O."
 
 [lints]
 workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: a number must read back as the same number, or a record's id changes in storage.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+thiserror = "2"
+time = { version = "0.3", features = ["parsing"] }
+ulid = { version = "1", default-features = false }
+
+[dev-dependencies]
+proptest = "1"
+# preserve_order: without it every map is already sorted and the key-order test would prove nothing.
+serde_json = { version = "1", features = ["preserve_order"] }
