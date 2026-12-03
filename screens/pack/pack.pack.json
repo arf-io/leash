@@ -1,0 +1,611 @@
+{
+ "format": "nocturne.pack.v1",
+ "name": "pack",
+ "title": "Pack screen",
+ "version": "1",
+ "description": "The templates of the Pack screen: what its lists are made of, one instance a row.",
+ "components": [
+  {
+   "name": "lane",
+   "title": "Lane",
+   "description": "One agent's lane in the Score: who, the marks of what it did, its activity, its tokens and host.",
+   "size": [
+    100,
+    3
+   ],
+   "params": {
+    "bar-text": {
+     "default": " \n ",
+     "help": "The selection bar: two lines, a bar when the lane is selected."
+    },
+    "bar-spans": {
+     "default": [
+      {
+       "begin": 0,
+       "end": 1,
+       "foreground": "#eef2fb"
+      },
+      {
+       "begin": 2,
+       "end": 3,
+       "foreground": "#eef2fb"
+      }
+     ],
+     "help": "The ink of the selection bar: the agent's hue."
+    },
+    "who-text": {
+     "default": "★ marlowe  listening owned   \n  claude·opus-5.5          ",
+     "help": "Two lines: sigil, name, state and control grade; then harness and model."
+    },
+    "who-spans": {
+     "default": [
+      {
+       "begin": 0,
+       "end": 4,
+       "foreground": "#eef2fb"
+      },
+      {
+       "begin": 4,
+       "end": 13,
+       "foreground": "#b4bfd6"
+      },
+      {
+       "begin": 13,
+       "end": 23,
+       "foreground": "#eef2fb"
+      },
+      {
+       "begin": 23,
+       "end": 31,
+       "foreground": "#394258"
+      },
+      {
+       "begin": 32,
+       "end": 60,
+       "foreground": "#68748f"
+      }
+     ],
+     "help": "The ink of the identity lines."
+    },
+    "marks-text": {
+     "default": "»················¶········⊛·············»········¶",
+     "help": "One glyph a tick: the kind of record, or a dot."
+    },
+    "marks-spans": {
+     "default": [
+      {
+       "begin": 0,
+       "end": 2,
+       "foreground": "#eef2fb"
+      },
+      {
+       "begin": 2,
+       "end": 4,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 4,
+       "end": 6,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 6,
+       "end": 8,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 8,
+       "end": 10,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 10,
+       "end": 12,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 12,
+       "end": 14,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 14,
+       "end": 16,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 16,
+       "end": 18,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 18,
+       "end": 20,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 20,
+       "end": 22,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 22,
+       "end": 24,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 24,
+       "end": 26,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 26,
+       "end": 28,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 28,
+       "end": 30,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 30,
+       "end": 32,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 32,
+       "end": 34,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 34,
+       "end": 36,
+       "foreground": "#eef2fb"
+      },
+      {
+       "begin": 36,
+       "end": 38,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 38,
+       "end": 40,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 40,
+       "end": 42,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 42,
+       "end": 44,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 44,
+       "end": 46,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 46,
+       "end": 48,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 48,
+       "end": 50,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 50,
+       "end": 52,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 52,
+       "end": 55,
+       "foreground": "#eef2fb"
+      },
+      {
+       "begin": 55,
+       "end": 57,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 57,
+       "end": 59,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 59,
+       "end": 61,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 61,
+       "end": 63,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 63,
+       "end": 65,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 65,
+       "end": 67,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 67,
+       "end": 69,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 69,
+       "end": 71,
+       "foreground": "#252c3d",
+       "background": "#1b2233"
+      },
+      {
+       "begin": 71,
+       "end": 73,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 73,
+       "end": 75,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 75,
+       "end": 77,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 77,
+       "end": 79,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 79,
+       "end": 81,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 81,
+       "end": 83,
+       "foreground": "#eef2fb"
+      },
+      {
+       "begin": 83,
+       "end": 85,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 85,
+       "end": 87,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 87,
+       "end": 89,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 89,
+       "end": 91,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 91,
+       "end": 93,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 93,
+       "end": 95,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 95,
+       "end": 97,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 97,
+       "end": 99,
+       "foreground": "#252c3d"
+      },
+      {
+       "begin": 99,
+       "end": 101,
+       "foreground": "#eef2fb"
+      }
+     ],
+     "help": "The ink and ground of each tick."
+    },
+    "spark-foreground": {
+     "default": "#68748f",
+     "help": "The ink of the activity line: the agent's dimmed hue."
+    },
+    "spark-data": {
+     "default": [
+      {
+       "x": 0,
+       "y": 1
+      },
+      {
+       "x": 1,
+       "y": 1
+      },
+      {
+       "x": 2,
+       "y": 2
+      },
+      {
+       "x": 3,
+       "y": 1
+      },
+      {
+       "x": 4,
+       "y": 1
+      },
+      {
+       "x": 5,
+       "y": 3
+      },
+      {
+       "x": 6,
+       "y": 1
+      },
+      {
+       "x": 7,
+       "y": 1
+      },
+      {
+       "x": 8,
+       "y": 2
+      },
+      {
+       "x": 9,
+       "y": 1
+      },
+      {
+       "x": 10,
+       "y": 1
+      },
+      {
+       "x": 11,
+       "y": 2
+      },
+      {
+       "x": 12,
+       "y": 4
+      },
+      {
+       "x": 13,
+       "y": 1
+      },
+      {
+       "x": 14,
+       "y": 1
+      },
+      {
+       "x": 15,
+       "y": 2
+      }
+     ],
+     "help": "Activity as points, one a bucket."
+    },
+    "toks-text": {
+     "default": "   41k\n studio ",
+     "help": "Two lines: tokens, then host."
+    },
+    "slot": {
+     "default": 0,
+     "help": "The lane's position in the list, from zero. Arrival is staggered by it."
+    }
+   },
+   "commands": [
+    {
+     "op": "box",
+     "id": "$id",
+     "role": "lane",
+     "kind": "row",
+     "items": [
+      {
+       "columns": {
+        "min": 1,
+        "max": 1,
+        "bounded": true
+       },
+       "growRows": true
+      },
+      {
+       "columns": {
+        "min": 30,
+        "max": 30,
+        "bounded": true
+       },
+       "growRows": true
+      },
+      {
+       "columns": {
+        "min": 50,
+        "max": 50,
+        "bounded": true
+       },
+       "growRows": true
+      },
+      {
+       "growColumns": true
+      }
+     ]
+    },
+    {
+     "op": "text-effect",
+     "id": "$id-bar",
+     "parent": "$id",
+     "text": "$(bar-text)",
+     "spans": "$(bar-spans)",
+     "foreground": "#b4bfd6",
+     "layout": {
+      "wrap": "none"
+     },
+     "preferred": {
+      "columns": 0,
+      "rows": 2
+     },
+     "hitTestable": false
+    },
+    {
+     "op": "text-effect",
+     "id": "$id-who",
+     "parent": "$id",
+     "text": "$(who-text)",
+     "spans": "$(who-spans)",
+     "foreground": "#b4bfd6",
+     "layout": {
+      "wrap": "none"
+     },
+     "preferred": {
+      "columns": 0,
+      "rows": 2
+     },
+     "hitTestable": false
+    },
+    {
+     "op": "box",
+     "id": "$id-track",
+     "parent": "$id",
+     "kind": "column",
+     "items": [
+      {
+       "rows": {
+        "min": 1,
+        "max": 1,
+        "bounded": true
+       },
+       "growColumns": true
+      },
+      {
+       "rows": {
+        "min": 1,
+        "max": 1,
+        "bounded": true
+       },
+       "growColumns": true
+      }
+     ]
+    },
+    {
+     "op": "text-effect",
+     "id": "$id-marks",
+     "parent": "$id-track",
+     "text": "$(marks-text)",
+     "spans": "$(marks-spans)",
+     "foreground": "#b4bfd6",
+     "layout": {
+      "wrap": "none"
+     },
+     "preferred": {
+      "columns": 0,
+      "rows": 1
+     },
+     "hitTestable": false,
+     "effect": {
+      "visibility": "reveal",
+      "durationUs": 220000,
+      "schedule": {
+       "staggerUs": 9000
+      },
+      "opacityEasing": "smooth"
+     },
+     "startUs": {
+      "expression": {
+       "add": [
+        250000,
+        {
+         "multiply": [
+          110000,
+          "$(slot)"
+         ]
+        }
+       ]
+      }
+     },
+     "frameUs": 33000,
+     "doneUs": 1070000
+    },
+    {
+     "op": "plot",
+     "id": "$id-spark",
+     "parent": "$id-track",
+     "kind": "line",
+     "sampling": "braille",
+     "foreground": "$(spark-foreground)",
+     "domain": {
+      "x": {
+       "min": 0,
+       "max": 15
+      },
+      "y": {
+       "min": 0,
+       "max": 9
+      }
+     },
+     "reveal": {
+      "startUs": {
+       "expression": {
+        "add": [
+         500000,
+         {
+          "multiply": [
+           110000,
+           "$(slot)"
+          ]
+         }
+        ]
+       }
+      },
+      "durationUs": 900000,
+      "easing": "smooth",
+      "style": "wipe"
+     },
+     "data": "$(spark-data)",
+     "hitTestable": false
+    },
+    {
+     "op": "text-effect",
+     "id": "$id-toks",
+     "parent": "$id",
+     "text": "$(toks-text)",
+     "spans": [
+      {
+       "begin": 0,
+       "end": 6,
+       "foreground": "#b4bfd6"
+      },
+      {
+       "begin": 7,
+       "end": 15,
+       "foreground": "#394258"
+      }
+     ],
+     "foreground": "#b4bfd6",
+     "layout": {
+      "wrap": "none"
+     },
+     "preferred": {
+      "columns": 0,
+      "rows": 2
+     },
+     "hitTestable": false
+    }
+   ]
+  }
+ ]
+}
