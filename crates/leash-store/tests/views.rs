@@ -498,3 +498,58 @@ fn a_stretch_of_the_score_shows_its_most_telling_record() {
     let session = SessionId::of("claude", "a", &host());
     assert_eq!(now.grades(&session, all).unwrap(), [(Grade::Observed, 5)]);
 }
+
+#[test]
+fn a_moment_is_one_stretch_of_time_with_what_came_before_and_after() {
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    store
+        .append(&[
+            about("a", 0, "/w", true),
+            about("b", 0, "/w2", true),
+            prompt("a", 5, "p1"),
+            prompt("b", 12, "p2"),
+            usage("b", 13, "u1", 1, 0.0),
+            prompt("a", 14, "p3"),
+            prompt("b", 30, "p4"),
+            prompt("a", 31, "p5"),
+        ])
+        .unwrap();
+    let mut now = store.snapshot().unwrap();
+    let all = Cursor(i64::MAX);
+    let agents: Vec<AgentId> = now.agents(all).unwrap().into_iter().map(|a| a.id).collect();
+    let time = |t: &str| t.parse().unwrap();
+    let moment = now
+        .moment(
+            &agents,
+            time("2026-12-03T14:00:10Z"),
+            time("2026-12-03T14:00:20Z"),
+            all,
+        )
+        .unwrap();
+    let offset = |r: &leash_store::AgentRecord| r.stored.record.source.as_ref().unwrap().offset;
+    assert_eq!(moment.previous.as_ref().map(offset), Some(5));
+    assert_eq!(moment.rows.iter().map(offset).collect::<Vec<_>>(), [12, 14]);
+    assert_eq!(moment.next.as_ref().map(offset), Some(30));
+    // Each row says whose it is.
+    assert_ne!(moment.rows[0].agent, moment.rows[1].agent);
+    // One agent alone, and a stretch nobody was in.
+    let one = now
+        .moment(
+            &agents[..1],
+            time("2026-12-03T14:00:10Z"),
+            time("2026-12-03T14:00:20Z"),
+            all,
+        )
+        .unwrap();
+    assert_eq!(one.rows.len(), 1);
+    let empty = now
+        .moment(
+            &agents,
+            time("2026-12-03T15:00:00Z"),
+            time("2026-12-03T15:00:10Z"),
+            all,
+        )
+        .unwrap();
+    assert!(empty.rows.is_empty() && empty.next.is_none() && empty.previous.is_some());
+}
