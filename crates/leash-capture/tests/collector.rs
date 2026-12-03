@@ -142,14 +142,14 @@ fn legacy_host_identity_is_pinned_and_requires_a_name() {
 
 #[test]
 fn a_collector_line_and_its_legacy_row_have_one_record_id() {
-    let original = r#"{"t":"event","uid":"fixture-usage","harness":"codex","session":"fixture-session","ts":1768478400.123456,"kind":"usage","tin":7,"source":"fixture/current.jsonl","offset":11}"#;
+    let original = r#"{"t":"event","uid":"fixture-usage","harness":"claude","session":"fixture-session","ts":1768478400.123456,"kind":"usage","tin":7,"source":"fixture/current.jsonl","offset":11,"bytes":83}"#;
     let line = format!("{original}\n");
     let mut stream = run(line.as_bytes());
     let Entry::Event(event) = stream.read_frame().unwrap().unwrap().entry else {
         panic!("expected an event from the collector");
     };
     let reconstructed: Event = serde_json::from_value(json!({
-        "harness": "codex",
+        "harness": "claude",
         "session": "fixture-session",
         "kind": "usage",
         "uid": "fixture-usage",
@@ -179,10 +179,11 @@ fn a_collector_line_and_its_legacy_row_have_one_record_id() {
     assert_eq!(bridge.producer.surface, Surface::Transcript);
     assert_eq!(
         bridge.subject.session,
-        Some(SessionId::of("codex", "fixture-session", &read_host()))
+        Some(SessionId::of("claude", "fixture-session", &read_host()))
     );
     assert_eq!(bridge.body["uid"], "fixture-usage");
     assert_eq!(bridge.body["tin"], 7);
+    assert!(bridge.body.get("bytes").is_none());
     assert!(bridge.body.get("source").is_none());
     assert!(bridge.raw.is_none());
 }
@@ -312,6 +313,7 @@ enum StoredUpdate {
     Backup,
     Cursor(u64),
     Gap,
+    Complete(Vec<String>),
 }
 
 struct TestTransaction<'a> {
@@ -340,6 +342,7 @@ impl BridgeTransaction for TestTransaction<'_> {
                 assert!(draft.seal().is_ok());
                 StoredUpdate::Gap
             }
+            Update::RunComplete { adapters } => StoredUpdate::Complete(adapters),
         };
         self.staged.push(staged);
         Ok(())
@@ -441,7 +444,7 @@ fn a_real_process_must_succeed_even_after_printing_done() {
         let child = Command::new("sh")
             .args([
                 "-c",
-                r#"printf '%s\n' '{"t":"cursor","source":"fixture/line","offset":99}' '{"t":"done"}'; exit "$1""#,
+                r#"printf '%s\n' '{"t":"cursor","source":"fixture/line","offset":99}' '{"t":"done","adapters":["codex"]}'; exit "$1""#,
                 "fixture",
                 &expected_exit.to_string(),
             ])
@@ -462,7 +465,13 @@ fn a_real_process_must_succeed_even_after_printing_done() {
         );
         if expected_exit == 0 {
             assert_eq!(result.unwrap(), RunOutcome::Complete);
-            assert_eq!(durable, [StoredUpdate::Cursor(99)]);
+            assert_eq!(
+                durable,
+                [
+                    StoredUpdate::Cursor(99),
+                    StoredUpdate::Complete(vec!["codex".into()]),
+                ]
+            );
         } else {
             assert!(matches!(result, Err(IngestError::Exit)));
             assert!(durable.is_empty());

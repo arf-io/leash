@@ -10,7 +10,9 @@ path = "src/main.rs"
 
 [dependencies]
 leash-api = { path = "../leash-api" }
+leash-capture = { path = "../leash-capture" }
 leash-model = { path = "../leash-model" }
+leash-store = { path = "../leash-store" }
 serde_json = "1"
 sha2 = "0.10"
 thiserror = "2"

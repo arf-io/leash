@@ -13,7 +13,7 @@ use leash_model::{
     Draft, Grade, HostId, Kind, Plane, Producer, Ref, RefKind, SessionId, SourcePointer, Subject,
     Surface, Timestamp, ToolCallId,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -46,6 +46,8 @@ pub enum Entry {
     Done {
         #[serde(default = "finished")]
         complete: bool,
+        #[serde(default)]
+        adapters: Vec<String>,
         #[serde(flatten)]
         totals: Map<String, Value>,
     },
@@ -84,12 +86,10 @@ impl Event {
         read_host: HostId,
         seen: Timestamp,
     ) -> Result<ObservedEvent, EventError> {
-        if !self.ts.is_finite() {
-            return Err(EventError::Timestamp);
-        }
-        let micros = (self.ts * 1_000_000.0).round() as i64;
-        let at = Timestamp::from_unix_micros(micros).map_err(|_| EventError::Timestamp)?;
+        let at = collector_time(self.ts).ok_or(EventError::Timestamp)?;
         let session = SessionId::of(&self.harness, &self.session, &read_host);
+        // This length is present in collector output and absent from the legacy store.
+        self.details.remove("bytes");
         let source_path = match self.details.remove("source") {
             Some(Value::String(path)) if !path.is_empty() => Some(path),
             None | Some(Value::Null) | Some(Value::String(_)) => None,
@@ -169,6 +169,14 @@ impl Event {
     }
 }
 
+pub(crate) fn collector_time(seconds: f64) -> Option<Timestamp> {
+    if !seconds.is_finite() {
+        return None;
+    }
+    let micros = (seconds * 1_000_000.0).round() as i64;
+    Timestamp::from_unix_micros(micros).ok()
+}
+
 pub struct ObservedEvent {
     pub primary: Draft,
     pub edit: Option<EditObservation>,
@@ -236,7 +244,7 @@ pub struct Backup {
     pub details: Map<String, Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
 pub struct SourceCursor {
     pub source: String,
     pub offset: u64,
@@ -360,6 +368,7 @@ pub enum Update {
     Backup(Backup),
     Cursor(SourceCursor),
     Gap(Box<Draft>),
+    RunComplete { adapters: Vec<String> },
 }
 
 /// An open store transaction. Dropping it without committing must roll back
@@ -463,11 +472,14 @@ where
                     receipt: None,
                 }))
             }
-            Entry::Done { complete, .. } => {
+            Entry::Done {
+                complete, adapters, ..
+            } => {
                 if !complete {
                     outcome = RunOutcome::Partial;
+                    continue;
                 }
-                continue;
+                Update::RunComplete { adapters }
             }
         };
         transaction
