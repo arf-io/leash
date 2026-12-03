@@ -400,6 +400,7 @@ dependencies = [
 name = "leash-ui"
 version = "0.1.0"
 dependencies = [
+ "leash-model",
  "leash-testkit",
  "nocturne",
  "serde",

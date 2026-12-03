@@ -7,7 +7,9 @@
 
 use serde_json::{json, Value as Json};
 
-use super::{fit, ink, int, list, text};
+use leash_model::Kind;
+
+use super::{fit, ink, int, list, mark_of, text};
 use crate::bind::engine::{Formatted, Formatters, View};
 use crate::bind::rich::{Line, Segment};
 use crate::store::Value;
@@ -182,11 +184,8 @@ fn lane_marks(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
         let (glyph, colour) = match mark {
             None => ("·", ink(P.line)),
             Some(mark) => {
-                let key = text(mark, "kind")?;
-                let kind = KindToken::ALL
-                    .into_iter()
-                    .find(|kind| kind.key() == key)
-                    .ok_or_else(|| format!("`{key}` is not a kind of record"))?;
+                let name = text(mark, "kind")?;
+                let kind = mark_of(name.parse::<Kind>().map_err(|error| error.to_string())?);
                 // A hold is rose wherever it stands; under the cursor a mark is bright;
                 // anywhere else it is in its lane's hue.
                 let colour = match kind {

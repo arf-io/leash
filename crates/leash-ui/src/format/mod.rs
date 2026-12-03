@@ -4,10 +4,12 @@
 //! width (rule 1 of the binding design). Each screen has a module here; a binding map names
 //! a formatter after a `|`.
 
+use leash_model::Kind;
+
 use crate::bind::engine::Formatters;
 use crate::bind::rich::Colour;
 use crate::store::Value;
-use crate::tokens::Rgba;
+use crate::tokens::{KindToken, Rgba};
 
 pub mod pack;
 
@@ -16,6 +18,38 @@ pub fn all() -> Formatters {
     let mut formatters = Formatters::stock();
     pack::add_to(&mut formatters);
     formatters
+}
+
+/// The mark of a kind of record. Shape is what: the model has some forty kinds and the design
+/// has seventeen shapes, the same in every feed, list and lane (SPEC 5.4), so several kinds
+/// share a shape. The match has no wildcard: a kind added to the model does not compile
+/// here until someone has said what it looks like.
+pub fn mark_of(kind: Kind) -> KindToken {
+    use Kind::*;
+    match kind {
+        Prompt => KindToken::Prompt,
+        // What players say to each other and to agents, and what they stake at the table.
+        Message | Mandate | Delegation | Comment | Claim | Con | Vote | Presence => KindToken::Msg,
+        Prose => KindToken::Prose,
+        Thinking => KindToken::Think,
+        ToolCall => KindToken::Tool,
+        ToolResult => KindToken::Result,
+        Shell | Terminal => KindToken::Shell,
+        FsObservation => KindToken::Edit,
+        ExchangeRequest | ExchangeResponse | ExchangeRewrite => KindToken::Wire,
+        Net => KindToken::Net,
+        // A process, and an agent's own beginning and end.
+        Process | Launch | Life => KindToken::Os,
+        // Everything that stops an agent to ask.
+        PermissionRequest | HoldOpened | HoldAnswered | Breaker => KindToken::Hold,
+        Plan => KindToken::Plan,
+        Usage => KindToken::Usage,
+        // What is known and what is carried forward.
+        MemoryItem | MemoryPromotion | MemoryDecay | ContextPack | Relay => KindToken::Memory,
+        // What the proof plane holds.
+        Decision | Receipt | Witness | Verification | Gap => KindToken::Record,
+        Git => KindToken::Git,
+    }
 }
 
 /// A token colour as a segment's ink or ground.
@@ -76,6 +110,25 @@ pub fn list<'a>(record: &'a Value, field: &str) -> Result<&'a [Value], String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_kind_has_a_mark_and_every_mark_has_a_kind() {
+        let marks: Vec<KindToken> = Kind::ALL.iter().map(|kind| mark_of(*kind)).collect();
+        for mark in KindToken::ALL {
+            assert!(
+                marks.contains(&mark),
+                "no kind of record is drawn as {}",
+                mark.key()
+            );
+        }
+        // The ones a mistake would be easiest to make in.
+        assert_eq!(mark_of(Kind::FsObservation), KindToken::Edit);
+        assert_eq!(mark_of(Kind::ToolResult), KindToken::Result);
+        assert_eq!(mark_of(Kind::HoldOpened), KindToken::Hold);
+        assert_eq!(mark_of(Kind::PermissionRequest), KindToken::Hold);
+        assert_eq!(mark_of(Kind::Receipt), KindToken::Record);
+        assert_eq!(mark_of(Kind::Message), KindToken::Msg);
+    }
 
     #[test]
     fn text_is_fitted_to_exactly_its_width() {

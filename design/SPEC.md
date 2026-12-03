@@ -568,6 +568,30 @@ Kind marks: `❯` prompt · `¶` prose · `∴` thinking · `ƒ` tool call · `$
 `↳` result · `±` file change · `⇄` exchange · `⌁` network · `⚙` process · `⚑` hold ·
 `»` message · `≡` plan · `Σ` usage · `⊛` memory · `§` ledger record · `⎇` git.
 
+The data model has more kinds of record than there are marks, so several kinds share a
+shape. The mapping is one function in `leash-ui`, written so that a kind added to the model
+does not compile until it has been given a mark:
+
+| Mark | Kinds of record |
+| --- | --- |
+| `❯` prompt | prompt |
+| `»` message | message, mandate, delegation, comment, claim, con, vote, presence |
+| `¶` prose | prose |
+| `∴` thinking | thinking |
+| `ƒ` tool call | tool call |
+| `↳` result | tool result |
+| `$` command | shell, terminal |
+| `±` file change | file observation |
+| `⇄` exchange | exchange request, response and rewrite |
+| `⌁` network | net |
+| `⚙` process | process, launch, life |
+| `⚑` hold | permission request, hold opened, hold answered, breaker |
+| `≡` plan | plan |
+| `Σ` usage | usage |
+| `⊛` memory | memory item, promotion and decay, context pack, relay |
+| `§` ledger record | decision, receipt, witness, verification, gap |
+| `⎇` git | git |
+
 Colour comes from one page palette with the SDK's role names (ink, deep, raised, line,
 faint, dim, text, bright and accents), so a screen re-themes by swapping a table. Type has
 four weights: faint for furniture, dim for labels, text for content, bright for the one
