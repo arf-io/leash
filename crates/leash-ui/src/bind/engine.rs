@@ -141,18 +141,52 @@ impl Repeat {
 pub struct BindMap {
     pub binds: Vec<Bind>,
     pub repeats: Vec<Repeat>,
+    pub texts: Vec<TextBlock>,
+}
+
+/// Which rows a text block shows when more are held than fit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Follow {
+    /// The newest: a feed that is being followed.
+    End,
+    /// The oldest of the window: a list read from its top.
+    Start,
+}
+
+/// A block of coloured lines, virtualized: one text effect showing the rows that fit
+/// (rule 5). Each row is formatted to one or more lines; the block is cut to what fits.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextBlock {
+    pub element: String,
+    /// The name of the collection in the store.
+    pub over: String,
+    /// The formatter of one row. It must give lines.
+    pub formatter: String,
+    pub follow: Follow,
 }
 
 /// Where templates come from: the screen's component pack, expanded by the scene.
 pub trait Templates {
     /// The plain commands that make one instance of `template` with the root id `id` inside
     /// `parent` (rule 7: a template is expanded, not placed).
-    fn expand(&self, template: &str, id: &str, parent: &str) -> Result<Vec<Json>, String>;
+    ///
+    /// `slot` is the instance's position in its list, from zero. It is given to the
+    /// template as its `slot` parameter, so a document can stagger an arrival by position.
+    fn expand(
+        &self,
+        template: &str,
+        id: &str,
+        parent: &str,
+        slot: usize,
+    ) -> Result<Vec<Json>, String>;
 }
 
 /// How many slots of a repeat fit, from the layout of the last frame.
 pub trait Layout {
     fn capacity(&self, repeat: &Repeat) -> usize;
+
+    /// How many lines of text an element shows.
+    fn lines(&self, element: &str) -> usize;
 }
 
 /// Why a frame's commands could not be worked out. Nothing is sent and nothing is changed.
@@ -216,6 +250,20 @@ struct State {
     shown: BTreeMap<String, BTreeMap<String, Json>>,
     /// How many slots each repeat has, in the order of the map's repeats.
     slots: Vec<usize>,
+    /// How many lines each text block had room for, in the order of the map's blocks.
+    room: Vec<Option<usize>>,
+}
+
+impl State {
+    /// The state before anything has been shown.
+    fn fresh(map: &BindMap) -> State {
+        State {
+            seen: None,
+            shown: BTreeMap::new(),
+            slots: vec![0; map.repeats.len()],
+            room: vec![None; map.texts.len()],
+        }
+    }
 }
 
 /// The commands of one frame, and the engine's state once the scene has taken them.
@@ -236,24 +284,18 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(map: BindMap, formatters: Formatters) -> Engine {
-        let slots = vec![0; map.repeats.len()];
+        let state = State::fresh(&map);
         Engine {
             map,
             formatters,
-            state: State {
-                slots,
-                ..State::default()
-            },
+            state,
         }
     }
 
     /// Forget what the scene shows, after the scene was rebuilt from its document. The next
     /// frame sends everything again.
     pub fn forget(&mut self) {
-        self.state = State {
-            slots: vec![0; self.map.repeats.len()],
-            ..State::default()
-        };
+        self.state = State::fresh(&self.map);
     }
 
     /// The scene took a batch's commands: remember what it now shows.
@@ -288,6 +330,9 @@ impl Engine {
         }
         for (index, repeat) in self.map.repeats.iter().enumerate() {
             frame.repeat(index, repeat, templates, layout)?;
+        }
+        for (index, block) in self.map.texts.iter().enumerate() {
+            frame.text(index, block, layout)?;
         }
         frame.next.seen = Some(store.version());
         Ok(Batch {
@@ -483,7 +528,7 @@ impl Frame<'_> {
             let slot = repeat.slot(position);
             if position >= had {
                 let made = templates
-                    .expand(&repeat.template, &slot, &repeat.into)
+                    .expand(&repeat.template, &slot, &repeat.into, position)
                     .map_err(|why| EngineError::Template {
                         template: repeat.template.clone(),
                         why,
@@ -508,6 +553,93 @@ impl Frame<'_> {
         }
         self.next.slots[index] = want;
         Ok(())
+    }
+
+    fn text(
+        &mut self,
+        index: usize,
+        block: &TextBlock,
+        layout: &dyn Layout,
+    ) -> Result<(), EngineError> {
+        let binding = || format!("text block `{}` over `{}`", block.element, block.over);
+        let room = layout.lines(&block.element);
+        let unchanged = self
+            .engine
+            .state
+            .seen
+            .is_some_and(|seen| !self.store.changed_since(&block.over, seen));
+        if unchanged && self.next.room[index] == Some(room) {
+            return Ok(());
+        }
+        self.next.room[index] = Some(room);
+        let rows = match self.store.entry(&block.over) {
+            Some(Entry::Rows(rows)) => rows.rows(),
+            None => return self.show(&block.element, TEXT_EFFECT, TEXT, Shown::Nothing, &binding),
+            Some(Entry::NotRecorded { .. }) => {
+                return self.show(
+                    &block.element,
+                    TEXT_EFFECT,
+                    TEXT,
+                    Shown::NotRecorded,
+                    &binding,
+                )
+            }
+            Some(Entry::Single(_)) => {
+                return Err(EngineError::NotRows {
+                    repeat: block.element.clone(),
+                    over: block.over.clone(),
+                    holds: "a single value",
+                })
+            }
+        };
+        let formatter = self
+            .engine
+            .formatters
+            .get(&block.formatter)
+            .ok_or_else(|| EngineError::NoFormatter {
+                binding: binding(),
+                formatter: block.formatter.clone(),
+            })?;
+        // Format only as many rows as could fit: a row is at least one line.
+        let near: Vec<&crate::store::Row> = match block.follow {
+            Follow::End => rows
+                .iter()
+                .rev()
+                .take(room)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect(),
+            Follow::Start => rows.iter().take(room).collect(),
+        };
+        let mut lines: Vec<Line> = Vec::new();
+        for row in near {
+            match formatter(&row.value).map_err(|why| EngineError::Formatter {
+                binding: binding(),
+                why,
+            })? {
+                Formatted::Lines(more) => lines.extend(more),
+                Formatted::Field(_) => {
+                    return Err(EngineError::Formatter {
+                        binding: binding(),
+                        why: format!("`{}` must give lines for a text block", block.formatter),
+                    })
+                }
+            }
+        }
+        if lines.len() > room {
+            match block.follow {
+                Follow::End => drop(lines.drain(..lines.len() - room)),
+                Follow::Start => lines.truncate(room),
+            }
+        }
+        self.show(
+            &block.element,
+            TEXT_EFFECT,
+            TEXT,
+            Shown::Value(Formatted::Lines(lines)),
+            &binding,
+        )
     }
 }
 

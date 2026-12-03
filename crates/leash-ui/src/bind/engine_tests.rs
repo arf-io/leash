@@ -94,23 +94,33 @@ impl Scene {
 struct Pack;
 
 impl Templates for Pack {
-    fn expand(&self, template: &str, id: &str, parent: &str) -> Result<Vec<Json>, String> {
+    fn expand(
+        &self,
+        template: &str,
+        id: &str,
+        parent: &str,
+        slot: usize,
+    ) -> Result<Vec<Json>, String> {
         if template != "lane" {
             return Err(format!("the pack has no component `{template}`"));
         }
         Ok(vec![
-            json!({"op": "box", "id": id, "parent": parent, "role": "lane"}),
+            json!({"op": "box", "id": id, "parent": parent, "role": "lane", "slot": slot}),
             json!({"op": "text-effect", "id": format!("{id}-who"), "parent": id, "text": "◆ sample", "spans": []}),
             json!({"op": "label", "id": format!("{id}-toks"), "parent": id, "text": "0k"}),
         ])
     }
 }
 
-struct Fits(Cell<usize>);
+struct Fits(Cell<usize>, Cell<usize>);
 
 impl Layout for Fits {
     fn capacity(&self, _: &Repeat) -> usize {
         self.0.get()
+    }
+
+    fn lines(&self, _: &str) -> usize {
+        self.1.get()
     }
 }
 
@@ -191,7 +201,7 @@ impl Desk {
             engine: Engine::new(map, formatters()),
             scene: Scene::default(),
             store: Store::new(),
-            fits: Fits(Cell::new(4)),
+            fits: Fits(Cell::new(4), Cell::new(3)),
         }
     }
 
@@ -216,6 +226,7 @@ impl Desk {
 
 fn scalars() -> BindMap {
     BindMap {
+        texts: vec![],
         binds: vec![
             bind(
                 "mast-seq",
@@ -365,6 +376,7 @@ fn nothing_is_remembered_about_a_batch_that_was_not_committed() {
 #[test]
 fn coloured_lines_are_sent_as_text_and_spans_in_one_command() {
     let mut desk = Desk::new(BindMap {
+        texts: vec![],
         binds: vec![bind("who", "text-effect", "text", "selected | lane_ident")],
         repeats: vec![],
     });
@@ -399,6 +411,7 @@ fn coloured_lines_are_sent_as_text_and_spans_in_one_command() {
 fn a_frame_that_cannot_be_worked_out_is_refused_and_says_which_binding() {
     let refused = |binds: Vec<Bind>, change: Change| {
         let mut desk = Desk::new(BindMap {
+            texts: vec![],
             binds,
             repeats: vec![],
         });
@@ -458,6 +471,7 @@ fn thousands_groups_digits_by_three() {
 #[test]
 fn a_repeat_makes_one_slot_a_row_in_order_and_fills_each_from_its_row() {
     let mut desk = Desk::new(BindMap {
+        texts: vec![],
         binds: vec![],
         repeats: vec![lanes()],
     });
@@ -511,6 +525,7 @@ fn a_repeat_makes_one_slot_a_row_in_order_and_fills_each_from_its_row() {
 #[test]
 fn rows_move_between_slots_without_any_slot_being_made_again() {
     let mut desk = Desk::new(BindMap {
+        texts: vec![],
         binds: vec![],
         repeats: vec![lanes()],
     });
@@ -583,6 +598,7 @@ fn rows_move_between_slots_without_any_slot_being_made_again() {
 #[test]
 fn a_repeat_over_something_that_is_not_rows_or_with_no_template_is_refused() {
     let mut desk = Desk::new(BindMap {
+        texts: vec![],
         binds: vec![],
         repeats: vec![lanes()],
     });
@@ -600,6 +616,7 @@ fn a_repeat_over_something_that_is_not_rows_or_with_no_template_is_refused() {
     let mut other = lanes();
     other.template = "row".into();
     let mut desk = Desk::new(BindMap {
+        texts: vec![],
         binds: vec![],
         repeats: vec![other],
     });
@@ -618,6 +635,7 @@ fn a_repeat_over_something_that_is_not_rows_or_with_no_template_is_refused() {
 
     // A surface that is not recorded has no rows; the list is empty and a scalar says why.
     let mut desk = Desk::new(BindMap {
+        texts: vec![],
         binds: vec![],
         repeats: vec![lanes()],
     });
@@ -648,6 +666,7 @@ fn through_any_changes_the_scene_shows_the_window_and_only_differences_are_sent(
     let mut dice = Dice(0x1ea5_4b1d_2026);
     for _ in 0..60 {
         let mut desk = Desk::new(BindMap {
+            texts: vec![],
             binds: vec![],
             repeats: vec![lanes()],
         });
@@ -750,4 +769,237 @@ fn through_any_changes_the_scene_shows_the_window_and_only_differences_are_sent(
             );
         }
     }
+}
+
+#[test]
+fn a_template_is_told_the_position_of_each_slot_it_makes() {
+    let mut desk = Desk::new(BindMap {
+        texts: vec![],
+        binds: vec![],
+        repeats: vec![lanes()],
+    });
+    let rows = ["a", "b", "c"]
+        .iter()
+        .enumerate()
+        .map(|(at, who)| (name(who), SortKey::new(&[at as u8]), lane(who, 1, 1)))
+        .collect();
+    desk.store
+        .apply(&[Change::Snapshot {
+            name: name("lanes"),
+            rows,
+            total: 3,
+            before: 0,
+        }])
+        .unwrap();
+    desk.frame();
+    let slots: Vec<&Json> = (0..3)
+        .map(|slot| desk.scene.field(&format!("lane-{slot}"), "slot").unwrap())
+        .collect();
+    assert_eq!(slots, [&json!(0), &json!(1), &json!(2)]);
+}
+
+fn feed() -> BindMap {
+    BindMap {
+        binds: vec![],
+        repeats: vec![],
+        texts: vec![TextBlock {
+            element: "hands-list".into(),
+            over: "hands".into(),
+            formatter: "feed_row".into(),
+            follow: Follow::End,
+        }],
+    }
+}
+
+/// A feed row: one line for a call, two for a result.
+fn feed_formatters() -> Formatters {
+    let mut formatters = formatters();
+    formatters.add("feed_row", |row| {
+        let Some(Value::Text(text)) = row.at(&["text"]) else {
+            return Err("a feed row has text".into());
+        };
+        let mut lines = vec![vec![Segment::ink("ƒ ", 0xb9a3f5), Segment::plain(text)]];
+        if row.at(&["result"]).is_some() {
+            lines.push(vec![Segment::plain("  ↳ ok")]);
+        }
+        Ok(Formatted::Lines(lines))
+    });
+    formatters
+}
+
+fn call(key: &str, sort: u8, result: bool) -> Change {
+    let mut fields = vec![("text", Value::text(key))];
+    if result {
+        fields.push(("result", Value::Bool(true)));
+    }
+    Change::Upsert {
+        name: name("hands"),
+        key: name(key),
+        sort: SortKey::new(&[sort]),
+        value: Value::record(fields),
+    }
+}
+
+fn feed_desk() -> Desk {
+    let mut desk = Desk::new(feed());
+    desk.engine = Engine::new(feed(), feed_formatters());
+    desk
+}
+
+#[test]
+fn a_text_block_shows_the_rows_that_fit_and_follows_the_newest() {
+    let mut desk = feed_desk();
+    assert_eq!(
+        desk.frame(),
+        [json!({"op": "text-effect", "id": "hands-list", "text": "", "spans": []})],
+        "blank before anything arrives"
+    );
+    desk.store
+        .apply(&[
+            Change::Snapshot {
+                name: name("hands"),
+                rows: vec![],
+                total: 0,
+                before: 0,
+            },
+            call("read", 1, false),
+            call("edit", 2, false),
+        ])
+        .unwrap();
+    desk.frame();
+    assert_eq!(
+        desk.scene.field("hands-list", "text"),
+        Some(&json!("ƒ read\nƒ edit"))
+    );
+    assert_eq!(
+        desk.scene.field("hands-list", "spans"),
+        Some(
+            &json!([{"begin": 0, "end": 3, "foreground": "#b9a3f5"}, {"begin": 8, "end": 11, "foreground": "#b9a3f5"}])
+        )
+    );
+    // Two more arrive; three lines fit; the newest three are shown.
+    desk.store
+        .apply(&[call("test", 3, false), call("push", 4, false)])
+        .unwrap();
+    desk.frame();
+    assert_eq!(
+        desk.scene.field("hands-list", "text"),
+        Some(&json!("ƒ edit\nƒ test\nƒ push"))
+    );
+    assert_eq!(desk.frame(), Vec::<Json>::new());
+    // The element grows by two lines: the block is sent again with what now fits.
+    desk.fits.1.set(5);
+    desk.frame();
+    assert_eq!(
+        desk.scene.field("hands-list", "text"),
+        Some(&json!("ƒ read\nƒ edit\nƒ test\nƒ push"))
+    );
+}
+
+#[test]
+fn a_row_of_several_lines_is_cut_at_the_far_end_from_what_is_followed() {
+    let mut desk = feed_desk();
+    desk.store
+        .apply(&[
+            Change::Snapshot {
+                name: name("hands"),
+                rows: vec![],
+                total: 0,
+                before: 0,
+            },
+            call("a", 1, true),
+            call("b", 2, true),
+        ])
+        .unwrap();
+    desk.frame();
+    // Four lines, room for three, following the end: the first line of the older row goes.
+    assert_eq!(
+        desk.scene.field("hands-list", "text"),
+        Some(&json!("  ↳ ok\nƒ b\n  ↳ ok"))
+    );
+
+    let mut top = feed();
+    top.texts[0].follow = Follow::Start;
+    let mut desk = feed_desk();
+    desk.engine = Engine::new(top, feed_formatters());
+    desk.store
+        .apply(&[
+            Change::Snapshot {
+                name: name("hands"),
+                rows: vec![],
+                total: 0,
+                before: 0,
+            },
+            call("a", 1, true),
+            call("b", 2, true),
+        ])
+        .unwrap();
+    desk.frame();
+    assert_eq!(
+        desk.scene.field("hands-list", "text"),
+        Some(&json!("ƒ a\n  ↳ ok\nƒ b"))
+    );
+
+    // No room at all: blank, and the formatter is not asked.
+    desk.fits.1.set(0);
+    desk.frame();
+    assert_eq!(desk.scene.field("hands-list", "text"), Some(&json!("")));
+}
+
+#[test]
+fn a_text_block_over_an_unrecorded_surface_says_so_and_a_wrong_block_is_refused() {
+    let mut desk = feed_desk();
+    desk.store
+        .apply(&[Change::NotRecorded {
+            name: name("hands"),
+            surface: name("terminal"),
+        }])
+        .unwrap();
+    desk.frame();
+    assert_eq!(
+        desk.scene.field("hands-list", "text"),
+        Some(&json!("not recorded yet"))
+    );
+    assert_eq!(desk.scene.field("hands-list", "spans"), Some(&json!([])));
+
+    let mut desk = feed_desk();
+    desk.store
+        .apply(&[Change::Single {
+            name: name("hands"),
+            value: Value::Int(1),
+        }])
+        .unwrap();
+    assert_eq!(
+        desk.refused().to_string(),
+        "repeat `hands-list` is over `hands`, which holds a single value, not rows"
+    );
+
+    let rows = [
+        Change::Snapshot {
+            name: name("hands"),
+            rows: vec![],
+            total: 0,
+            before: 0,
+        },
+        call("a", 1, false),
+    ];
+    let mut wrong = feed();
+    wrong.texts[0].formatter = "thousands".into();
+    let mut desk = feed_desk();
+    desk.engine = Engine::new(wrong, feed_formatters());
+    desk.store.apply(&rows).unwrap();
+    assert_eq!(
+        desk.refused().to_string(),
+        "text block `hands-list` over `hands`: `thousands` takes an integer, not a record"
+    );
+
+    let mut wrong = feed();
+    wrong.texts[0].formatter = "nonesuch".into();
+    let mut desk = feed_desk();
+    desk.engine = Engine::new(wrong, feed_formatters());
+    desk.store.apply(&rows).unwrap();
+    assert_eq!(
+        desk.refused().to_string(),
+        "text block `hands-list` over `hands`: there is no formatter `nonesuch`"
+    );
 }
