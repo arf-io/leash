@@ -1,0 +1,9 @@
+[package]
+name = "leash-ui"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The Leash front end: the reactive store, the binding engine, the screens"
+
+[lib]
+doctest = false
