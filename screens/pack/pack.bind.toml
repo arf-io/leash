@@ -1,0 +1,59 @@
+# The Pack screen's binding map: which Live API queries it depends on, and what reads them.
+# The document (pack.scene.json) owns layout and look; this file owns data; the formatters
+# named after a `|` are pure Rust functions in leash-ui. See design/ARCHITECT-NOTES.md, 3.
+
+[query.overview]
+ask = "PackOverview"
+
+[query.lanes]
+ask = "PackLanes"
+window = "$lanes_window"
+
+# ---- the masthead ---------------------------------------------------------------------
+
+[[bind]]
+element = "mast-pack"
+field = "text"
+from = "overview | mast_pack"
+
+[[bind]]
+element = "mast-cost"
+field = "text"
+from = "overview.spend_today | spend_today"
+
+# ---- the Score: one lane a slot ---------------------------------------------------------
+
+[[repeat]]
+template = "lane"
+into = "lanes"
+over = "lanes"
+
+  [[repeat.bind]]
+  part = "bar"
+  field = "text"
+  from = ". | lane_bar"
+
+  [[repeat.bind]]
+  part = "who"
+  field = "text"
+  from = ". | lane_ident"
+
+  [[repeat.bind]]
+  part = "marks"
+  field = "text"
+  from = ". | lane_marks"
+
+  [[repeat.bind]]
+  part = "spark"
+  field = "data"
+  from = ".activity | spark_points"
+
+  [[repeat.bind]]
+  part = "spark"
+  field = "foreground"
+  from = ". | lane_dim_ink"
+
+  [[repeat.bind]]
+  part = "toks"
+  field = "text"
+  from = ". | lane_tokens"
