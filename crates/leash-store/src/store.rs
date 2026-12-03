@@ -6,6 +6,7 @@ use postgres::{Client, IsolationLevel, NoTls, Row, Transaction};
 use serde_json::{json, Value};
 
 use crate::custody::{Archive, CustodyError};
+use crate::views;
 
 const SCHEMA: &str = include_str!("schema.sql");
 const VERSION: i32 = 1;
@@ -75,8 +76,22 @@ impl Store {
                 known: VERSION,
             });
         }
+        if views::version(&mut tx)? != Some(views::VERSION) {
+            // Nobody may append while the views are behind.
+            tx.execute("select pg_advisory_xact_lock($1)", &[&APPEND_LOCK])?;
+            views::rebuild(&mut tx)?;
+        }
         tx.commit()?;
         Ok(Self { client })
+    }
+
+    /// Drop every projection and work them out again from the records.
+    pub fn rebuild(&mut self) -> Result<(), StoreError> {
+        let mut tx = self.client.transaction()?;
+        tx.execute("select pg_advisory_xact_lock($1)", &[&APPEND_LOCK])?;
+        views::rebuild(&mut tx)?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Store records that are not stored yet, all or none. One that is there already is left
@@ -145,6 +160,15 @@ impl<'a> Batch<'a> {
     pub fn commit(mut self) -> Result<Appended, StoreError> {
         let high_water = high_water(&mut self.tx)?;
         if self.new > 0 {
+            let last: i64 = self
+                .tx
+                .query_one("select coalesce(max(cursor), 0) from leash.commit", &[])?
+                .get(0);
+            self.tx.execute(
+                "insert into leash.commit (cursor) values ($1)",
+                &[&high_water.0],
+            )?;
+            views::project(&mut self.tx, last, high_water.0)?;
             self.tx.execute("select pg_notify($1, '')", &[&CHANNEL])?;
         }
         self.tx.commit()?;
