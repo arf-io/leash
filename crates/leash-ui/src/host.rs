@@ -231,9 +231,16 @@ pub struct FrameCell {
 }
 
 impl FrameCell {
-    /// First Unicode scalar of the cell's glyph, or `32` (ASCII space) when empty.
+    /// Unicode scalar of the cell's glyph matching Nocturne's `scene_json --dump`:
+    /// `32` (ASCII space) when empty, the scalar when single-scalar, or `65533`
+    /// (`U+FFFD`) for a multi-scalar grapheme cluster.
     pub fn scalar(&self) -> u32 {
-        self.glyph.chars().next().map_or(32, |c| c as u32)
+        let mut chars = self.glyph.chars();
+        match (chars.next(), chars.next()) {
+            (None, _) => 32,
+            (Some(ch), None) => ch as u32,
+            (Some(_), Some(_)) => 0xFFFD,
+        }
     }
 
     /// Packed 24-bit RGB integer matching Nocturne's `scene_json --dump` format.
@@ -453,14 +460,7 @@ impl SceneHost {
         let mut has_rows = false;
         let mut has_motion = false;
         for step in steps {
-            if step.get("op").and_then(Value::as_str) == Some("define") {
-                match step.get("path").and_then(Value::as_str) {
-                    Some("/view/columns") => has_cols = true,
-                    Some("/view/rows") => has_rows = true,
-                    Some("/view/motion") => has_motion = true,
-                    _ => {}
-                }
-            }
+            scan_view_defines(step, &mut has_cols, &mut has_rows, &mut has_motion);
         }
 
         let steps_json = serde_json::to_string(steps)
@@ -501,6 +501,22 @@ impl SceneHost {
     /// Apply one scene command or JSON array of commands to the live scene.
     pub fn apply_commands(&mut self, commands_json: &str) -> Result<(), HostError> {
         self.scene.command(commands_json)?;
+        if let Ok(parsed) = serde_json::from_str::<Value>(commands_json) {
+            let (mut cols, mut rows, mut motion) = (false, false, false);
+            scan_view_defines(&parsed, &mut cols, &mut rows, &mut motion);
+            if cols && !self.has_view_columns {
+                self.has_view_columns = true;
+                self.last_view_size = None;
+            }
+            if rows && !self.has_view_rows {
+                self.has_view_rows = true;
+                self.last_view_size = None;
+            }
+            if motion && !self.has_view_motion {
+                self.has_view_motion = true;
+                self.last_view_motion = None;
+            }
+        }
         Ok(())
     }
 
@@ -702,6 +718,31 @@ impl SceneHost {
                 payload: i.payload,
             })
             .collect())
+    }
+}
+
+fn scan_view_defines(value: &Value, cols: &mut bool, rows: &mut bool, motion: &mut bool) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                scan_view_defines(item, cols, rows, motion);
+            }
+        }
+        Value::Object(map) => match map.get("op").and_then(Value::as_str) {
+            Some("define") => match map.get("path").and_then(Value::as_str) {
+                Some("/view/columns") => *cols = true,
+                Some("/view/rows") => *rows = true,
+                Some("/view/motion") => *motion = true,
+                _ => {}
+            },
+            Some("batch") => {
+                if let Some(commands) = map.get("commands") {
+                    scan_view_defines(commands, cols, rows, motion);
+                }
+            }
+            _ => {}
+        },
+        _ => {}
     }
 }
 
@@ -984,6 +1025,21 @@ mod tests {
         assert!(!a.overlaps(adjacent));
         assert!(a.overlaps(overlapping));
         assert!(!a.overlaps(empty));
+    }
+
+    #[test]
+    fn frame_cell_scalar_matches_scene_json_for_empty_single_and_combining_graphemes() {
+        let make = |glyph: &str| FrameCell {
+            x: 0,
+            y: 0,
+            glyph: glyph.to_owned(),
+            fg: Rgba::rgb(255, 255, 255),
+            bg: Rgba::rgb(0, 0, 0),
+        };
+        assert_eq!(make("").scalar(), 32);
+        assert_eq!(make("A").scalar(), 65);
+        assert_eq!(make("◆").scalar(), 0x25C6);
+        assert_eq!(make("e\u{0301}").scalar(), 65533);
     }
 
     #[test]

@@ -79,6 +79,40 @@ jobs:
           persist-credentials: false
       - name: Install Rust tools
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Install native build dependencies on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake libclang-dev
+      - name: Locate libclang on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          dev_dir=$(xcode-select -p)
+          libclang_dir="$dev_dir/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+          if [[ -d "$libclang_dir" ]]; then
+            echo "LIBCLANG_PATH=$libclang_dir" >> "$GITHUB_ENV"
+          fi
+      - name: Resolve pinned Nocturne SDK commit
+        id: nocturne
+        shell: bash
+        run: |
+          commit=$(scripts/nocturne-sdk.sh commit)
+          prefix="${RUNNER_TEMP}/nocturne-sdk-${commit}"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "NOCTURNE_SDK_PREFIX=$prefix" >> "$GITHUB_ENV"
+      - name: Cache Release Nocturne SDK
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.nocturne.outputs.prefix }}
+          key: nocturne-sdk-${{ runner.os }}-${{ runner.arch }}-${{ steps.nocturne.outputs.commit }}
+      - name: Build and verify Release Nocturne SDK
+        shell: bash
+        run: |
+          scripts/nocturne-sdk.sh install "$NOCTURNE_SDK_PREFIX"
+          scripts/nocturne-sdk.sh check "$NOCTURNE_SDK_PREFIX"
       - name: Install cargo-deny
         shell: bash
         run: |

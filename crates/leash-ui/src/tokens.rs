@@ -54,7 +54,7 @@ impl Rgba {
             .strip_prefix('#')
             .ok_or_else(|| TokenError::InvalidHexColor(input.to_owned()))?;
         let bytes = hex.as_bytes();
-        if bytes.len() != 6 && bytes.len() != 8 {
+        if (bytes.len() != 6 && bytes.len() != 8) || !bytes.iter().all(u8::is_ascii_hexdigit) {
             return Err(TokenError::InvalidHexColor(input.to_owned()));
         }
         let parse_pair = |idx: usize| -> Result<u8, TokenError> {
@@ -701,6 +701,8 @@ mod tests {
             "#12345",
             "#1234567",
             "#zzzzzz",
+            "#+1+2+3",
+            "#-10203",
             "#0a0d14ff00",
         ] {
             assert!(

@@ -29,6 +29,19 @@ find_cmake_dir() {
     return 1
 }
 
+is_existing_sdk_install() {
+    local prefix=$1
+    [[ -f "$prefix/share/nocturne/pinned-commit" ]] && return 0
+    check_prefix "$prefix" 2>/dev/null && return 0
+    return 1
+}
+
+dir_is_non_empty() {
+    local dir=$1
+    [[ -d "$dir" ]] || return 1
+    [[ -n "$(ls -A "$dir")" ]]
+}
+
 check_prefix() {
     local prefix=${1:-}
     [[ -n "$prefix" ]] || usage
@@ -91,10 +104,21 @@ install_prefix() {
     local work_dir=${2:-}
     [[ -n "$prefix" ]] || usage
 
+    if [[ -e "$prefix" && ! -d "$prefix" ]]; then
+        printf '%s\n' 'nocturne-sdk: refused install target because it exists and is not a directory' >&2
+        return 1
+    fi
+
     local stamp="$prefix/share/nocturne/pinned-commit"
     if check_prefix "$prefix" 2>/dev/null && [[ -f "$stamp" ]] && [[ "$(cat "$stamp")" == "$NOCTURNE_COMMIT" ]]; then
         printf 'nocturne-sdk: Release SDK already installed at pinned commit %s\n' "$NOCTURNE_COMMIT"
         return 0
+    fi
+
+    if dir_is_non_empty "$prefix" && ! is_existing_sdk_install "$prefix"; then
+        printf '%s\n' \
+            'nocturne-sdk: refused to overwrite non-empty directory that is not a prior Nocturne SDK install' >&2
+        return 1
     fi
 
     local cleanup_work=0
@@ -111,6 +135,7 @@ install_prefix() {
 
     local src_dir="$work_dir/src"
     local build_dir="$work_dir/build"
+    local stage_dir="$work_dir/stage"
 
     if [[ ! -d "$src_dir/.git" ]]; then
         git init -q "$src_dir"
@@ -119,9 +144,10 @@ install_prefix() {
     git -C "$src_dir" fetch --depth 1 origin "$NOCTURNE_COMMIT"
     git -C "$src_dir" checkout -q --detach FETCH_HEAD
 
-    rm -rf "$prefix"
-    mkdir -p "$prefix"
+    rm -rf "$stage_dir"
+    mkdir -p "$stage_dir"
 
+    # Build and stage completely before touching any existing install prefix.
     cmake -S "$src_dir" -B "$build_dir" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_LIBDIR=lib \
@@ -131,13 +157,33 @@ install_prefix() {
         -DNOCTURNE_BUILD_SPATIAL=ON \
         -DNOCTURNE_BUILD_SIMULATION=ON \
         -DNOCTURNE_BUILD_POSIX_HOST=ON \
-        -DCMAKE_INSTALL_PREFIX="$prefix"
+        -DCMAKE_INSTALL_PREFIX="$stage_dir"
 
     cmake --build "$build_dir" --parallel
     cmake --install "$build_dir"
 
-    mkdir -p "$(dirname "$stamp")"
-    printf '%s\n' "$NOCTURNE_COMMIT" > "$stamp"
+    mkdir -p "$stage_dir/share/nocturne"
+    printf '%s\n' "$NOCTURNE_COMMIT" > "$stage_dir/share/nocturne/pinned-commit"
+    check_prefix "$stage_dir"
+
+    # Now replace only a verified prior SDK install (or populate an empty/new prefix).
+    if dir_is_non_empty "$prefix"; then
+        if ! is_existing_sdk_install "$prefix"; then
+            printf '%s\n' \
+                'nocturne-sdk: refused to overwrite non-empty directory that is not a prior Nocturne SDK install' >&2
+            return 1
+        fi
+        rm -rf "$prefix"
+    elif [[ -d "$prefix" ]]; then
+        rmdir "$prefix"
+    fi
+
+    mkdir -p "$(dirname "$prefix")"
+    if ! mv "$stage_dir" "$prefix" 2>/dev/null; then
+        mkdir -p "$prefix"
+        cp -R "$stage_dir/." "$prefix/"
+        rm -rf "$stage_dir"
+    fi
 
     if [[ "$cleanup_work" -eq 1 ]]; then
         rm -rf "$work_dir"
