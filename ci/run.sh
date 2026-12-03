@@ -28,7 +28,14 @@ run_rust_stage() {
         lint) cargo clippy --quiet --locked --workspace --all-targets --all-features -- -D warnings ;;
         deny) cargo deny --locked --all-features check "$@" ;;
         build) cargo build --quiet --locked --workspace --all-features ;;
-        test) cargo test --quiet --locked --workspace --all-features ;;
+        test)
+            if [[ -z ${LEASH_TEST_DATABASE_URL:-} ]]; then
+                local database
+                database=$("$ci_dir/../scripts/test-postgres" start)
+                eval "$database"
+            fi
+            cargo test --quiet --locked --workspace --all-features
+            ;;
     esac
 }
 
