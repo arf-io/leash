@@ -251,11 +251,18 @@ fn lane_replacements_include_their_score_cells_and_shared_bounds() {
                             },
                             tokens: None,
                         },
-                        score: vec![ScoreCell {
-                            bucket_index: 6,
-                            count: 3,
-                            kind: Kind::ToolCall,
-                        }],
+                        score: vec![
+                            ScoreCell {
+                                bucket_index: 6,
+                                count: 3,
+                                kind: Some(Kind::ToolCall),
+                            },
+                            ScoreCell {
+                                bucket_index: 7,
+                                count: 2,
+                                kind: None,
+                            },
+                        ],
                     },
                 }],
             },
@@ -270,7 +277,40 @@ fn lane_replacements_include_their_score_cells_and_shared_bounds() {
     assert_eq!(item["session"], json!(session()));
     assert_eq!(
         item["score"],
-        json!([{ "bucket_index": 6, "count": 3, "kind": "tool.call" }])
+        json!([
+            { "bucket_index": 6, "count": 3, "kind": "tool.call" },
+            { "bucket_index": 7, "count": 2, "kind": null },
+        ])
+    );
+}
+
+#[test]
+fn a_score_bucket_can_carry_activity_without_a_mark() {
+    let wire = server_round_trip(ServerMessage::QueryResult {
+        request_id: RequestId(3),
+        cursor: Cursor("sample-activity-token".into()),
+        now: now(),
+        result: QueryResult::Score(ScoreRows {
+            bounds: Some(ScoreBounds {
+                first_bucket: 7,
+                last_bucket: 7,
+            }),
+            rows: vec![Row {
+                key: ScoreKey {
+                    agent: agent(),
+                    bucket_index: 7,
+                },
+                sort_key: SortKey("007".into()),
+                item: ScoreActivity {
+                    count: 2,
+                    dominant: None,
+                },
+            }],
+        }),
+    });
+    assert_eq!(
+        wire["result"]["data"]["rows"][0]["item"],
+        json!({ "count": 2, "dominant": null }),
     );
 }
 

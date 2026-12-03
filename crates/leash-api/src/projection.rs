@@ -151,8 +151,10 @@ pub struct ScoreBounds {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScoreCell {
     pub bucket_index: i64,
+    /// All records in this bucket.
     pub count: u64,
-    pub kind: Kind,
+    /// The representative record's kind, when the bucket has a mark.
+    pub kind: Option<Kind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,7 +178,7 @@ pub struct ScoreKey {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScoreActivity {
     pub count: u64,
-    pub dominant: ScoreMark,
+    pub dominant: Option<ScoreMark>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
