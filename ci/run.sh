@@ -12,6 +12,17 @@ publication() {
     python3 "$ci_dir/../scripts/public-check" "$@"
 }
 
+require_nocturne_sdk() {
+    if [[ -d crates/leash-ui ]]; then
+        if [[ -z "${NOCTURNE_SDK_PREFIX:-}" ]]; then
+            printf '%s\n' \
+                'CI requires NOCTURNE_SDK_PREFIX pointing to a Release Nocturne SDK (install with scripts/nocturne-sdk.sh install <prefix>).' >&2
+            return 1
+        fi
+        "$ci_dir/../scripts/nocturne-sdk.sh" check "$NOCTURNE_SDK_PREFIX"
+    fi
+}
+
 usage() {
     printf '%s\n' \
         'Usage: ci/run.sh quick|full|rust|fmt|lint|build|test|meta' \
@@ -25,10 +36,19 @@ run_rust_stage() {
     shift
     case $stage in
         fmt) cargo fmt --all -- --check ;;
-        lint) cargo clippy --quiet --locked --workspace --all-targets --all-features -- -D warnings ;;
+        lint)
+            require_nocturne_sdk
+            cargo clippy --quiet --locked --workspace --all-targets --all-features -- -D warnings
+            ;;
         deny) cargo deny --locked --all-features check "$@" ;;
-        build) cargo build --quiet --locked --workspace --all-features ;;
-        test) cargo test --quiet --locked --workspace --all-features ;;
+        build)
+            require_nocturne_sdk
+            cargo build --quiet --locked --workspace --all-features
+            ;;
+        test)
+            require_nocturne_sdk
+            cargo test --quiet --locked --workspace --all-features
+            ;;
     esac
 }
 
