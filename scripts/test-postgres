@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# A throwaway PostgreSQL for tests, on a Unix socket only.
+#
+#   eval "$(scripts/test-postgres start)"     start it (made on first use) and set LEASH_TEST_DATABASE_URL
+#   scripts/test-postgres stop                stop it and keep its files for next time
+#   scripts/test-postgres remove              stop it and delete its files
+#
+# Its files go under LEASH_BUILD_ROOT when that is set, else under the system's temporary folder.
+set -euo pipefail
+
+root="${LEASH_BUILD_ROOT:-${TMPDIR:-/tmp}}"
+data="${root%/}/leash-test-postgres-${TRIAD_SEAT:-$(id -u)}"
+# A socket's path may be about 100 bytes long, so it does not go under the build folder.
+socket="/tmp/leash-pg-$(id -u)-${TRIAD_SEAT:-x}"
+
+# Debian and Ubuntu keep the server programs off PATH.
+if ! command -v initdb >/dev/null; then
+    for dir in /usr/lib/postgresql/*/bin; do
+        [[ -x "$dir/initdb" ]] && PATH="$dir:$PATH"
+    done
+fi
+if ! command -v initdb >/dev/null; then
+    printf '%s\n' 'test-postgres: no PostgreSQL server programs found (initdb)' >&2
+    exit 1
+fi
+
+running() { pg_ctl -D "$data" status >/dev/null 2>&1; }
+
+case "${1:-}" in
+    start)
+        if [[ ! -f "$data/PG_VERSION" ]]; then
+            initdb -D "$data" -U leash -A trust -E UTF8 --locale=C --no-sync >/dev/null
+        fi
+        if ! running; then
+            mkdir -p "$socket" && chmod 700 "$socket"
+            # Nothing here outlives a test, so it need not survive a crash.
+            pg_ctl -D "$data" -w -t 120 -l "$data/log" \
+                -o "-k $socket -c listen_addresses='' -c fsync=off -c full_page_writes=off -c shared_buffers=32MB" \
+                start >/dev/null
+        fi
+        printf "export LEASH_TEST_DATABASE_URL='host=%s user=leash dbname=postgres'\n" "$socket"
+        ;;
+    stop) if running; then pg_ctl -D "$data" -m fast stop >/dev/null; fi ;;
+    remove)
+        if running; then pg_ctl -D "$data" -m immediate stop >/dev/null; fi
+        if [[ -f "$data/PG_VERSION" ]]; then rm -rf "$data"; fi
+        rm -rf "$socket"
+        ;;
+    *)
+        printf '%s\n' 'Usage: scripts/test-postgres start|stop|remove' >&2
+        exit 2
+        ;;
+esac
