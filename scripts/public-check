@@ -104,7 +104,7 @@ class Checker:
                      "Write one term a line (your names, user names, host names, internal domains), keep it out of every\n"
                      "repository, and run again. Without it nothing here can recognise what is yours." % path)
         else:
-            print("public-check: no private denylist here (%s); generic checks only" % path, file=sys.stderr)
+            print("public-check: no private denylist; generic checks only", file=sys.stderr)
 
     @staticmethod
     def _raw(name):
@@ -194,16 +194,19 @@ def check_range(check, span):
     commits = [c for c in git("rev-list", "--reverse", span).split() if c]
     for commit in commits:
         short = commit[:10]
-        an, ae, cn, ce = git("show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce", commit).rstrip("\n").split("\0")
+        an, ae, cn, ce, parents = git(
+            "show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce%x00%P", commit
+        ).rstrip("\n").split("\0")
         check.identity(short, "author", an, ae)
         check.identity(short, "committer", cn, ce)
         for number, line in enumerate(git("show", "-s", "--format=%B", commit).splitlines(), 1):
             check.message(short + " message", number, line)
-        for path in [f for f in git("diff-tree", "--no-commit-id", "--name-only", "-r", "--diff-filter=ACMR", "-z", "--root", commit).split("\0") if f]:
+        # Diff against the first parent so content introduced by a merge is checked.
+        trees = [*parents.split()[:1], commit]
+        changed = git("diff-tree", "--no-commit-id", "--name-only", "-r", "--diff-filter=ACMR", "-z", "--root", *trees)
+        for path in filter(None, changed.split("\0")):
             check.name(path)
-            data = subprocess.run(["git", "show", "%s:%s" % (commit, path)], capture_output=True)
-            if data.returncode == 0:
-                check.content("%s %s" % (short, path), data.stdout)
+            check.content("%s %s" % (short, path), git("show", "%s:%s" % (commit, path), binary=True))
     return len(commits)
 
 
@@ -215,7 +218,7 @@ def gitleaks(mode, span):
     if mode == "staged":
         argv = [exe, "protect", "--staged", "--redact", "--no-banner"]
     elif mode == "range":
-        argv = [exe, "detect", "--redact", "--no-banner", "--log-opts", span]
+        argv = [exe, "detect", "--redact", "--no-banner", "--log-opts", "--diff-merges=first-parent " + span]
     else:
         argv = [exe, "detect", "--no-git", "--redact", "--no-banner"]
     return subprocess.run(argv, capture_output=True, text=True).returncode == 0
