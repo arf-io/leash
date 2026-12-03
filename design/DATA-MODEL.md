@@ -71,7 +71,7 @@ pub struct Record {
     pub subject: Subject,             // session / agent / player / pack this is about
     pub refs: Vec<Ref>,               // typed edges to records and entities
     pub body: serde_json::Value,      // small, normalized, kind-specific fields
-    pub raw: Option<Custody>,         // original bytes: blob id, offset, length
+    pub raw: Option<Custody>,         // original bytes: blob id, offset, length, hash of the slice
     pub source: Option<SourcePointer>,// file, inode, byte offset in the harness's own store
     pub grade: Grade,                 // Observed | Held | Signed | Witnessed | Gap | Failed
     pub receipt: Option<Receipt>,     // ledger sequence, leaf, signatures, when signed
@@ -79,8 +79,28 @@ pub struct Record {
 pub enum RefKind { CausedBy, PartOf, EffectOf, About, Supersedes, Corroborates, Answers, Witnesses }
 ```
 
+**What the id covers.** The id is the SHA-256 of the record's canonical form: one line of JSON
+with keys sorted by their UTF-8 bytes, no white space, and each number in plain decimal with the
+fewest digits that read back as the same number. (PostgreSQL's `jsonb` re-spells numbers in those
+ways, and an id must survive that.) `Draft::canonical_form` in `leash-model` is the definition.
+
+| Covered | Not covered, because it can differ between two captures of one thing |
+| --- | --- |
+| `kind`, `plane`, `at`, `host`, `subject`, `body` | `seen` |
+| the producer's surface | the producer's key |
+| `refs`, as a set | `grade` and `receipt` |
+| the hash of the raw slice alone | the blob that slice was captured in, which grows with a transcript |
+| the byte offset in the source | the source's path and inode, which change when a harness moves or rewrites a transcript |
+
+So importing a source again gives the same ids (INV-04), and signing a record does not change its
+id (INV-02). When a record arrives whose id is already stored, the stored one stays exactly as it
+is. `grade` is the grade at capture. The grade a screen shows is derived from it and from the later
+records that refer to it: a receipt, a witness, a failed verification.
+
 Rules.
 
+- `body` never holds U+0000, which `jsonb` cannot store. A producer keeps the original in custody
+  and a cleaned form in `body`.
 - `body` never holds anything that is not also in `raw`, except values a producer computed
   (a duration, a token count). A projection may be rebuilt from `raw` alone when the
   projection version changes.
