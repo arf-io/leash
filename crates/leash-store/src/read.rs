@@ -1,6 +1,6 @@
 //! What the Live API asks of a snapshot: pages of a session, state as it stood at a cursor, and the Score.
 
-use leash_model::{AgentId, HostId, Kind, Plane, SessionId, Timestamp};
+use leash_model::{AgentId, Grade, HostId, Kind, Plane, RecordId, SessionId, Timestamp};
 use postgres::types::ToSql;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -67,13 +67,21 @@ pub struct DayRow {
     pub cost: u64,
 }
 
-/// What one agent did in one stretch of time. `kind` is the record that stands for it, when one does.
+/// What one agent did in one stretch of time, and the record that stands for it, when one does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScoreCell {
     pub agent: AgentId,
     pub bucket: i64,
     pub count: u64,
-    pub kind: Option<Kind>,
+    pub mark: Option<ScoreMark>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScoreMark {
+    pub record: RecordId,
+    pub kind: Kind,
+    /// As captured.
+    pub grade: Grade,
 }
 
 impl Snapshot<'_> {
@@ -169,6 +177,29 @@ impl Snapshot<'_> {
         self.as_of("day", "day", through)
     }
 
+    /// How many records of a session were captured at each grade, up to `through`.
+    pub fn grades(
+        &mut self,
+        session: &SessionId,
+        through: Cursor,
+    ) -> Result<Vec<(Grade, u64)>, StoreError> {
+        self.tx
+            .query(
+                "select grade, count(*) from leash.record
+                 where subject->>'session' = $1 and cursor <= $2 group by grade order by grade",
+                &[&session.as_str(), &through.0],
+            )?
+            .iter()
+            .map(|row| {
+                let grade = Grade::from_code(row.get(0)).map_err(|e| StoreError::View {
+                    collection: "grades".to_owned(),
+                    why: e.to_string(),
+                })?;
+                Ok((grade, row.get::<_, i64>(1) as u64))
+            })
+            .collect()
+    }
+
     /// The rows of a collection with every later change undone: the first change after `through` says
     /// what a row was, and a row with none is as it is now.
     fn as_of<T: DeserializeOwned>(
@@ -214,9 +245,11 @@ impl Snapshot<'_> {
         let agents: Vec<&str> = agents.iter().map(|a| a.as_str()).collect();
         let (from, to, width) = (from.to_string(), to.to_string(), i64::from(width_ms));
         let rows = self.tx.query(
-            "select s.agent, floor(extract(epoch from r.at) * 1000 / $4)::bigint as bucket, count(*),
-                    (array_agg(r.kind order by rank, r.at desc, r.cursor desc)
-                         filter (where rank < 10))[1]
+            "select s.agent, floor(extract(epoch from r.at) * 1000 / $4::bigint)::bigint as bucket,
+                    count(*),
+                    (array_agg(r.id    order by rank, r.at desc, r.cursor desc) filter (where rank < 10))[1],
+                    (array_agg(r.kind  order by rank, r.at desc, r.cursor desc) filter (where rank < 10))[1],
+                    (array_agg(r.grade order by rank, r.at desc, r.cursor desc) filter (where rank < 10))[1]
              from leash.record r
              join leash_view.event e on e.record = r.id and not e.carried
              join leash_view.session s on s.id = e.session
@@ -232,7 +265,7 @@ impl Snapshot<'_> {
                  when r.kind in ('net', 'process', 'git')             then 8
                  when r.kind in ('usage', 'life')                     then 10
                  else 9 end as rank) k
-             where s.agent = any($1) and r.cursor <= $5
+             where s.agent = any($1) and r.cursor <= $5 and s.known_at <= $5
                and r.at >= $2::text::timestamptz and r.at < $3::text::timestamptz
              group by s.agent, bucket order by s.agent, bucket",
             &[&agents, &from, &to, &width, &through.0],
@@ -243,7 +276,17 @@ impl Snapshot<'_> {
                     collection: "score".to_owned(),
                     why,
                 };
-                let kind: Option<&str> = row.get(3);
+                let mark = row
+                    .get::<_, Option<&str>>(3)
+                    .map(|record| {
+                        Ok::<_, String>(ScoreMark {
+                            record: record.parse().map_err(|e| format!("{e}"))?,
+                            kind: row.get::<_, &str>(4).parse().map_err(|e| format!("{e}"))?,
+                            grade: Grade::from_code(row.get(5)).map_err(|e| e.to_string())?,
+                        })
+                    })
+                    .transpose()
+                    .map_err(&damaged)?;
                 Ok(ScoreCell {
                     agent: row
                         .get::<_, &str>(0)
@@ -251,10 +294,7 @@ impl Snapshot<'_> {
                         .map_err(|e| damaged(format!("{e}")))?,
                     bucket: row.get(1),
                     count: row.get::<_, i64>(2) as u64,
-                    kind: kind
-                        .map(str::parse)
-                        .transpose()
-                        .map_err(|e| damaged(format!("{e}")))?,
+                    mark,
                 })
             })
             .collect()
