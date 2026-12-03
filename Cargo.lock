@@ -277,6 +277,13 @@ dependencies = [
 [[package]]
 name = "leash-capture"
 version = "0.1.0"
+dependencies = [
+ "leash-model",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
 
 [[package]]
 name = "leash-cells"
