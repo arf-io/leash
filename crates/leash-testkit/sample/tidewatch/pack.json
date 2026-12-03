@@ -5,13 +5,13 @@
  "queries": {
   "overview": {
    "single": {
-    "pack": "tidewatch",
-    "repository": "ledger-core",
-    "branch": "milestone/m3-witness",
+    "name": "tidewatch",
     "agents": 7,
-    "live": 5,
-    "holds_open": 1,
-    "spend_today_cents": 3507
+    "live_agents": 5,
+    "spend_today": {
+     "usd_micros": 35070000,
+     "kind": "reported"
+    }
    }
   },
   "lanes": {
@@ -547,6 +547,22 @@
     "first_bucket": 449033831,
     "buckets": 50
    }
+  },
+  "holds": {
+   "total": 1,
+   "before": 0,
+   "rows": [
+    {
+     "key": "hd_01",
+     "sort": "0000",
+     "row": {
+      "agent": "ag_vesper",
+      "action": "git push --force origin feat/witness-mirror",
+      "rule": "git.no-force-push",
+      "expires_s": 1796135815
+     }
+    }
+   ]
   }
  },
  "view": {

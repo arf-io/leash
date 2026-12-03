@@ -79,6 +79,18 @@ impl<'a> View<'a> {
         }
     }
 
+    /// How many rows a collection has in all, when a formatter has to speak of a query that
+    /// is not its own: the masthead's hold flag reads the pack's overview and counts the
+    /// holds. A binding whose formatter does this names the collection in `reads`, so it is
+    /// formatted again when that collection changes.
+    pub fn count(&self, collection: &str) -> Count {
+        match self.store.entry(collection) {
+            Some(Entry::Rows(rows)) => Count::Rows(rows.total),
+            Some(Entry::NotRecorded { .. }) => Count::NotRecorded,
+            Some(Entry::Single(_)) | None => Count::Nothing,
+        }
+    }
+
     /// The key of the row being formatted: an agent's id in the lanes, a record's id in a
     /// feed. `None` for a scalar. The row itself need not carry its key.
     pub fn row_key(&self) -> Option<&'a str> {
@@ -110,6 +122,17 @@ impl<'a> View<'a> {
     pub fn is(&self, name: &str, text: &str) -> bool {
         matches!(self.get(name), Some(Value::Text(held)) if &**held == text)
     }
+}
+
+/// What [`View::count`] finds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Count {
+    /// The collection matches this many rows.
+    Rows(u64),
+    /// The daemon does not record this surface yet.
+    NotRecorded,
+    /// Nothing has arrived for it.
+    Nothing,
 }
 
 /// A row formatter: pure, one row of a text block in and its lines out. It is told how many
@@ -189,6 +212,9 @@ pub struct Bind {
     /// What the field takes when there is no value. Required for a field that is not `text`:
     /// the scene has no one value that is empty for every kind of field.
     pub empty: Option<Json>,
+    /// Other collections the binding's formatter reads through the view. The binding is
+    /// formatted again when any of them changes.
+    pub reads: Vec<String>,
 }
 
 /// One bound field of a repeat's template.
@@ -429,7 +455,12 @@ impl Engine {
             if matches!(bind.from.origin, Origin::Row) {
                 return Err(EngineError::RowOutsideRepeat { binding: binding() });
             }
-            if frame.unchanged(&bind.from) {
+            let others_unchanged = self.state.seen.is_some_and(|seen| {
+                bind.reads
+                    .iter()
+                    .all(|name| !store.changed_since(name, seen))
+            });
+            if frame.unchanged(&bind.from) && others_unchanged {
                 continue;
             }
             let formatted = frame.format(&bind.from, None, &binding);

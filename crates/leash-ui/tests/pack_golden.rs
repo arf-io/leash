@@ -58,6 +58,23 @@ fn sample_world() -> Store {
         .apply(&[
             single("overview", &queries["overview"]["single"]),
             Change::Snapshot {
+                name: name("holds"),
+                rows: queries["holds"]["rows"]
+                    .as_array()
+                    .expect("the holds are rows")
+                    .iter()
+                    .map(|row| {
+                        (
+                            name(row["key"].as_str().unwrap()),
+                            SortKey::new(row["sort"].as_str().unwrap().as_bytes()),
+                            Value::from_json(&row["row"]),
+                        )
+                    })
+                    .collect(),
+                total: queries["holds"]["total"].as_u64().unwrap(),
+                before: 0,
+            },
+            Change::Snapshot {
                 name: name("lanes"),
                 rows,
                 total: lanes["total"].as_u64().unwrap(),

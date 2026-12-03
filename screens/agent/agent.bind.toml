@@ -6,6 +6,11 @@
 [query.overview]
 ask = "PackOverview"
 
+# Open holds. The masthead's flag counts them; a daemon that does not record holds yet is
+# shown as a gap.
+[query.holds]
+ask = "OpenHolds"
+
 [query.agent]
 ask = "AgentOverview"
 
@@ -60,11 +65,12 @@ from = "$composer_draft | draft"
 element = "mast-pack"
 field = "text"
 from = "overview | mast_pack"
+reads = ["holds"]
 
 [[bind]]
 element = "mast-cost"
 field = "text"
-from = "overview.spend_today_cents | spend_today"
+from = "overview.spend_today | spend_today"
 
 # ---- the header: who this is, where it runs, how full it is, how sure Leash is -------------
 # who-grade counts the agent's records by grade: what is proven, what is missing.

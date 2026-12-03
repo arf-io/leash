@@ -5,6 +5,11 @@
 [query.overview]
 ask = "PackOverview"
 
+# Open holds. The masthead's flag counts them; a daemon that does not record holds yet is
+# shown as a gap.
+[query.holds]
+ask = "OpenHolds"
+
 [query.lanes]
 ask = "PackLanes"
 window = "$lanes_window"
@@ -37,11 +42,12 @@ from = "$composer_draft | draft"
 element = "mast-pack"
 field = "text"
 from = "overview | mast_pack"
+reads = ["holds"]
 
 [[bind]]
 element = "mast-cost"
 field = "text"
-from = "overview.spend_today_cents | spend_today"
+from = "overview.spend_today | spend_today"
 
 # ---- the Score: one lane a slot ---------------------------------------------------------
 

@@ -31,10 +31,30 @@ fn name(text: &str) -> Arc<str> {
 fn sample_world() -> Store {
     let sample: Json = serde_json::from_str(SAMPLE).expect("the sample is JSON");
     let pack: Json = serde_json::from_str(PACK_SAMPLE).expect("the pack sample is JSON");
-    let mut delta = vec![Change::Single {
-        name: name("overview"),
-        value: Value::from_json(&pack["queries"]["overview"]["single"]),
-    }];
+    let holds = &pack["queries"]["holds"];
+    let mut delta = vec![
+        Change::Single {
+            name: name("overview"),
+            value: Value::from_json(&pack["queries"]["overview"]["single"]),
+        },
+        Change::Snapshot {
+            name: name("holds"),
+            rows: holds["rows"]
+                .as_array()
+                .expect("the holds are rows")
+                .iter()
+                .map(|row| {
+                    (
+                        name(row["key"].as_str().unwrap()),
+                        SortKey::new(row["sort"].as_str().unwrap().as_bytes()),
+                        Value::from_json(&row["row"]),
+                    )
+                })
+                .collect(),
+            total: holds["total"].as_u64().unwrap(),
+            before: 0,
+        },
+    ];
     for (query, result) in sample["queries"]
         .as_object()
         .expect("the sample has queries")

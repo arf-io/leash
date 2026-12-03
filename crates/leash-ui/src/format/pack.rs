@@ -10,10 +10,10 @@ use serde_json::{json, Value as Json};
 use leash_model::Kind;
 
 use super::{fit, identity, ink, int, list, mark_of, state_ink, text};
-use crate::bind::engine::{Formatted, Formatters, View};
+use crate::bind::engine::{Count, Formatted, Formatters, View};
 use crate::bind::rich::{Line, Segment};
 use crate::store::Value;
-use crate::tokens::{KindToken, LEASH_PALETTE as P};
+use crate::tokens::{GradeToken, KindToken, LEASH_PALETTE as P};
 
 /// Add the Pack screen's formatters.
 pub fn add_to(formatters: &mut Formatters) {
@@ -39,30 +39,38 @@ fn lines(lines: Vec<Line>) -> Result<Formatted, String> {
 }
 
 /// `7 agents  5 live  ⚑ 1`: how many, how many live, how many holds wait on the operator.
-fn mast_pack(overview: &Value, _: &View<'_>) -> Result<Formatted, String> {
-    let holds = int(overview, "holds_open")?;
+/// Holds are a query of their own; while the daemon does not record them the flag is a gap,
+/// not a zero.
+fn mast_pack(overview: &Value, view: &View<'_>) -> Result<Formatted, String> {
+    let flag = KindToken::Hold.mark();
+    let holds = match view.count("holds") {
+        Count::Rows(0) => Segment::ink(&format!("{flag} 0"), ink(P.dim)),
+        Count::Rows(open) => Segment::ink(&format!("{flag} {open}"), ink(P.rose)),
+        Count::NotRecorded | Count::Nothing => Segment::ink(
+            &format!("{flag} {}", GradeToken::Gap.mark()),
+            ink(GradeToken::Gap.ink(&P)),
+        ),
+    };
     lines(vec![vec![
         Segment::ink(&int(overview, "agents")?.to_string(), ink(P.bright)),
         Segment::ink(" agents  ", ink(P.dim)),
-        Segment::ink(&int(overview, "live")?.to_string(), ink(P.mint)),
+        Segment::ink(&int(overview, "live_agents")?.to_string(), ink(P.mint)),
         Segment::ink(" live  ", ink(P.dim)),
-        Segment::ink(
-            &format!("{} {holds}", KindToken::Hold.mark()),
-            ink(if holds > 0 { P.rose } else { P.dim }),
-        ),
+        holds,
     ]])
 }
 
-/// `$35.07 today`, from cents.
-fn spend_today(cents: &Value, _: &View<'_>) -> Result<Formatted, String> {
-    let Value::Int(cents) = cents else {
-        return Err(format!(
-            "spend is a whole number of cents, not {}",
-            cents.kind()
-        ));
+/// `$35.07 today`, from a cost. One the daemon estimated, where the harness reported none,
+/// is marked as an estimate.
+fn spend_today(cost: &Value, _: &View<'_>) -> Result<Formatted, String> {
+    let cents = int(cost, "usd_micros")? / 10_000;
+    let sign = match text(cost, "kind")? {
+        "reported" => "$",
+        "estimated" => "≈$",
+        other => return Err(format!("`{other}` is not a kind of cost")),
     };
     lines(vec![vec![
-        Segment::ink("$", ink(P.dim)),
+        Segment::ink(sign, ink(P.dim)),
         Segment::ink(
             &format!("{}.{:02}", cents / 100, cents % 100),
             ink(P.bright),

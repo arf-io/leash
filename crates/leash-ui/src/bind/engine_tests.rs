@@ -168,6 +168,7 @@ fn bind(element: &str, op: &str, field: &str, from: &str) -> Bind {
         field: field.into(),
         from: From::parse(from).unwrap(),
         empty: None,
+        reads: vec![],
     }
 }
 

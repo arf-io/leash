@@ -50,6 +50,8 @@ struct BindEntry {
     from: String,
     #[serde(default)]
     empty: Option<toml::Value>,
+    #[serde(default)]
+    reads: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -310,7 +312,15 @@ impl Screen {
                             field: entry.field.clone(),
                             from,
                             empty: empty_of(&at, &entry.field, &entry.empty, &mut faults),
+                            reads: entry.reads.clone(),
                         });
+                        for name in entry
+                            .reads
+                            .iter()
+                            .filter(|name| !file.query.contains_key(*name))
+                        {
+                            faults.push(Fault { at: at.clone(), why: format!("also reads `{name}`, which the map does not declare as a query") });
+                        }
                     }
                 }
             }
