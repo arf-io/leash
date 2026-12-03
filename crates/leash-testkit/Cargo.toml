@@ -1,9 +1,9 @@
 [package]
 name = "leash-testkit"
-version = "0.0.0"
-edition = "2021"
-publish = false
-description = "Leash test support: frames of cells, the golden-frame harness, fixtures and the sample world"
+description = "Leash test support: frames of cells, the golden-frame harness, the pseudo-terminal session, fixtures and the sample world"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
 
 [lib]
 doctest = false
@@ -11,3 +11,6 @@ doctest = false
 [dependencies]
 pty-process = "0.5"
 vt100 = "0.16"
+
+[lints]
+workspace = true
