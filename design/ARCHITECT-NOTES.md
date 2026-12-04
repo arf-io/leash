@@ -146,6 +146,7 @@ written. Each line becomes a test in `leash-ui` once the host exists.
 | A command for an existing element that names only some fields keeps the others | "Send only what changed" is a plain element command |
 | A box's children are in creation order; nothing reorders them; an element removed and made again goes last | A repeat cannot be one element a key and stay ordered: hence slots (rule 2). An ordering op would be a contribution, and is not needed |
 | A text effect's reveal is a function of its fields and scene time: a text-only update in mid-reveal does not restart it | No motion state lives in an element, so a row changing slot loses nothing (rule 3) |
+| A text set before an element's authored reveal has begun replays the entrance from that frame; one set after the window draws settled at once | Live content landing early makes its authored entrance and landing late is whole on the next frame; replaying commands at their times reproduces the frames, so rule 3 and the goldens hold |
 | A pack component takes parameters of any JSON type, its parts are updated by id, a style rule that selects by `role` restyles every instance, and `expand` returns its commands | Templates are pack components: the Studio edits them, their parameter defaults are their sample content, and rule 7 holds |
 | The SDK's motion policy is full or reduced, and reduced draws an arriving text settled at once | Leash's *still* is the SDK's reduced. Leash's *reduced* (arrivals, no ambient motion) is the SDK's full with `/view/motion` guarding the ambient materials in the document |
 | The scene's description of an element gives its authored and resolved fields, not its rectangle | The host reads an element's rectangle from the tree after a render, and the number of slots a repeat makes is how many of the template's rows fit the container |
@@ -208,7 +209,9 @@ The Python that writes the mocks does not carry over.
   there; keep the reactive rules in the document.
 - **Reveal timing**: a reveal of n glyphs at s microseconds each takes n × s. Long feeds
   with slow staggers are still arriving seconds later. Arrival should finish within about
-  a second; stagger by line, not by glyph, for long blocks.
+  a second; stagger by line, not by glyph, for long blocks. The Pack lens and Moment
+  staggers were tightened to hold this once their content was bound (their mock values
+  were tuned to sample text, not to a live panel's entrance).
 
 ## 7. First tasks for track C, in order
 

@@ -495,3 +495,58 @@ fn a_notice_landing_after_the_documents_reveal_window_draws_at_once() {
         "one voice each for effects and linked, whole, on the first frame after they land"
     );
 }
+
+#[test]
+fn a_notice_landing_before_the_reveal_window_arrives_with_the_choreography() {
+    // The twin of the test above, after codex anchored his clocks. Measured on the real
+    // host: content landing before an element's reveal has begun replays the authored
+    // entrance from its landing - the start and the reveal run relative to the frame the
+    // text was set in, however early that is, and independent of the stagger's length.
+    // So lens-cause (no authored reveal) speaks on the first frame, and lens-files
+    // (entrance 1.5 s, reveal about 0.25 s) is whole about 1.75 s after its first frame.
+    // Content landing after the window draws at once (the test above); between them the
+    // two pin the entrance semantics the live client will see.
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+    let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+    let mut store = Store::new();
+    store
+        .apply(&[
+            Change::NotRecorded {
+                name: name("effects"),
+                surface: name("FileEffects"),
+            },
+            Change::NotRecorded {
+                name: name("linked"),
+                surface: name("Linked"),
+            },
+        ])
+        .unwrap();
+    let mut clock = ManualClock::new(0);
+    let notices_at = |runtime: &mut Runtime, clock: &mut ManualClock, time_us: u64| {
+        clock.set(time_us);
+        let drawn = runtime
+            .frame(&store, clock, (160, 48))
+            .expect("the frame is drawn");
+        Frame::from_dump(&drawn.to_dump_text())
+            .expect("the host's dump is a frame")
+            .text()
+            .iter()
+            .filter(|row| row.contains("not recorded yet"))
+            .count()
+    };
+    assert_eq!(
+        notices_at(&mut runtime, &mut clock, 1_000_000),
+        1,
+        "on the first frame only the cause speaks; the files notice awaits its entrance"
+    );
+    assert_eq!(
+        notices_at(&mut runtime, &mut clock, 2_400_000),
+        1,
+        "the entrance replays from the landing, not from the scene's own start"
+    );
+    assert_eq!(
+        notices_at(&mut runtime, &mut clock, 3_000_000),
+        2,
+        "once the entrance has run, both notices stand whole"
+    );
+}
