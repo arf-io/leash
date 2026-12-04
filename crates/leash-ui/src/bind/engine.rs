@@ -79,6 +79,20 @@ impl<'a> View<'a> {
         }
     }
 
+    /// The view over a store with what the lists show, for the linear text form: the same
+    /// view a frame's formatters get, built outside a frame.
+    pub(crate) fn with_shown(
+        store: &'a Store,
+        shown: &'a BTreeMap<String, usize>,
+        key: Option<&'a str>,
+    ) -> View<'a> {
+        View {
+            store,
+            shown: Some(shown),
+            key,
+        }
+    }
+
     /// How many rows a collection has in all, when a formatter has to speak of a query that
     /// is not its own: the masthead's hold flag reads the pack's overview and counts the
     /// holds. A binding whose formatter does this names the collection in `reads`, so it is

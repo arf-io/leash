@@ -172,24 +172,14 @@ install_prefix() {
     printf '%s\n' "$NOCTURNE_COMMIT" > "$stage_dir/share/nocturne/pinned-commit"
     check_prefix "$stage_dir"
 
-    # Now replace only a verified prior SDK install (or populate an empty/new prefix).
-    if dir_is_non_empty "$prefix"; then
-        if ! is_existing_sdk_install "$prefix"; then
-            printf '%s\n' \
-                'nocturne-sdk: refused to overwrite non-empty directory that is not a prior Nocturne SDK install' >&2
-            return 1
-        fi
-        rm -rf "$prefix"
-    elif [[ -d "$prefix" ]]; then
-        rmdir "$prefix"
-    fi
-
-    mkdir -p "$(dirname "$prefix")"
-    if ! mv "$stage_dir" "$prefix" 2>/dev/null; then
-        mkdir -p "$prefix"
-        cp -R "$stage_dir/." "$prefix/"
-        rm -rf "$stage_dir"
-    fi
+    # Never remove the target prefix directory: overlay only staged SDK files
+    # so unrelated files in a shared prefix are preserved. Remove only a stale
+    # Debug CMake target file owned by a prior Nocturne SDK install.
+    mkdir -p "$prefix"
+    rm -f \
+        "$prefix/lib/cmake/Nocturne/NocturneTargets-debug.cmake" \
+        "$prefix/lib64/cmake/Nocturne/NocturneTargets-debug.cmake"
+    cp -R "$stage_dir/." "$prefix/"
 
     if [[ "$cleanup_work" -eq 1 ]]; then
         rm -rf "$work_dir"
