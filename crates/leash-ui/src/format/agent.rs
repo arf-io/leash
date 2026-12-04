@@ -26,6 +26,7 @@ pub fn add_to(formatters: &mut Formatters) {
     formatters.add("spend_line", spend_line);
     formatters.add("grade_counts", grade_counts);
     formatters.add("sessions_head", sessions_head);
+    formatters.add("feed_tabs", feed_tabs);
     formatters.add("sess_cell", sess_cell);
     formatters.add("mind_filter", mind_filter);
     formatters.add("hands_filter", hands_filter);
@@ -210,6 +211,57 @@ fn grade_counts(counts: &Value, _: &View<'_>) -> Result<Formatted, String> {
 
 /// The line over a feed: how many records it has, then the kinds it shows. Filters are fixed
 /// in this milestone; the kinds named are the ones the feed holds.
+/// The compact tab line: what the folds hid, each feed with its count, the shown panels
+/// lit. `MIND 12   HANDS 31   WORLD 9   ·   TERMINAL   PLAN 5   LINKED 5`. A count the
+/// daemon does not record is a gap mark, never a zero.
+fn feed_tabs(mind: &Value, view: &View<'_>) -> Result<Formatted, String> {
+    use crate::bind::engine::Count;
+    let count_text = |count: Count| match count {
+        Count::Rows(n) => n.to_string(),
+        Count::NotRecorded | Count::Nothing => GradeToken::Gap.mark().to_string(),
+    };
+    // The bound query's own rows arrive here as its counts.
+    let mind_total = int(mind, "total")?.to_string();
+    let mut line: Line = Vec::new();
+    let tab = |line: &mut Line, name: &str, count: Option<String>, lit: bool| {
+        if !line.is_empty() {
+            line.push(Segment::ink("   ", ink(P.faint)));
+        }
+        line.push(Segment::ink(name, ink(if lit { P.bright } else { P.dim })));
+        if let Some(count) = count {
+            line.push(Segment::ink(&format!(" {count}"), ink(P.faint)));
+        }
+    };
+    tab(&mut line, "MIND", Some(mind_total), true);
+    tab(
+        &mut line,
+        "HANDS",
+        Some(count_text(view.count("hands"))),
+        false,
+    );
+    tab(
+        &mut line,
+        "WORLD",
+        Some(count_text(view.count("world"))),
+        false,
+    );
+    line.push(Segment::ink("   ·", ink(P.faint)));
+    tab(&mut line, "TERMINAL", None, true);
+    tab(
+        &mut line,
+        "PLAN",
+        Some(count_text(view.count("plan"))),
+        false,
+    );
+    tab(
+        &mut line,
+        "LINKED",
+        Some(count_text(view.count("linked"))),
+        false,
+    );
+    lines(vec![line])
+}
+
 /// `SESSIONS  3`, or `SESSIONS  2 of 7` when the strip shows fewer than there are
 /// (rule 15): a strip that is cut is never read as the whole history.
 fn sessions_head(sessions: &Value, view: &View<'_>) -> Result<Formatted, String> {

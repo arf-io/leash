@@ -34,6 +34,7 @@ fn formatters() -> Formatters {
         "lens_cause",
         "lens_proof",
         "sessions_head",
+        "feed_tabs",
         "sess_cell",
         "lane_bar",
         "lane_ident",

@@ -175,6 +175,16 @@ fn the_agent_screen_at_200x56_matches_its_golden() {
 }
 
 #[test]
+fn the_agent_screen_at_124x38_matches_its_golden() {
+    check_at((124, 38));
+}
+
+#[test]
+fn the_agent_screen_at_84x26_matches_its_golden() {
+    check_at((84, 26));
+}
+
+#[test]
 fn the_agent_screen_is_drawn_from_an_empty_store_without_a_refusal() {
     // Nothing has arrived: every bound field takes what is empty for it, and the scene has to
     // accept every one of those values. None of the document's sample rows may be left showing.

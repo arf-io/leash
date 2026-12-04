@@ -153,6 +153,15 @@ over = "sessions"
 
 # ---- the feeds: each a block of lines that follows the newest ----------------------------------
 
+# Compact: the feeds and the shelf fold to their first panel, and this line names what
+# folded, with each feed's count, so nothing vanishes without a word (SCREENS.md). The
+# shown panels are lit; switching tabs arrives with input, as the view variable $feed_tab.
+[[bind]]
+element = "feeds-tabs"
+field = "text"
+from = "mind | feed_tabs"
+reads = ["hands", "world", "plan", "linked"]
+
 # The line over each feed says how many records the feed has, not how many are on screen.
 [[bind]]
 element = "mind-filter"
