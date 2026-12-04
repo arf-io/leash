@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Check the Hermes launcher configuration and argument contract without calling a provider.
+set -euo pipefail
+
+scripts=$(cd "$(dirname "$0")/.." && pwd)
+fixture=$(mktemp -d "${LEASH_BUILD_ROOT:-${TMPDIR:-/tmp}}/triad-hermes-test.XXXXXXXX")
+trap 'rm -rf -- "$fixture"' EXIT
+mkdir -p "$fixture/bin" "$fixture/build"
+export PATH="$fixture/bin:$PATH"
+export TRIAD_SEAT=codex TRIAD_HOME="$fixture/board" TRIAD_KICKOFF="$fixture/kickoff"
+export LEASH_BUILD_ROOT="$fixture/build" TRIAD_HERMES_BIN="$fixture/bin/hermes"
+export TRIAD_HERMES_BASE_URL=http://127.0.0.1:8000/v1/ TRIAD_HERMES_MODEL=sample-model
+export TRIAD_HERMES_HOME="$fixture/build/profile" TRIAD_HERMES_TOOLSETS=terminal,file
+printf '%s\n' 'Read the inbox and edit one sample file.' >"$TRIAD_KICKOFF"
+printf '#!/bin/sh\nexit 0\n' >"$fixture/bin/triad"
+cat >"$fixture/bin/hermes" <<'PY'
+#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+
+env = os.environ
+provider = env.get('TRIAD_HERMES_PROVIDER', 'custom')
+home = Path(env['HERMES_HOME'])
+assert home == Path(env['TRIAD_HERMES_HOME'])
+assert Path(env['TMPDIR']).parent == home
+config = json.loads((home / 'config.yaml').read_text())
+assert config['model']['provider'] == 'custom'
+assert config['model']['base_url'] == 'http://127.0.0.1:8000/v1'
+assert config['model']['default'] == 'sample-model'
+assert config['terminal']['cwd'] == '.'
+assert {'TRIAD_SEAT', 'TRIAD_HOME'} <= set(config['terminal']['env_passthrough'])
+args = ['chat', '--query-file', env['TRIAD_KICKOFF'], '--provider', provider, '--model', 'sample-model']
+if env['TRIAD_HERMES_MODE'] == 'run':
+    args.extend(['--oneshot', '--run-budget', '1800'])
+    assert config['model']['context_length'] == 16384
+else:
+    assert 'context_length' not in config['model']
+args.extend(['--toolsets', 'terminal,file'])
+assert sys.argv[1:] == args
+assert config['providers']['custom']['request_timeout_seconds'] == 1800
+PY
+chmod +x "$fixture/bin/hermes" "$fixture/bin/triad"
+
+unset TRIAD_HERMES_CONTEXT_TOKENS TRIAD_HERMES_PROVIDER TRIAD_HERMES_REPO TRIAD_HERMES_TIMEOUT_SECONDS
+TRIAD_HERMES_MODE=interactive "$scripts/triad-hermes"
+cp "$TRIAD_HERMES_HOME/config.yaml" "$fixture/config.before"
+mkdir -p "$fixture/source/scripts"
+cat >"$fixture/source/scripts/run-in-hermes-env" <<'SH'
+#!/usr/bin/env bash
+set -eu
+[ "$1" = hermes ]
+shift
+exec "$TRIAD_HERMES_BIN" "$@"
+SH
+chmod +x "$fixture/source/scripts/run-in-hermes-env"
+TRIAD_HERMES_MODE=interactive TRIAD_HERMES_PROVIDER=custom:example TRIAD_HERMES_REPO="$fixture/source" \
+    TRIAD_HERMES_BASE_URL= "$scripts/triad-hermes"
+cmp "$fixture/config.before" "$TRIAD_HERMES_HOME/config.yaml"
+TRIAD_HERMES_MODE=run TRIAD_HERMES_CONTEXT_TOKENS=16384 "$scripts/triad-hermes"
+if TRIAD_HERMES_MODE=run TRIAD_HERMES_CONTEXT_TOKENS=0 "$scripts/triad-hermes" >"$fixture/error" 2>&1; then
+    printf 'triad-hermes test: accepted an invalid context limit\n' >&2
+    exit 1
+fi
+grep -q 'context limit must be a positive integer' "$fixture/error"
+printf 'Hermes launcher configuration, interactive mode and one-turn mode passed.\n'

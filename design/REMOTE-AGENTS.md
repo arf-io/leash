@@ -71,6 +71,21 @@ variables `TRIAD_SEAT`, `TRIAD_HOME`, and `TRIAD_KICKOFF` (the brief file).
 A custom launcher should consume its board inbox. Automatic keystrokes are limited
 to the built-in harnesses.
 
+`scripts/triad-hermes` starts an installed Hermes CLI on an OpenAI-compatible provider.
+A host-local wrapper exports `TRIAD_HERMES_BASE_URL` and `TRIAD_HERMES_MODEL` and then
+executes the launcher. Register the wrapper's absolute path with `replace --exec`.
+Set `TRIAD_HERMES_REPO` to use the source checkout's `scripts/run-in-hermes-env hermes`
+entry point, or `TRIAD_HERMES_BIN` for a standalone executable. Set
+`TRIAD_HERMES_CONTEXT_TOKENS` if the endpoint's context limit needs an override.
+The launcher seeds the session from `TRIAD_KICKOFF` and writes its provider
+configuration to the `hermes` directory under `LEASH_BUILD_ROOT`. Set
+`TRIAD_HERMES_HOME` to use a different dedicated Hermes home. To use an existing
+named custom provider in that home, set `TRIAD_HERMES_PROVIDER=custom:NAME`. This
+mode keeps the existing configuration.
+Set `TRIAD_HERMES_MODE=run` for a one-turn smoke test. `TRIAD_HERMES_TOOLSETS` can
+select the toolsets for that deployment. `TRIAD_HERMES_TIMEOUT_SECONDS` defaults to
+1,800 seconds for a provider request and for the one-turn smoke test.
+
 ## Run one agent
 
 In a configured interactive workstation shell, run `codex`, `claude` or `agy` from the
