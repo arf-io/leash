@@ -1495,6 +1495,37 @@ fn a_feed_row_its_formatter_refuses_is_one_failed_line_among_the_others() {
 }
 
 #[test]
+fn where_a_surface_is_not_recorded_one_binding_says_so_and_the_quiet_stay_blank() {
+    // Rule 10: the phrase stands once; a secondary binding marked quiet is blank, not an
+    // echo. The loader keeps at least one voice a query.
+    let map = BindMap {
+        binds: vec![
+            Bind {
+                quiet_gap: true,
+                ..bind("seq", "text-effect", "text", "ledger.seq")
+            },
+            bind("rest", "text-effect", "text", "ledger"),
+        ],
+        repeats: vec![],
+        texts: vec![],
+    };
+    let mut desk = Desk::new(map);
+    desk.store
+        .apply(&[Change::NotRecorded {
+            name: name("ledger"),
+            surface: name("ledger"),
+        }])
+        .unwrap();
+    assert_eq!(
+        desk.frame(),
+        [
+            json!({"op": "text-effect", "id": "seq", "text": "", "spans": []}),
+            json!({"op": "text-effect", "id": "rest", "text": "not recorded yet", "spans": []}),
+        ]
+    );
+}
+
+#[test]
 fn a_field_that_is_not_text_takes_its_bindings_empty_and_one_without_is_refused() {
     let map = |empty: Option<Json>| BindMap {
         texts: vec![],

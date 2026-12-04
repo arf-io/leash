@@ -23,8 +23,8 @@ ask = "Moment"
 ask = "LedgerHead"
 
 # The lens: what the selected record is, did and rests on. M0's daemon records none of
-# these three surfaces, so the head says so once and the other sections stay quiet
-# (rule 10); the shapes firm up against leash-api in M1.
+# these three surfaces; each keeps one voice to say so (rule 10), and the shapes firm up
+# against leash-api in M1.
 [query.detail]
 ask = "RecordDetail"
 
@@ -174,6 +174,9 @@ follow = "start"
 reads = ["lanes"]
 
 # ---- the lens: the selected record, in M0 a read-only preview -----------------------------
+# Each of its three queries keeps a voice (rule 10): the head speaks for the detail, the
+# files for the effects, the cause for the linked records; the second reader of each query
+# is quiet, so an unrecorded surface is named once a section and never twice.
 
 [[bind]]
 element = "lens"
@@ -191,7 +194,6 @@ from = "detail | lens_head"
 element = "lens-files"
 field = "text"
 from = "effects | lens_files"
-gap = "quiet"
 
 [[bind]]
 element = "lens-procs"
@@ -203,7 +205,6 @@ gap = "quiet"
 element = "lens-cause"
 field = "text"
 from = "linked.cause | lens_cause"
-gap = "quiet"
 
 [[bind]]
 element = "lens-proof"

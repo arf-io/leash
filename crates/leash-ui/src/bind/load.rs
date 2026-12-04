@@ -512,6 +512,31 @@ impl Screen {
                 });
             }
         }
+        // Every query some text reads keeps one voice (rule 10): were every text binding
+        // on a query quiet, an unrecorded surface would show nothing at all, silently. A
+        // text block speaks for its collection and is never quiet.
+        let mut voiced: BTreeMap<&str, bool> = BTreeMap::new();
+        for bind in &out.binds {
+            if bind.field == "text" {
+                if let Origin::Query(name) = &bind.from.origin {
+                    let voice = voiced.entry(name.as_str()).or_default();
+                    *voice = *voice || !bind.quiet_gap;
+                }
+            }
+        }
+        for block in &out.texts {
+            voiced.insert(block.over.as_str(), true);
+        }
+        for (name, voice) in voiced {
+            if !voice {
+                faults.push(Fault {
+                    at: "the map".into(),
+                    why: format!(
+                        "every text binding on `{name}` is `gap = \"quiet\"`; were the surface not recorded, nothing would say so"
+                    ),
+                });
+            }
+        }
 
         if faults.is_empty() {
             Ok(Screen {

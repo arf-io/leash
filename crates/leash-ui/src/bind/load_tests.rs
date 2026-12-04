@@ -249,14 +249,8 @@ fn the_pack_screen_as_committed_loads() {
         .collect();
     assert_eq!(
         quiet,
-        [
-            "mast-ledger-seq",
-            "lens-files",
-            "lens-procs",
-            "lens-cause",
-            "lens-proof"
-        ],
-        "one binding a panel says `not recorded yet`; these stay quiet"
+        ["mast-ledger-seq", "lens-procs", "lens-proof"],
+        "every query keeps one voice to say `not recorded yet`; these are the second readers"
     );
     let holds: Vec<(&str, &str)> = screen
         .map
@@ -265,6 +259,33 @@ fn the_pack_screen_as_committed_loads() {
         .map(|block| (block.element.as_str(), block.over.as_str()))
         .collect();
     assert_eq!(holds, [("hold-line", "holds"), ("hold-two", "holds")]);
+}
+
+#[test]
+fn a_query_whose_every_voice_is_quiet_is_refused() {
+    // r24, note N1: were every text binding on a query `gap = "quiet"`, an unrecorded
+    // surface would show nothing at all, silently. The loader keeps one voice a query.
+    let map = r#"
+[query.overview]
+ask = "PackOverview"
+[[bind]]
+element = "title"
+field = "text"
+from = "overview.name"
+gap = "quiet"
+[[bind]]
+element = "feed"
+field = "text"
+from = "overview.summary"
+gap = "quiet"
+"#;
+    assert_eq!(
+        faults(SCENE, Some(PACK), map),
+        ["the map: every text binding on `overview` is `gap = \"quiet\"`; were the surface not recorded, nothing would say so"]
+    );
+    // One voice is enough, and a text block speaks for its own collection.
+    let voiced = map.replacen("gap = \"quiet\"\n[[bind]]", "[[bind]]", 1);
+    Screen::load(SCENE, Some(PACK), &voiced, &formatters()).expect("a query with one voice loads");
 }
 
 #[test]

@@ -110,9 +110,9 @@ Rules to hold to:
    reloaded document is rebuilt from (document, store, view, time).
 10. **What the daemon does not record yet is shown as that.** The store holds "not
     recorded" as its own kind of entry, and a panel bound to one says so; it is never
-    drawn as empty. Where several bindings of one panel read one unrecorded query, one
-    carries the phrase and the others are marked `gap = "quiet"` in the map, so it stands
-    once a panel.
+    drawn as empty. Where several text bindings read one unrecorded query, one carries
+    the phrase and the rest are marked `gap = "quiet"`, so it stands once a query; the
+    loader refuses a map that leaves a query with no voice at all.
 11. **A formatter reads its value and the view, and nothing else.** The view is the single
     values the front end keeps in the store under names that begin with `$` (what is
     selected, where the cursor stands, the window a list was asked for), and how many rows
