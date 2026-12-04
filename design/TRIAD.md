@@ -33,10 +33,9 @@ Also available, not always running:
    worktree or the operator's checkout.
 2. **Coordinate only through `triad`.** It keeps the record. A decision made anywhere else
    did not happen.
-3. **Never idle.** When you finish something, run `triad next` and take what it lists. If
-   it lists nothing: review the oldest open change that is not yours; then add tests to the
-   least-covered crate; then read the next milestone and post a proposed split. You do not
-   wait for the operator, and you do not end your turn to ask whether to continue.
+3. **Work within the milestone.** Bid on a task with a defined outcome. Claiming it
+   records your bid and ownership. After completing a claim, check your inbox and
+   current reviews. Stand by when there is no bounded work for your seat.
 4. **Tests are the work.** A change without tests at the levels the milestone demands is
    not a change. A bug gets a failing test before it gets a fix.
 5. **Nothing moves on with CI red.** Not a merge, not the next task that depends on it.
@@ -149,8 +148,11 @@ triad gate mN                       run the gate checks
 triad status                        everyone's state
 ```
 
-A watchdog runs beside you. If your pane shows no change for several minutes it types a
-reminder to run `triad next`. That is not an error and needs no reply; do the work.
+The watchdog checks the current milestone for a task the seat both bid on and holds.
+A bid on open work, an assigned review, or an old claim alone never triggers it. A seat
+can explicitly bid on an existing claim. Quota holds, operator pauses and recognized
+provider prompts suppress typing. See the [remote operating guide](REMOTE-AGENTS.md)
+for the broadcast prompt, runner replacement and how to report exhausted quota.
 
 ## 6. Helpers: bounded work for smaller models
 

@@ -18,7 +18,7 @@ BOARD=$TRIAD_HOME/board
 CONF=$TRIAD_HOME/config
 SESSION=${TRIAD_SESSION:-leash-triad}
 SEATS="claude codex agy"
-DISK_FLOOR_MB=${TRIAD_DISK_FLOOR_MB:-150}    # below this much free space at home, every seat is told to stop writing
+DISK_FLOOR_MB=${TRIAD_DISK_FLOOR_MB:-150}    # low-space alert threshold in MiB
 IDLE_AFTER=${TRIAD_IDLE_AFTER:-300}          # seconds of an unchanged pane before a nudge
 NUDGE_EVERY=${TRIAD_NUDGE_EVERY:-600}        # at most one nudge a seat in this many seconds
 
@@ -51,7 +51,7 @@ my_seat() {
     done
     printf 'operator\n'
 }
-is_seat() { case " $SEATS fable " in *" $1 "*) return 0 ;; esac; return 1; }
+is_seat() { case "$1" in claude|codex|agy|fable) return 0 ;; *) return 1 ;; esac; }
 lock() {
     # A directory is the lock: mkdir is atomic. A holder that died leaves it behind, so a lock
     # older than a minute is taken over.
@@ -167,9 +167,41 @@ cmd_reviewer() {
 # ---- messages ------------------------------------------------------------------------
 pane_of() { printf '%s:%s\n' "$SESSION" "$1"; }
 pane_alive() { tmux has-session -t "$SESSION" 2>/dev/null && tmux list-windows -t "$SESSION" -F '#W' 2>/dev/null | grep -qx "$1"; }
+pane_ready() {
+    local seat=$1 display
+    seat_profile "$seat"
+    [[ $RUNNER != /* ]] || return 1
+    [ ! -f "$BOARD/watch/$seat.hold" ] || return 1
+    display=$(tmux capture-pane -p -t "$(pane_of "$seat")" 2>/dev/null) || return 1
+    [ -n "${display//[[:space:]]/}" ] || return 1
+    # Provider prompts own the keyboard. Keep their mail queued until onboarding or recovery.
+    if grep -Eiq 'trust (this|the) (folder|workspace)|do you trust|terms of service .{0,8}data use|select (a |an )?login method|sign in to continue|confirm.{0,12}permission|allow (once|always)|yes,? allow|esc to (cancel|interrupt)|the .* agent exited' <<<"$display"; then return 1; fi
+    if grep -Eiq "(out of|insufficient|no remaining) (tokens|credits|quota)|((usage|rate|session|weekly|token|credit) limit|quota|credits).{0,30}(reached|exceeded|exhausted|resets? at)|hit your .{0,24}limit|0% (left|remaining)|(^|[^0-9])0 (tokens|credits) (left|remaining)|resource_exhausted|too many requests|out of extra usage|exhausted your (usage|capacity|quota)|usage limit for this model|insufficient_quota|context window.{0,15}(full|exceeded)|rate[_ -]limit[_ -]exceeded" <<<"$display"; then return 1; fi
+}
+cmd_availability() {
+    [ "$#" = 2 ] && is_seat "$1" || die "usage: triad availability SEAT ready|quota|paused"
+    mkdir -p "$BOARD/watch"
+    case "$2" in
+        ready) rm -f "$BOARD/watch/$1.hold" "$BOARD/watch/$1.sum" ;;
+        quota|paused) printf '%s\n' "$2" >"$BOARD/watch/$1.hold" ;;
+        *) die "availability is ready, quota or paused" ;;
+    esac
+    log_event availability "$1 $2"
+}
+cmd_operator() {
+    local line
+    printf 'Broadcast to every seat. Type a message and press Enter. /inbox reads replies.\n'
+    while printf 'all> ' && IFS= read -r line; do
+        case "$line" in
+            '') continue ;;
+            /inbox) cmd_inbox ;;
+            *) cmd_say all "$line" && printf 'Queued for the team.\n' ;;
+        esac
+    done
+}
 nudge() {            # seat text: type one line into the seat's pane and submit it
     local seat=$1 text=$2
-    pane_alive "$seat" || return 0
+    pane_alive "$seat" && pane_ready "$seat" || return 0
     tmux send-keys -t "$(pane_of "$seat")" -l "$text" 2>/dev/null || return 0
     sleep 0.3
     tmux send-keys -t "$(pane_of "$seat")" Enter 2>/dev/null || true
@@ -177,8 +209,9 @@ nudge() {            # seat text: type one line into the seat's pane and submit 
 deliver() {          # from to text
     local from=$1 to=$2 text=$3 file
     mkdir -p "$BOARD/inbox/$to/new" "$BOARD/inbox/$to/read"
-    file="$BOARD/inbox/$to/new/$(stamp)-$$-$from.md"
+    file=$(mktemp "$BOARD/inbox/$to/.$from.XXXXXX")
     printf 'from: %s\nto: %s\nat: %s\n\n%s\n' "$from" "$to" "$(now)" "$text" >"$file"
+    mv "$file" "$BOARD/inbox/$to/new/$(stamp)-${file##*.}-$from.md"
     log_event "say" "$from -> $to: $(printf '%s' "$text" | tr '\n' ' ' | cut -c1-160)"
     if is_seat "$to"; then
         nudge "$to" "[triad] message from $from: $(printf '%s' "$text" | tr '\n' ' ' | cut -c1-110) (run: triad inbox)"
@@ -190,7 +223,7 @@ cmd_say() {
     local text="$*" seat
     if [ "$to" = all ]; then
         for seat in $SEATS; do [ "$seat" = "$from" ] || deliver "$from" "$seat" "$text"; done
-        pane_alive fable && [ "$from" != fable ] && deliver "$from" fable "$text"
+        if [ "$from" != fable ] && { [ "${ARCHITECT:-0}" = 1 ] || pane_alive fable; }; then deliver "$from" fable "$text"; fi
         deliver "$from" operator "$text"
     else
         is_seat "$to" || [ "$to" = operator ] || die "no such seat: $to"
@@ -232,11 +265,26 @@ task_set() {         # id new-state owner evidence ; needs: allowed-from pattern
     tmp=$(mktemp "$BOARD/tasks.XXXXXX")
     awk -F'\t' -v OFS='\t' -v id="$id" -v s="$state" -v o="$owner" -v e="$evidence" \
         '$1 == id { $4 = s; if (o != "") $5 = o; if (e != "") $7 = e } { print }' "$file" >"$tmp" && mv "$tmp" "$file"
+    if [ "$state" = claimed ] && is_seat "$owner" && [[ $id =~ ^m[0-9]+-[0-9]+$ ]]; then record_bid "$owner" "$id"; fi
     unlock
+}
+record_bid() {
+    mkdir -p "$BOARD/bids/$1"
+    touch "$BOARD/bids/$1/$2"
+}
+cmd_bid() {
+    local seat; seat=$(my_seat)
+    [ "$#" = 1 ] && is_seat "$seat" || die "run triad bid ID from a seat"
+    lock
+    if ! awk -F '\t' -v id="$1" -v m="$(milestone_now)" -v s="$seat" '$1==id && $1 ~ /^m[0-9]+-[0-9]+$/ && $2==m && ($4=="open" || ($4=="claimed" && $5==s)) {found=1} END {exit !found}' "$(tasks_file)"; then
+        unlock; die "bid on an open or self-claimed task in the current milestone"
+    fi
+    record_bid "$seat" "$1"; unlock; log_event bid "$seat bid on $1"
 }
 cmd_claim() {
     [ $# -ge 1 ] || die "usage: triad claim ID"
-    task_set "$1" claimed "$(my_seat)" "" "open"; log_event "task" "$(my_seat) claimed $1"; printf 'claimed %s\n' "$1"
+    task_set "$1" claimed "$(my_seat)" "" "open"
+    log_event "task" "$(my_seat) claimed $1"; printf 'claimed %s\n' "$1"
 }
 cmd_release() {
     [ $# -ge 1 ] || die "usage: triad release ID"
@@ -289,13 +337,13 @@ cmd_next() {
     new=$(find "$BOARD/inbox/$seat/new" -name '*.md' 2>/dev/null | wc -l | tr -d ' ')
     printf 'You are %s. Milestone %s.\n' "$seat" "$m"
     [ "$new" = 0 ] || printf '1. Read your %s new message(s): triad inbox\n' "$new"
-    if [ -f "$BOARD/reviews.tsv" ] && awk -F'\t' -v s="$seat" '$4 == s && $6 == "pending"' "$BOARD/reviews.tsv" | grep -q .; then
+    if [ -f "$BOARD/reviews.tsv" ] && awk -F'\t' -v s="$seat" -v m="$m" '$2 == m && $4 == s && $6 == "pending"' "$BOARD/reviews.tsv" | grep -q .; then
         printf '2. Reviews waiting on you (do these before new work):\n'
-        awk -F'\t' -v s="$seat" '$4 == s && $6 == "pending" { printf "     %s  %s  %s\n", $1, $5, $7 }' "$BOARD/reviews.tsv"
+        awk -F'\t' -v s="$seat" -v m="$m" '$2 == m && $4 == s && $6 == "pending" { printf "     %s  %s  %s\n", $1, $5, $7 }' "$BOARD/reviews.tsv"
     fi
-    if [ -f "$BOARD/reviews.tsv" ] && awk -F'\t' -v s="$seat" '$3 == s && $6 == "changes"' "$BOARD/reviews.tsv" | grep -q .; then
+    if [ -f "$BOARD/reviews.tsv" ] && awk -F'\t' -v s="$seat" -v m="$m" '$2 == m && $3 == s && $6 == "changes"' "$BOARD/reviews.tsv" | grep -q .; then
         printf '3. Your changes with findings to fix or rebut:\n'
-        awk -F'\t' -v s="$seat" '$3 == s && $6 == "changes" { printf "     %s  %s  %s\n", $1, $5, $8 }' "$BOARD/reviews.tsv"
+        awk -F'\t' -v s="$seat" -v m="$m" '$2 == m && $3 == s && $6 == "changes" { printf "     %s  %s  %s\n", $1, $5, $8 }' "$BOARD/reviews.tsv"
     fi
     mine=$(awk -F'\t' -v s="$seat" -v m="$m" '$2 == m && $5 == s && $4 == "claimed" { printf "     %s  %s\n", $1, $6 }' "$file")
     [ -z "$mine" ] || printf '4. Tasks you hold; finish them (triad done ID "evidence"):\n%s\n' "$mine"
@@ -304,12 +352,8 @@ cmd_next() {
     if [ -n "$open" ]; then
         printf '5. Open tasks (your track is %s; take from it first, then help the others): triad claim ID\n%s\n' "${track:-?}" "$open"
     elif [ -z "$mine" ]; then
-        printf '5. No open tasks. In order: review the oldest change that is not yours (triad review list);\n'
-        printf '   add tests to the least-covered crate; read the next milestone in design/MILESTONES.md\n'
-        printf '   and post a proposed split (triad say all ...). If every task of %s is done, the\n' "$m"
-        printf '   integrator (%s) runs: triad gate %s\n' "$(track_owner "$n" B)" "$m"
+        printf '5. No open tasks. Check your inbox and current reviews, then stand by.\n'
     fi
-    printf 'Do not wait for the operator. Do not end your turn to ask whether to continue.\n'
 }
 
 # ---- headless runs: helpers, the architect, the pair ---------------------------------
@@ -538,7 +582,9 @@ cmd_status() {
     printf 'milestone %s   board %s   worktrees %s\n' "$m" "$BOARD" "$WT"
     for seat in $SEATS fable; do
         [ "$seat" = fable ] && ! pane_alive fable && continue
-        printf '%-7s %-8s branch %-28s new messages %s\n' "$seat" "$(pane_alive "$seat" && echo running || echo stopped)" \
+        seat_profile "$seat"
+        printf '%-7s runner %-14s watch %-8s ' "$seat" "$RUNNER${MODEL:+/$MODEL}" "$(cat "$BOARD/watch/$seat.hold" 2>/dev/null || echo auto)"
+        printf '%-8s branch %-28s new messages %s\n' "$(pane_alive "$seat" && echo running || echo stopped)" \
             "$(git -C "$WT/$seat" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '-')" \
             "$(find "$BOARD/inbox/$seat/new" -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
     done
@@ -546,42 +592,60 @@ cmd_status() {
     printf '\n'; cmd_tasks "$m"
 }
 cmd_log() { [ -f "$BOARD/log.tsv" ] || : >"$BOARD/log.tsv"; if [ "${1:-}" = "-f" ]; then tail -n 40 -f "$BOARD/log.tsv"; else tail -n "${1:-40}" "$BOARD/log.tsv"; fi; }
+watch_task() {
+    local seat=$1 id m
+    m=$(milestone_now)
+    while IFS= read -r id; do
+        if [[ $id =~ ^m[0-9]+-[0-9]+$ ]] && [ -f "$BOARD/bids/$seat/$id" ]; then printf '%s\n' "$id"; return 0; fi
+    done < <(awk -F '\t' -v m="$m" -v s="$seat" '$2==m && $4=="claimed" && $5==s {print $1}' "$(tasks_file)")
+    return 1
+}
 cmd_watch() {
-    # Types a reminder into a seat's pane when it has shown nothing new for IDLE_AFTER seconds.
-    local seat sum last since nudged tnow
+    # A reminder needs both an accepted task and an eligible input pane.
+    local seat sum last since nudged tnow task
     mkdir -p "$BOARD/watch"
     printf 'watching %s every 60 s; idle after %s s\n' "$SEATS" "$IDLE_AFTER"
     local free warned=0
+    [ "$#" = 0 ] || { [ "$#" = 1 ] && [ "$1" = --once ]; } || die "usage: triad watch [--once]"
     while tmux has-session -t "$SESSION" 2>/dev/null; do
         tnow=$(date +%s)
         free=$(free_mb "$HOME")
         if [ -n "$free" ] && [ "$free" -lt "$DISK_FLOOR_MB" ]; then
             if [ "$warned" = 0 ]; then
-                warned=1; log_event "disk" "only $free MiB free at home; every seat told to stop writing"
+                warned=1; log_event "disk" "only $free MiB free at home; operator alerted"
                 for seat in $SEATS fable; do
-                    nudge "$seat" "[triad] STOP: the local disk has only $free MiB free. Start no build, download or test. Commit nothing large. Wait until triad tells you there is room again."
+                    if watch_task "$seat" >/dev/null; then nudge "$seat" "[triad] Disk space is low. Pause builds until the operator confirms recovery."; fi
                 done
-                deliver triad operator "The local disk has only $free MiB free. Every seat was told to stop writing. Free space; the watchdog tells them when there is room again."
+                deliver triad operator "Disk space is below the floor ($free MiB free). Pause writes and check the build volume."
                 printf '%s disk floor reached: %s MiB\n' "$(now)" "$free"
             fi
+            [ "${1:-}" != --once ] || return 0
             sleep 60; continue
         elif [ "$warned" = 1 ] && [ -n "$free" ] && [ "$free" -ge $((DISK_FLOOR_MB * 2)) ]; then
-            warned=0; log_event "disk" "$free MiB free again; seats told to carry on"
-            for seat in $SEATS fable; do nudge "$seat" "[triad] There is room again ($free MiB free). Carry on: triad next"; done
+            warned=0; log_event "disk" "$free MiB free again; operator alerted"
+            for seat in $SEATS fable; do
+                if watch_task "$seat" >/dev/null; then nudge "$seat" "[triad] Disk space recovered. Check your current claim."; fi
+            done
+            deliver triad operator "Disk space recovered ($free MiB free)."
         fi
         for seat in $SEATS fable; do
-            pane_alive "$seat" || continue
-            sum=$(tmux capture-pane -p -t "$(pane_of "$seat")" 2>/dev/null | tail -n 30 | cksum | cut -d' ' -f1)
+            if ! pane_alive "$seat" || ! task=$(watch_task "$seat") || ! pane_ready "$seat"; then
+                rm -f "$BOARD/watch/$seat.sum"
+                continue
+            fi
+            sum="$task:"$(tmux capture-pane -p -t "$(pane_of "$seat")" 2>/dev/null | tail -n 30 | cksum | cut -d' ' -f1)
             last=$(cat "$BOARD/watch/$seat.sum" 2>/dev/null || true)
             if [ "$sum" != "$last" ]; then printf '%s\n' "$sum" >"$BOARD/watch/$seat.sum"; printf '%s\n' "$tnow" >"$BOARD/watch/$seat.since"; continue; fi
             since=$(cat "$BOARD/watch/$seat.since" 2>/dev/null || printf '%s' "$tnow")
             nudged=$(cat "$BOARD/watch/$seat.nudged" 2>/dev/null || printf '0')
             if [ $((tnow - since)) -ge "$IDLE_AFTER" ] && [ $((tnow - nudged)) -ge "$NUDGE_EVERY" ]; then
-                nudge "$seat" "[triad] Your pane has not changed for $(( (tnow - since) / 60 )) minutes. Run: triad next   and carry on with what it lists. Do not wait for the operator."
+                [ "$(watch_task "$seat" || true)" = "$task" ] || continue
+                nudge "$seat" "[triad] Your pane has not changed for $(( (tnow - since) / 60 )) minutes. Check the bounded task you claimed: $task."
                 printf '%s\n' "$tnow" >"$BOARD/watch/$seat.nudged"; log_event "watch" "nudged $seat after $((tnow - since)) s"
                 printf '%s nudged %s\n' "$(now)" "$seat"
             fi
         done
+        [ "${1:-}" != --once ] || return 0
         sleep 60
     done
 }
@@ -717,37 +781,35 @@ kickoff_text() {     # seat harness model
     printf 'Your worktree is %s on its own branch; never edit another seat'"'"'s worktree or the operator'"'"'s checkout at %s. ' "$WT/$seat" "$REPO"
     printf 'Read design/TRIAD.md in full now, then design/SPEC.md and milestone %s in design/MILESTONES.md, then follow the Kickoff in design/TRIAD.md section 10. ' "$(milestone_now)"
     if [ -n "${BUILD_ROOT:-}" ]; then
-        printf 'The local disk is nearly full. Everything large you make (build folders, downloads, caches, test data) goes under the folder named by LEASH_BUILD_ROOT in your environment, never under the home folder or the worktree; cargo is already pointed there. That folder is on a slow network share: build only what you need, and keep its path out of anything you commit or publish. '
+        printf 'Put build outputs, caches and test data under LEASH_BUILD_ROOT. Cargo is configured for this workspace. Keep deployment paths private. '
     fi
     printf 'Coordinate only with the triad command (triad help); start with: triad inbox. '
-    printf 'Do not wait for the operator and do not end your turn to ask whether to continue: when you finish something run triad next.'
+    printf 'Bid on bounded work for the current milestone. Run triad next after finishing a claim.'
 }
-seat_command() {     # seat autonomy -> the command line, as text
-    local seat=$1 flags
-    if [ "${RESUME:-0}" = 1 ]; then
-        # Continue the seat's last conversation in its own worktree. No prompt is passed: a note
-        # is delivered through the board once the seat is back.
-        case "$seat" in
-            claude) flags=$(autonomy_flags claude "$2"); printf 'claude --continue --model %s --effort %s --name triad-claude %s %s' "$M_CLAUDE" "$EFFORT" "$flags" "${TRIAD_CLAUDE_FLAGS:-}" ;;
-            fable)  flags=$(autonomy_flags claude "$2"); printf 'claude --continue --model %s --effort %s --name triad-architect %s %s' "$M_FABLE" "$EFFORT" "$flags" "${TRIAD_CLAUDE_FLAGS:-}" ;;
-            codex)  flags=$(autonomy_flags codex "$2"); printf 'codex resume --last -m %s -c model_reasoning_effort=\\"%s\\" %s %s' "$M_CODEX" "$EFFORT" "$flags" "${TRIAD_CODEX_FLAGS:-}" ;;
-            agy)    flags=$(autonomy_flags agy "$2"); printf 'agy --continue --model %s --effort %s %s %s' "$M_AGY" "$EFFORT" "$flags" "${TRIAD_AGY_FLAGS:-}" ;;
-        esac
-        return
+seat_profile() {
+    RUNNER=$1; MODEL=""
+    if [ "$1" != fable ] && [ -f "$TRIAD_HOME/runners/$1" ]; then
+        IFS=$'\t' read -r RUNNER MODEL <"$TRIAD_HOME/runners/$1"
     fi
-    case "$seat" in
-        claude) flags=$(autonomy_flags claude "$2"); printf 'claude --model %s --effort %s --name triad-claude %s %s "$(cat %s)"' "$M_CLAUDE" "$EFFORT" "$flags" "${TRIAD_CLAUDE_FLAGS:-}" "$TRIAD_HOME/run/$seat.kickoff" ;;
-        fable)  flags=$(autonomy_flags claude "$2"); printf 'claude --model %s --effort %s --name triad-architect %s %s "$(cat %s)"' "$M_FABLE" "$EFFORT" "$flags" "${TRIAD_CLAUDE_FLAGS:-}" "$TRIAD_HOME/run/$seat.kickoff" ;;
-        codex)  flags=$(autonomy_flags codex "$2"); printf 'codex -m %s -c model_reasoning_effort=\\"%s\\" %s %s "$(cat %s)"' "$M_CODEX" "$EFFORT" "$flags" "${TRIAD_CODEX_FLAGS:-}" "$TRIAD_HOME/run/$seat.kickoff" ;;
-        agy)    flags=$(autonomy_flags agy "$2"); printf 'agy --model %s --effort %s %s %s --prompt-interactive "$(cat %s)"' "$M_AGY" "$EFFORT" "$flags" "${TRIAD_AGY_FLAGS:-}" "$TRIAD_HOME/run/$seat.kickoff" ;;
-    esac
 }
-harness_name() {     # written as functions: the bash 3.2 on macOS cannot parse a case inside $( )
-    case "$1" in
-        claude | fable) echo 'Claude Code' ;;
-        codex) echo Codex ;;
-        agy) echo Antigravity ;;
+seat_command() {
+    local seat=$1 flags model name
+    seat_profile "$seat"
+    if [[ $RUNNER == /* ]]; then printf '%q' "$RUNNER"; return; fi
+    model=${MODEL:-$(model_of "$RUNNER")}
+    name="triad-$seat"
+    if [ "$seat" = fable ]; then RUNNER=claude; name=triad-architect; fi
+    flags=$(autonomy_flags "$RUNNER" "$2")
+    case "$RUNNER" in
+        claude) printf 'claude '; [ "${RESUME:-0}" != 1 ] || printf '%s ' --continue
+                printf '%s %q --effort %q --name %q %s %s' --model "$model" "$EFFORT" "$name" "$flags" "${TRIAD_CLAUDE_FLAGS:-}" ;;
+        codex)  printf 'codex '; [ "${RESUME:-0}" != 1 ] || printf '%s ' 'resume --last'
+                printf '%s %q -c %q %s %s' -m "$model" "model_reasoning_effort=\"$EFFORT\"" "$flags" "${TRIAD_CODEX_FLAGS:-}" ;;
+        agy)    printf 'agy '; [ "${RESUME:-0}" != 1 ] || printf '%s ' --continue
+                printf '%s %q --effort %q %s %s' --model "$model" "$EFFORT" "$flags" "${TRIAD_AGY_FLAGS:-}"
+                [ "${RESUME:-0}" = 1 ] || printf ' --prompt-interactive' ;;
     esac
+    if [ "${RESUME:-0}" != 1 ]; then printf ' "$(cat %q)"' "$TRIAD_HOME/run/$seat.kickoff"; fi
 }
 model_of() {
     case "$1" in
@@ -756,6 +818,67 @@ model_of() {
         codex) echo "$M_CODEX" ;;
         agy) echo "$M_AGY" ;;
     esac
+}
+write_runner() {
+    local seat=$1 autonomy=$2 command executable
+    command=$(seat_command "$seat" "$autonomy") || return 1
+    seat_profile "$seat"
+    executable=$RUNNER; [ "$seat" != fable ] || executable=claude
+    kickoff_text "$seat" "${RUNNER}" "${MODEL:-$(model_of "$RUNNER")}" >"$TRIAD_HOME/run/$seat.kickoff"
+    { printf '#!/usr/bin/env bash\ncd %q || exit 1\n' "$WT/$seat"
+      printf 'export TRIAD_SEAT=%q TRIAD_HOME=%q TRIAD_AUTONOMY=%q PATH=%q:"$PATH"\n' "$seat" "$TRIAD_HOME" "$autonomy" "$TRIAD_HOME/bin"
+      # Every commit is the operator's: the repository's own Git identity is used as it is, and no
+      # other is set here. Commit times are UTC, not the operator's zone.
+      printf 'export TZ=UTC\nunset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL\n'
+      if [ -n "${BUILD_ROOT:-}" ]; then
+          # The local disk is short: compiler output and the package cache live elsewhere. No
+          # incremental compilation, which writes thousands of small files a crate.
+          mkdir -p "$BUILD_ROOT/$seat/target" "$BUILD_ROOT/cargo-home"
+          printf 'export LEASH_BUILD_ROOT=%q CARGO_TARGET_DIR=%q CARGO_HOME=%q CARGO_INCREMENTAL=0\n' \
+              "$BUILD_ROOT/$seat" "$BUILD_ROOT/$seat/target" "$BUILD_ROOT/cargo-home"
+          printf 'export PATH=%q:"$PATH"\n' "$BUILD_ROOT/cargo-home/bin"
+      fi
+      printf 'export TRIAD_KICKOFF=%q TRIAD_SESSION=%q\n' "$TRIAD_HOME/run/$seat.kickoff" "$SESSION"
+      printf 'export PATH=%q:"$PATH"\n' "$(dirname "$(command -v "$executable")")"
+      printf '%s\n' "$command"
+      printf 'printf "\\n[triad] the %s agent exited. This shell is in its worktree; rerun with: bash %s\\n"\nexec "${SHELL:-/bin/sh}"\n' "$seat" "$TRIAD_HOME/run/$seat.sh"
+    } >"$TRIAD_HOME/run/$seat.sh"
+    chmod +x "$TRIAD_HOME/run/$seat.sh"
+}
+cmd_replace() {
+    local seat=${1:-} runner=${2:-} model=${3:-} tmp
+    case "$seat" in claude|codex|agy) ;; fable) die "Fable is the fixed architect" ;; *) die "choose a working seat: claude, codex or agy" ;; esac
+    [ "$(my_seat)" = operator ] || die "replace is an operator command"
+    [ "$#" -ge 2 ] && [ "$#" -le 3 ] || die "usage: triad replace SEAT RUNNER [MODEL] or triad replace SEAT --exec /path/to/launcher"
+    case "$runner" in
+        claude|codex|agy) have "$runner" || die "$runner is unavailable"
+            [[ -z $model || $model =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$ ]] || die "invalid model name" ;;
+        --exec) [[ $model == /* && $model != *$'\n'* && $model != *$'\t'* && -f $model && -x $model ]] || die "supply an executable absolute path inside the guest"
+            runner=$model; model="" ;;
+        *) die "choose claude, codex, agy or --exec" ;;
+    esac
+    resolve_models
+    mkdir -p "$TRIAD_HOME/runners"
+    lock
+    trap unlock EXIT
+    tmp=$(mktemp "$TRIAD_HOME/runners/.profile.XXXXXX")
+    printf '%s\t%s\n' "$runner" "$model" >"$tmp"; mv "$tmp" "$TRIAD_HOME/runners/$seat"
+    if [ -d "$BOARD/bids/$seat" ]; then
+        local archive; archive=$(mktemp -d "$BOARD/bids/.previous.XXXXXX")
+        mv "$BOARD/bids/$seat" "$archive/$seat"
+    fi
+    if tmux has-session -t "$SESSION" 2>/dev/null; then
+        [ -d "$WT/$seat" ] || die "missing seat worktree"
+        RESUME=0 write_runner "$seat" "${AUTONOMY:-guarded}"
+        if pane_alive "$seat"; then
+            tmux respawn-pane -k -t "$(pane_of "$seat")" -c "$WT/$seat" "bash $(printf '%q' "$TRIAD_HOME/run/$seat.sh")"
+        else
+            tmux new-window -d -t "$SESSION" -n "$seat" -c "$WT/$seat" "bash $(printf '%q' "$TRIAD_HOME/run/$seat.sh")"
+        fi
+    fi
+    rm -f "$BOARD/watch/$seat.hold" "$BOARD/watch/$seat.sum"
+    log_event runner "$seat now uses $runner ${model:-}"
+    printf '%s now uses %s %s\n' "$seat" "$runner" "$model"
 }
 start_seats() {
     # Make this milestone's branch and one worktree a seat from the one branch everything came back
@@ -773,29 +896,13 @@ start_seats() {
             if git -C "$REPO" rev-parse -q --verify "refs/heads/agent/$seat/$m" >/dev/null; then git -C "$REPO" worktree add -q "$WT/$seat" "agent/$seat/$m"
             else git -C "$REPO" worktree add -q -b "agent/$seat/$m" "$WT/$seat" "milestone/$m"; fi
         fi
-        kickoff_text "$seat" "$(harness_name "$seat")" "$(model_of "$seat")" >"$TRIAD_HOME/run/$seat.kickoff"
-        { printf '#!/usr/bin/env bash\ncd %q || exit 1\n' "$WT/$seat"
-          printf 'export TRIAD_SEAT=%q TRIAD_HOME=%q TRIAD_AUTONOMY=%q PATH=%q:"$PATH"\n' "$seat" "$TRIAD_HOME" "$autonomy" "$TRIAD_HOME/bin"
-          # Every commit is the operator's: the repository's own Git identity is used as it is, and no
-          # other is set here. Commit times are UTC, not the operator's zone.
-          printf 'export TZ=UTC\nunset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL\n'
-          if [ -n "${BUILD_ROOT:-}" ]; then
-              # The local disk is short: compiler output and the package cache live elsewhere. No
-              # incremental compilation, which writes thousands of small files a crate.
-              mkdir -p "$BUILD_ROOT/$seat/target" "$BUILD_ROOT/cargo-home"
-              printf 'export LEASH_BUILD_ROOT=%q CARGO_TARGET_DIR=%q CARGO_HOME=%q CARGO_INCREMENTAL=0\n' \
-                  "$BUILD_ROOT/$seat" "$BUILD_ROOT/$seat/target" "$BUILD_ROOT/cargo-home"
-              printf 'export PATH=%q:"$PATH"\n' "$BUILD_ROOT/cargo-home/bin"
-          fi
-          printf '%s\n' "$(seat_command "$seat" "$autonomy")"
-          printf 'printf "\\n[triad] the %s agent exited. This shell is in its worktree; rerun with: bash %s\\n"\nexec "${SHELL:-/bin/sh}"\n' "$seat" "$TRIAD_HOME/run/$seat.sh"
-        } >"$TRIAD_HOME/run/$seat.sh"
-        chmod +x "$TRIAD_HOME/run/$seat.sh"
+        write_runner "$seat" "$autonomy"
     done
     [ "${TRIAD_DRY_START:-0}" != 1 ] || return 0          # tests: make branches and worktrees, start no agent
     if ! tmux has-session -t "$SESSION" 2>/dev/null; then
-        tmux new-session -d -s "$SESSION" -n operator -c "$REPO" "TRIAD_HOME=$(printf '%q' "$TRIAD_HOME") $(printf '%q' "$SELF_DIR/triad") log -f"
-        [ "${WATCH:-1}" = 0 ] || tmux new-window -d -t "$SESSION" -n watch -c "$REPO" "TRIAD_HOME=$(printf '%q' "$TRIAD_HOME") $(printf '%q' "$SELF_DIR/triad") watch"
+        tmux new-session -d -s "$SESSION" -n operator -c "$REPO" "TRIAD_SESSION=$(printf '%q' "$SESSION") TRIAD_HOME=$(printf '%q' "$TRIAD_HOME") $(printf '%q' "$SELF_DIR/triad") log -f"
+        tmux split-window -v -l 5 -t "$SESSION:operator" -c "$REPO" "TRIAD_SESSION=$(printf '%q' "$SESSION") TRIAD_HOME=$(printf '%q' "$TRIAD_HOME") $(printf '%q' "$SELF_DIR/triad") operator"
+        [ "${WATCH:-1}" = 0 ] || tmux new-window -d -t "$SESSION" -n watch -c "$REPO" "TRIAD_SESSION=$(printf '%q' "$SESSION") TRIAD_HOME=$(printf '%q' "$TRIAD_HOME") $(printf '%q' "$SELF_DIR/triad") watch"
     fi
     for seat in $seats; do
         pane_alive "$seat" || tmux new-window -d -t "$SESSION" -n "$seat" -c "$WT/$seat" "bash $(printf '%q' "$TRIAD_HOME/run/$seat.sh")"
@@ -815,10 +922,14 @@ cmd_up() {
         esac
     done
     autonomy_flags claude "$autonomy" >/dev/null
-    for need in git tmux python3 claude codex agy; do have "$need" || die "$need is not on PATH"; done
+    for need in git tmux python3; do have "$need" || die "$need is not on PATH"; done
     [ -n "$(git -C "$REPO" config user.email)" ] || die "this repository has no Git identity. Every commit is the operator's: set user.name and user.email in it first"
-    resolve_models
     local seats="$SEATS"; [ "$architect" = 1 ] && seats="$SEATS fable"
+    for seat in $seats; do
+        seat_profile "$seat"; need=$RUNNER; [ "$need" != fable ] || need=claude
+        have "$need" || die "$need is not on PATH"
+    done
+    resolve_models
     free=$(free_mb "$HOME")
     printf 'repository  %s%s\nworktrees   %s\nboard       %s\nautonomy    %s\nbuilds      %s\nfree here   %s MiB\n\n' "$REPO" "$(is_public_repo && printf '  (public: hooks and the private denylist are required)')" "$WT" "$BOARD" "$autonomy" "${build_root:-in each worktree}" "${free:-?}"
     cmd_models; printf '\n'
@@ -866,10 +977,15 @@ triad: start and coordinate the three agents that build Leash (protocol: design/
     seed NEW-DIRECTORY         make the clean first commit of the public repository there; pushes nothing
     baseline [--yes]           private repositories only: record the working tree as the branch triad/baseline
     say SEAT|all "text"        inbox
+    replace SEAT RUNNER [MODEL]    replace one live worker or set its next launch
+    replace SEAT --exec PATH       use an executable on the agent host
+    availability SEAT ready|quota|paused
+    operator                   broadcast prompt
 
   for every seat
     inbox [--peek]             say SEAT|all|operator "text"
     tasks [mN]                 task add mN A|B|C "title"
+    bid ID                     register interest in a bounded milestone task
     claim ID                   done ID "evidence"          release ID
     next                       what to do now; run it whenever you finish something
     reviewer SEAT mN           who reviews SEAT in milestone N
@@ -898,7 +1014,8 @@ main() {
         up) cmd_up "$@" ;; down) cmd_down ;; attach) exec tmux attach -t "$SESSION" ;;
         seed) cmd_seed "$@" ;; roll) cmd_roll "$@" ;;
         baseline) make_baseline "$([ "${1:-}" = --yes ] && echo yes || echo ask)" ;;
-        status) cmd_status ;; log) cmd_log "$@" ;; watch) cmd_watch ;; models) cmd_models ;;
+        status) cmd_status ;; log) cmd_log "$@" ;; watch) cmd_watch "$@" ;; models) cmd_models ;;
+        operator) cmd_operator ;; replace) cmd_replace "$@" ;; bid) cmd_bid "$@" ;; availability) cmd_availability "$@" ;;
         say) cmd_say "$@" ;; inbox) cmd_inbox "$@" ;;
         tasks) cmd_tasks "$@" ;; task) cmd_task "$@" ;; claim) cmd_claim "$@" ;; release) cmd_release "$@" ;; done) cmd_done "$@" ;;
         next) cmd_next ;; reviewer) cmd_reviewer "$@" ;; review) cmd_review "$@" ;;
