@@ -173,6 +173,13 @@ pub fn clock_s(epoch_s: i64, utc_offset_s: i64) -> String {
     )
 }
 
+/// A timestamp's whole seconds since the epoch. The Live API carries times as the model's
+/// timestamps; the screens compare them against buckets and the view's clock in seconds.
+pub fn when_s(at: &str) -> Result<i64, String> {
+    let at: Timestamp = at.parse().map_err(|_| format!("`{at}` is not a time"))?;
+    Ok(at.unix_micros().div_euclid(1_000_000))
+}
+
 /// The clock to the minute: `14:31`, for an axis label.
 pub fn clock_minute(epoch_s: i64, utc_offset_s: i64) -> String {
     let of_day = (epoch_s + utc_offset_s).rem_euclid(86_400);

@@ -492,7 +492,7 @@ fn neighbour_row(
         .parse::<Kind>()
         .map_err(|error| error.to_string())?;
     let mark = mark_of(kind);
-    let delta = int(entry, "at_s")? - bucket_start_s;
+    let delta = super::when_s(text(entry, "at")?)? - bucket_start_s;
     let when = if delta < 0 {
         format!("−{} s", -delta)
     } else {
@@ -724,11 +724,11 @@ mod tests {
     }
 
     fn sample_moment() -> Value {
-        let entry = |agent: &str, kind: &str, summary: &str, at_s: i64| {
+        let entry = |agent: &str, kind: &str, summary: &str, at: &str| {
             Value::record([
                 ("agent", Value::text(agent)),
                 ("record", Value::text("rc_1")),
-                ("at_s", Value::Int(at_s)),
+                ("at", Value::text(at)),
                 ("kind", Value::text(kind)),
                 ("grade", Value::text("signed")),
                 (
@@ -749,7 +749,12 @@ mod tests {
             ),
             (
                 "previous",
-                entry("ag_vesper", "prose", "before this", 1_796_135_433),
+                entry(
+                    "ag_vesper",
+                    "prose",
+                    "before this",
+                    "2026-12-01T14:30:33.000000Z",
+                ),
             ),
             (
                 "rows",
@@ -757,7 +762,7 @@ mod tests {
                     "ag_rook",
                     "fs.observation",
                     "Edit",
-                    1_796_135_461,
+                    "2026-12-01T14:31:01.000000Z",
                 )]),
             ),
             ("next", Value::Null),

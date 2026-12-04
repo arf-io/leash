@@ -81,9 +81,9 @@
      "summary": {"text": "2 ahead · 1 file uncommitted", "more": false}, "grade": "signed", "turn": "tn_12", "call": null, "tool_result": null}}
   ]},
   "sessions": {"total": 3, "before": 0, "rows": [
-   {"key": "se_9f21c3d0", "row": {"started_s": 1796112720, "ended_s": 1796118540, "turns": 142, "state": "done", "model": "opus-5.5"}},
-   {"key": "se_b0dd4a77", "row": {"started_s": 1796123580, "ended_s": 1796130300, "turns": 96, "state": "done", "model": "opus-5.5"}},
-   {"key": "se_3e1a148a", "row": {"started_s": 1796133060, "ended_s": null, "turns": 12, "state": "working", "model": "opus-5.5"}}
+   {"key": "se_9f21c3d0", "row": {"started": "2026-12-01T08:12:00.000000Z", "ended": "2026-12-01T09:49:00.000000Z", "turns": 142, "state": "done", "model": "opus-5.5"}},
+   {"key": "se_b0dd4a77", "row": {"started": "2026-12-01T11:13:00.000000Z", "ended": "2026-12-01T13:05:00.000000Z", "turns": 96, "state": "done", "model": "opus-5.5"}},
+   {"key": "se_3e1a148a", "row": {"started": "2026-12-01T13:51:00.000000Z", "ended": null, "turns": 12, "state": "working", "model": "opus-5.5"}}
   ]},
   "terminal": {"total": 4, "before": 0, "rows": [
    {"key": "t1", "row": {"text": "● Update(crates/ledger/src/append.rs)"}},

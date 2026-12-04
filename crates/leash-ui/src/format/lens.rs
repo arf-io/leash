@@ -50,53 +50,61 @@ fn lens_title(kind: &Value, view: &View<'_>) -> Result<Formatted, String> {
     })))
 }
 
-/// The head: what the call was, who made it, when and how it went, what it touched.
-fn lens_head(detail: &Value, _: &View<'_>) -> Result<Formatted, String> {
+/// The head: what the record is and when, from the typed RecordDetail; and who made it,
+/// how it went and what it touched, where a richer source carries those. M0's detail has
+/// only the record's own fields; the rest arrive with the M1 projections, and a head
+/// without them says less rather than refusing.
+fn lens_head(detail: &Value, view: &View<'_>) -> Result<Formatted, String> {
     let kind: Kind = text(detail, "kind")?
         .parse::<Kind>()
         .map_err(|error| error.to_string())?;
     let mark = mark_of(kind);
-    let agent = detail
+    let offset = match view.get("utc_offset_s") {
+        Some(Value::Int(offset)) => *offset,
+        _ => 0,
+    };
+    let when = clock_s(super::when_s(text(detail, "at")?)?, offset);
+    let what = match detail.at(&["tool"]) {
+        Some(Value::Text(tool)) => tool.to_string(),
+        _ => text(detail, "kind")?.replace('.', " "),
+    };
+    let mut first = vec![Segment::ink(
+        &format!("{} {}", mark.mark(), what),
+        ink(mark.ink(&P)),
+    )];
+    if let Some(agent) = detail
         .at(&["agent"])
-        .ok_or_else(|| "the detail names no `agent`".to_string())?;
-    let who = identity(agent)?;
-    let offset = 0; // the head shows the record's own clock; the view offset comes with it
-    let when = clock_s(int(detail, "at_s")?, offset);
-    Ok(Formatted::Lines(vec![
-        vec![
-            Segment::ink(
-                &format!("{} {}", mark.mark(), text(detail, "tool")?),
-                ink(mark.ink(&P)),
-            ),
-            Segment::ink("  by ", ink(P.dim)),
-            Segment::ink(
-                &format!("{} {}", who.sigil, text(agent, "name")?),
-                ink(who.hue),
-            ),
-        ],
-        vec![Segment::ink(
-            &format!(
-                "{when} · {} · exit {}",
-                duration(int(detail, "duration_ms")?),
-                text(detail, "exit")?
-            ),
-            ink(P.dim),
-        )],
-        vec![Segment::ink(
-            &fit(text(detail, "target")?, 40),
-            ink(P.bright),
-        )],
-        vec![Segment::ink(
-            &format!(
-                "+{} −{}   v{} → v{}",
-                int(detail, "added")?,
-                int(detail, "removed")?,
-                int(detail, "version_before")?,
-                int(detail, "version_after")?
-            ),
-            ink(P.mint),
-        )],
-    ]))
+        .filter(|value| !matches!(value, Value::Null))
+    {
+        let who = identity(agent)?;
+        first.push(Segment::ink("  by ", ink(P.dim)));
+        first.push(Segment::ink(
+            &format!("{} {}", who.sigil, text(agent, "name")?),
+            ink(who.hue),
+        ));
+    }
+    let mut second = when;
+    if let Some(Value::Int(ms)) = detail.at(&["duration_ms"]) {
+        second.push_str(&format!(" · {}", duration(*ms)));
+    }
+    if let Some(Value::Text(exit)) = detail.at(&["exit"]) {
+        second.push_str(&format!(" · exit {exit}"));
+    }
+    let mut out = vec![first, vec![Segment::ink(&second, ink(P.dim))]];
+    if let Some(Value::Text(target)) = detail.at(&["target"]) {
+        out.push(vec![Segment::ink(&fit(target, 40), ink(P.bright))]);
+    }
+    if let Some(Value::Int(added)) = detail.at(&["added"]) {
+        let mut counts = format!("+{added} −{}", int(detail, "removed")?);
+        if let (Some(Value::Int(before)), Some(Value::Int(after))) = (
+            detail.at(&["version_before"]),
+            detail.at(&["version_after"]),
+        ) {
+            counts.push_str(&format!("   v{before} → v{after}"));
+        }
+        out.push(vec![Segment::ink(&counts, ink(P.mint))]);
+    }
+    Ok(Formatted::Lines(out))
 }
 
 /// Every file the call changed, each with what happened and how sure Leash is of it.
@@ -273,6 +281,24 @@ mod tests {
         assert!(
             lens_title(&Value::text("sorcery"), &view).is_err(),
             "a kind the model lacks is refused, not drawn"
+        );
+    }
+
+    #[test]
+    fn a_lean_record_detail_still_heads_the_lens() {
+        // M0's daemon serves RecordDetail with only the record's own fields; the head
+        // says less rather than refusing, and shows nothing it was not given.
+        let store = Store::new();
+        let detail = Value::record([
+            ("record", Value::text("rc_084415")),
+            ("at", Value::text("2026-12-01T14:31:07.000000Z")),
+            ("kind", Value::text("tool.call")),
+            ("grade", Value::text("signed")),
+        ]);
+        let text = text_of(lens_head(&detail, &View::of(&store)));
+        assert_eq!(
+            text.lines().collect::<Vec<_>>(),
+            ["ƒ tool call", "14:31:07"]
         );
     }
 

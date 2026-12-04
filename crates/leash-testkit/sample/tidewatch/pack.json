@@ -573,7 +573,7 @@
     "previous": {
      "agent": "ag_kepler",
      "record": "rc_084411",
-     "at_s": 1796135433,
+     "at": "2026-12-01T14:30:33.000000Z",
      "kind": "prose",
      "grade": "held",
      "summary": {
@@ -587,7 +587,7 @@
      {
       "agent": "ag_rook",
       "record": "rc_084415",
-      "at_s": 1796135461,
+      "at": "2026-12-01T14:31:01.000000Z",
       "kind": "fs.observation",
       "grade": "signed",
       "summary": {
@@ -606,7 +606,7 @@
      {
       "agent": "ag_vesper",
       "record": "rc_084416",
-      "at_s": 1796135463,
+      "at": "2026-12-01T14:31:03.000000Z",
       "kind": "fs.observation",
       "grade": "signed",
       "summary": {
@@ -626,7 +626,7 @@
     "next": {
      "agent": "ag_juno",
      "record": "rc_084420",
-     "at_s": 1796135486,
+     "at": "2026-12-01T14:31:26.000000Z",
      "kind": "shell",
      "grade": "held",
      "summary": {
@@ -649,13 +649,14 @@
   "detail": {
    "single": {
     "kind": "tool.call",
+    "grade": "signed",
     "tool": "Edit",
     "agent": {
      "name": "rook",
      "ordinal": 0,
      "role": "implementer"
     },
-    "at_s": 1796135467,
+    "at": "2026-12-01T14:31:07.000000Z",
     "duration_ms": 412,
     "exit": "ok",
     "target": "crates/ledger/src/append.rs",

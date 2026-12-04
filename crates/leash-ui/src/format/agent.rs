@@ -231,12 +231,12 @@ fn sessions_head(sessions: &Value, view: &View<'_>) -> Result<Formatted, String>
 fn sess_cell(session: &Value, view: &View<'_>) -> Result<Formatted, String> {
     let state = text(session, "state")?;
     let state_ink = state_ink(state)?;
-    let live = matches!(session.at(&["ended_s"]), None | Some(Value::Null));
+    let live = matches!(session.at(&["ended"]), None | Some(Value::Null));
     let offset = match view.get("utc_offset_s") {
         Some(Value::Int(offset)) => *offset,
         _ => 0,
     };
-    let of_day = super::clock_s(int(session, "started_s")?, offset);
+    let of_day = super::clock_s(super::when_s(text(session, "started")?)?, offset);
     Ok(Formatted::Lines(vec![vec![
         Segment::ink(if live { "● " } else { "▪ " }, ink(state_ink)),
         Segment::ink(&of_day[..5], ink(if live { P.text } else { P.dim })),
