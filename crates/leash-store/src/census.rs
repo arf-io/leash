@@ -76,17 +76,28 @@ pub fn legacy(db: &Connection) -> Result<Census, CensusError> {
     })? {
         census.sessions.insert(session?);
     }
-    let last: i64 = db.query_row("select coalesce(max(n), 0) from events", [], |r| r.get(0))?;
+    // The key to count up to, read before counting begins. A writer that commits after this is
+    // left for the next census, so the counts match the sessions sampled just above.
+    let watermark: i64 =
+        db.query_row("select coalesce(max(n), 0) from events", [], |r| r.get(0))?;
+    count_events(db, watermark, &mut census)?;
+    Ok(census)
+}
+
+/// Count the event table up to `watermark`, in steps, so the write-ahead log can be folded in
+/// between. The final page is bounded by the captured maximum, not by `after + STEP`, so a record
+/// committed after the watermark was read is never counted against sessions sampled before it.
+fn count_events(db: &Connection, watermark: i64, census: &mut Census) -> Result<(), CensusError> {
     let mut named = BTreeSet::new();
     let mut after = 0;
-    while after < last {
-        // Each step is a statement of its own, so the write-ahead log can be folded in between.
+    while after < watermark {
+        let upper = (after + STEP).min(watermark);
         let mut step = db.prepare(
             "select coalesce(read_host, host), coalesce(harness, ''), coalesce(session, ''), kind, count(*)
              from events where n > ?1 and n <= ?2 group by 1, 2, 3, 4",
         )?;
         let counted = step
-            .query_map([after, after + STEP], |row| {
+            .query_map([after, upper], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
@@ -110,10 +121,10 @@ pub fn legacy(db: &Connection) -> Result<Census, CensusError> {
                 *census.unknown_kinds.entry(kind).or_default() += count;
             }
         }
-        after += STEP;
+        after = upper;
     }
     census.orphans = named.difference(&census.sessions).cloned().collect();
-    Ok(census)
+    Ok(())
 }
 
 /// What one machine's archive says about sessions: how many documents it holds for each session id.
@@ -140,38 +151,97 @@ pub fn catalogue(db: &mut postgres::Client) -> Result<Catalogue, CensusError> {
 /// Where each session's history is, per host and harness.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Reconciled {
-    /// (host, harness) to how many sessions are in both stores, and in the old store only.
-    pub rows: BTreeMap<(String, String), (u64, u64)>,
+    /// (host, harness) to how its old-store sessions line up with the archive.
+    pub rows: BTreeMap<(String, String), Match>,
     /// Sessions the archive holds and the old store never read, by machine.
     pub archive_only: BTreeMap<String, u64>,
 }
 
+/// How a host and harness's old-store sessions line up with the archive.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Match {
+    /// The archive holds this session's id on this very machine.
+    pub exact: u64,
+    /// The archive holds this session's id, but only on another machine. The old store's host and
+    /// the archive's machine are not yet known to be the same name, so this is a possible match,
+    /// not a held one: the importer must not treat it as already kept.
+    pub possible: u64,
+    /// No machine's archive holds this session's id.
+    pub old_only: u64,
+}
+
 /// Set the old store against the archive. A subagent's lines carry its parent's session id in the
-/// archive, so a session is matched by the part before the slash.
+/// archive, so a session is matched by the part before the slash. A bare id that appears only on a
+/// different machine is a possible match, not a held one, until evidence says the real host and
+/// machine names are the same thing.
 pub fn reconcile(legacy: &Census, archive: &Catalogue) -> Reconciled {
-    let held_ids: BTreeSet<&str> = archive.keys().map(|(_, id)| id.as_str()).collect();
-    let mut known: BTreeSet<&str> = BTreeSet::new();
+    // Which machines' archives hold each session id.
+    let mut machines: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (machine, id) in archive.keys() {
+        machines
+            .entry(id.as_str())
+            .or_default()
+            .insert(machine.as_str());
+    }
+    let mut matched: BTreeSet<&str> = BTreeSet::new();
     let mut out = Reconciled::default();
     for session in &legacy.sessions {
         let root = session.id.split('/').next().unwrap_or_default();
-        let held = held_ids.contains(root);
-        if held {
-            known.insert(root);
-        }
         let row = out
             .rows
             .entry((session.host.clone(), session.harness.clone()))
             .or_default();
-        if held {
-            row.0 += 1;
-        } else {
-            row.1 += 1;
+        match machines.get(root) {
+            Some(on) if on.contains(session.host.as_str()) => {
+                row.exact += 1;
+                matched.insert(root);
+            }
+            Some(_) => {
+                row.possible += 1;
+                matched.insert(root);
+            }
+            None => row.old_only += 1,
         }
     }
     for (machine, id) in archive.keys() {
-        if !known.contains(id.as_str()) {
+        if !matched.contains(id.as_str()) {
             *out.archive_only.entry(machine.clone()).or_default() += 1;
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A writer that commits after the watermark is read must not be counted: the final page is
+    /// bounded by the captured maximum, not by `after + STEP`. Reproduces the stale-watermark race
+    /// by capturing the maximum and then appending a newer row before the count runs.
+    #[test]
+    fn a_record_past_the_watermark_is_not_counted() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "create table events (n integer primary key, host text, read_host text, harness text,
+                                  session text, kind text);
+             insert into events (n, host, harness, session, kind) values (1, 'h', 'claude', 'a', 'text');",
+        )
+        .unwrap();
+        let watermark: i64 = db
+            .query_row("select coalesce(max(n), 0) from events", [], |r| r.get(0))
+            .unwrap();
+        // The writer commits a new row after the watermark was captured.
+        db.execute(
+            "insert into events (n, host, harness, session, kind) values (2, 'h', 'claude', 'a', 'text')",
+            [],
+        )
+        .unwrap();
+        let mut census = Census::default();
+        count_events(&db, watermark, &mut census).unwrap();
+        assert_eq!(
+            census.events.values().sum::<u64>(),
+            1,
+            "a row committed past the watermark was counted"
+        );
+    }
 }

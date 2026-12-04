@@ -1,6 +1,6 @@
 //! The old stores counted and set against each other, on stores made by hand.
 
-use leash_store::census::{catalogue, legacy, reconcile, CensusError, Session};
+use leash_store::census::{catalogue, legacy, reconcile, Catalogue, CensusError, Match, Session};
 use rusqlite::Connection;
 
 mod support;
@@ -112,8 +112,58 @@ fn the_archive_is_set_against_the_old_store() {
     ))
     .unwrap();
     let compared = reconcile(&census, &archive);
-    // A subagent's session is found by its parent's id.
-    assert_eq!(compared.rows[&("studio".into(), "claude".into())], (2, 0));
-    assert_eq!(compared.rows[&("studio".into(), "codex".into())], (0, 1));
+    // A subagent's session is found by its parent's id, and both are held on the very host that read
+    // them, so both are exact matches.
+    assert_eq!(
+        compared.rows[&("studio".into(), "claude".into())],
+        Match {
+            exact: 2,
+            possible: 0,
+            old_only: 0,
+        }
+    );
+    assert_eq!(
+        compared.rows[&("studio".into(), "codex".into())],
+        Match {
+            exact: 0,
+            possible: 0,
+            old_only: 1,
+        }
+    );
     assert_eq!(compared.archive_only["forge"], 1);
+}
+
+/// A bare session id the archive holds only on another machine is a possible match, not a held one,
+/// until the host and machine names are known to line up.
+#[test]
+fn a_bare_id_on_another_machine_is_only_a_possible_match() {
+    let mut archive = Catalogue::new();
+    // The archive keeps the `shared` session on studio alone.
+    archive.insert(("studio".into(), "shared".into()), 3);
+    let census = legacy(&old_store(
+        // Two machines read a session with the same id.
+        "('studio', 'studio', 'claude', 'shared'), ('forge', 'forge', 'claude', 'shared')",
+        "('studio', 'studio', 'claude', 'shared', 'input')",
+    ))
+    .unwrap();
+    let compared = reconcile(&census, &archive);
+    // Studio's copy is held where it was read; forge's is only possibly the same session.
+    assert_eq!(
+        compared.rows[&("studio".into(), "claude".into())],
+        Match {
+            exact: 1,
+            possible: 0,
+            old_only: 0,
+        }
+    );
+    assert_eq!(
+        compared.rows[&("forge".into(), "claude".into())],
+        Match {
+            exact: 0,
+            possible: 1,
+            old_only: 0,
+        }
+    );
+    // The old store read `shared`, so studio's archived copy is not archive-only.
+    assert!(compared.archive_only.is_empty());
 }
