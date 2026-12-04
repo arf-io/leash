@@ -197,6 +197,7 @@ fn lanes() -> Repeat {
             part("who", "text-effect", ". | lane_ident"),
             part("toks", "label", ".tokens | thousands"),
         ],
+        across: false,
     }
 }
 

@@ -253,6 +253,10 @@ pub struct Repeat {
     /// The name of the collection in the store.
     pub over: String,
     pub binds: Vec<PartBind>,
+    /// Whether the slots stand side by side: the document made `into` a row box, so
+    /// capacity is how many slot widths fit, not how many slot heights. The document owns
+    /// layout (rule 1); the map never says a direction.
+    pub across: bool,
 }
 
 impl Repeat {

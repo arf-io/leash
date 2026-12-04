@@ -66,8 +66,9 @@ pub struct Runtime {
     engine: Engine,
     /// The pack's name, as `expand` is asked for it.
     pack: Option<String>,
-    /// The rows each template says an instance has, used until a real slot can be measured.
+    /// The size each template says an instance has, used until a real slot can be measured.
     declared_rows: BTreeMap<String, usize>,
+    declared_columns: BTreeMap<String, usize>,
     /// What could not be shown in the frame last drawn.
     faults: Vec<EngineError>,
     /// The commands sent, when recording.
@@ -88,6 +89,7 @@ impl Runtime {
     /// Open a loaded screen in a fresh scene.
     pub fn open(screen: Screen, formatters: Formatters) -> Result<Runtime, RuntimeError> {
         let (mut pack, mut declared_rows) = (None, BTreeMap::new());
+        let mut declared_columns = BTreeMap::new();
         if let Some(text) = &screen.pack {
             let json: Json = serde_json::from_str(text)
                 .map_err(|error| RuntimeError::Pack(error.to_string()))?;
@@ -107,6 +109,11 @@ impl Runtime {
                 {
                     declared_rows.insert(name.to_string(), rows.max(1) as usize);
                 }
+                if let (Some(name), Some(columns)) =
+                    (component["name"].as_str(), component["size"][0].as_u64())
+                {
+                    declared_columns.insert(name.to_string(), columns.max(1) as usize);
+                }
             }
         }
         let document =
@@ -119,6 +126,7 @@ impl Runtime {
             engine: Engine::new(screen.map, formatters),
             pack,
             declared_rows,
+            declared_columns,
             faults: Vec::new(),
             recorded: None,
             unsettled: false,
@@ -185,6 +193,7 @@ impl Runtime {
                     host: RefCell::new(&mut self.host),
                     pack: self.pack.as_deref(),
                     declared_rows: &self.declared_rows,
+                    declared_columns: &self.declared_columns,
                 };
                 self.engine.evaluate(store, &scene, &scene)?
             };
@@ -216,6 +225,7 @@ struct Hosted<'a> {
     host: RefCell<&'a mut SceneHost>,
     pack: Option<&'a str>,
     declared_rows: &'a BTreeMap<String, usize>,
+    declared_columns: &'a BTreeMap<String, usize>,
 }
 
 impl Hosted<'_> {
@@ -272,11 +282,21 @@ impl Templates for Hosted<'_> {
 
 impl Layout for Hosted<'_> {
     fn capacity(&self, repeat: &Repeat) -> usize {
-        let Some((_, room)) = self.size_of(&repeat.into) else {
+        let Some((width, room)) = self.size_of(&repeat.into) else {
             return 0;
         };
-        // A slot that is laid out says how tall a slot is under the rules in force now. Before
-        // there is one, the template's declared size is the guess.
+        // A slot that is laid out says how big a slot is under the rules in force now.
+        // Before there is one, the template's declared size is the guess. Slots in a row
+        // box stand side by side, so there the slot's width is what counts.
+        if repeat.across {
+            let columns = self
+                .size_of(&repeat.slot(0))
+                .map(|(columns, _)| columns)
+                .filter(|columns| *columns > 0)
+                .or_else(|| self.declared_columns.get(&repeat.template).copied())
+                .unwrap_or(1);
+            return width / columns;
+        }
         let rows = self
             .size_of(&repeat.slot(0))
             .map(|(_, rows)| rows)

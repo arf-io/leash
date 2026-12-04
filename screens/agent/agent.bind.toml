@@ -18,6 +18,11 @@ ask = "AgentOverview"
 [query.ledger]
 ask = "LedgerHead"
 
+# The agent's sessions, oldest first, the live one at the right of the strip.
+[query.sessions]
+ask = "AgentSessions"
+window = "$sessions_window"
+
 # Three feeds side by side, each a window on one plane of the agent's records.
 [query.mind]
 ask = "Feed"
@@ -128,6 +133,23 @@ from = "agent.spend | spend_line"
 element = "who-grade"
 field = "text"
 from = "agent.records_by_grade | grade_counts"
+
+# ---- the session strip: the agent's sessions in sequence, one cell a session ------------------
+
+[[bind]]
+element = "sessions-head"
+field = "text"
+from = "sessions | sessions_head"
+
+[[repeat]]
+template = "sess"
+into = "sessions-row"
+over = "sessions"
+
+  [[repeat.bind]]
+  part = ""
+  field = "text"
+  from = ". | sess_cell"
 
 # ---- the feeds: each a block of lines that follows the newest ----------------------------------
 

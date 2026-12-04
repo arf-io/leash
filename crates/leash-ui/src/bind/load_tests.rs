@@ -9,6 +9,7 @@ const PACK_SCENE: &str = include_str!("../../../../screens/pack/pack.scene.json"
 const PACK_PACK: &str = include_str!("../../../../screens/pack/pack.pack.json");
 const PACK_MAP: &str = include_str!("../../../../screens/pack/pack.bind.toml");
 const AGENT_SCENE: &str = include_str!("../../../../screens/agent/agent.scene.json");
+const AGENT_PACK: &str = include_str!("../../../../screens/agent/agent.pack.json");
 const AGENT_MAP: &str = include_str!("../../../../screens/agent/agent.bind.toml");
 
 /// Formatters by the names the maps in these tests use. What they give does not matter here.
@@ -32,6 +33,8 @@ fn formatters() -> Formatters {
         "lens_procs",
         "lens_cause",
         "lens_proof",
+        "sessions_head",
+        "sess_cell",
         "lane_bar",
         "lane_ident",
         "lane_runs",
@@ -266,8 +269,8 @@ fn the_pack_screen_as_committed_loads() {
 
 #[test]
 fn the_agent_screen_as_committed_loads() {
-    let screen =
-        Screen::load(AGENT_SCENE, None, AGENT_MAP, &formatters()).unwrap_or_else(|faults| {
+    let screen = Screen::load(AGENT_SCENE, Some(AGENT_PACK), AGENT_MAP, &formatters())
+        .unwrap_or_else(|faults| {
             panic!(
                 "screens/agent does not load:\n{}",
                 faults
@@ -278,9 +281,17 @@ fn the_agent_screen_as_committed_loads() {
             )
         });
     assert_eq!(screen.size, (160, 48));
-    assert!(
-        screen.pack.is_none() && screen.map.repeats.is_empty(),
-        "the Agent screen has no lists of templates"
+    // The session strip is the screen's one list: a horizontal repeat, because the
+    // document made its box a row.
+    let strip = &screen.map.repeats[0];
+    assert_eq!(
+        (
+            strip.template.as_str(),
+            strip.into.as_str(),
+            strip.over.as_str(),
+            strip.across
+        ),
+        ("sess", "sessions-row", "sessions", true)
     );
     let blocks: Vec<(&str, &str, Follow)> = screen
         .map

@@ -25,6 +25,8 @@ pub fn add_to(formatters: &mut Formatters) {
     formatters.add("context_line", context_line);
     formatters.add("spend_line", spend_line);
     formatters.add("grade_counts", grade_counts);
+    formatters.add("sessions_head", sessions_head);
+    formatters.add("sess_cell", sess_cell);
     formatters.add("mind_filter", mind_filter);
     formatters.add("hands_filter", hands_filter);
     formatters.add("world_filter", world_filter);
@@ -208,6 +210,40 @@ fn grade_counts(counts: &Value, _: &View<'_>) -> Result<Formatted, String> {
 
 /// The line over a feed: how many records it has, then the kinds it shows. Filters are fixed
 /// in this milestone; the kinds named are the ones the feed holds.
+/// `SESSIONS  3`, or `SESSIONS  2 of 7` when the strip shows fewer than there are
+/// (rule 15): a strip that is cut is never read as the whole history.
+fn sessions_head(sessions: &Value, view: &View<'_>) -> Result<Formatted, String> {
+    let total = int(sessions, "total")?;
+    let shown = view
+        .shown("sessions")
+        .and_then(|shown| i64::try_from(shown).ok())
+        .unwrap_or(total);
+    let text = if shown < total {
+        format!("SESSIONS  {shown} of {total}")
+    } else {
+        format!("SESSIONS  {total}")
+    };
+    lines(vec![vec![Segment::ink(&text, ink(P.faint))]])
+}
+
+/// One session of the strip: its state's mark in that state's ink, when it started on the
+/// operator's clock, how many turns it ran. A session still running wears the full mark.
+fn sess_cell(session: &Value, view: &View<'_>) -> Result<Formatted, String> {
+    let state = text(session, "state")?;
+    let state_ink = state_ink(state)?;
+    let live = matches!(session.at(&["ended_s"]), None | Some(Value::Null));
+    let offset = match view.get("utc_offset_s") {
+        Some(Value::Int(offset)) => *offset,
+        _ => 0,
+    };
+    let of_day = super::clock_s(int(session, "started_s")?, offset);
+    Ok(Formatted::Lines(vec![vec![
+        Segment::ink(if live { "● " } else { "▪ " }, ink(state_ink)),
+        Segment::ink(&of_day[..5], ink(if live { P.text } else { P.dim })),
+        Segment::ink(&format!(" · {} turns", int(session, "turns")?), ink(P.dim)),
+    ]]))
+}
+
 fn filter_line(counts: &Value, shows: &str) -> Result<Formatted, String> {
     let total = int(counts, "total")?;
     let records = if total == 1 { "record" } else { "records" };

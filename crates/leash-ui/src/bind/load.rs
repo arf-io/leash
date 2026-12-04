@@ -151,10 +151,11 @@ impl Screen {
             })
         };
 
-        // The document: its size, its steps and the op of every element.
+        // The document: its size, its steps, the op of every element, and each box's kind.
         let mut size = (0, 0);
         let mut steps = Vec::new();
         let mut elements: BTreeMap<String, String> = BTreeMap::new();
+        let mut box_kinds: BTreeMap<String, String> = BTreeMap::new();
         match serde_json::from_str::<Json>(document) {
             Err(error) => fault("the document", format!("is not JSON: {error}")),
             Ok(json) => {
@@ -181,6 +182,13 @@ impl Screen {
                                 elements
                                     .entry(id.to_string())
                                     .or_insert_with(|| op.to_string());
+                                if op == "box" {
+                                    if let Some(kind) = step["kind"].as_str() {
+                                        box_kinds
+                                            .entry(id.to_string())
+                                            .or_insert_with(|| kind.to_string());
+                                    }
+                                }
                             }
                         }
                         steps = found.clone();
@@ -366,12 +374,16 @@ impl Screen {
                     entry.over
                 ));
             }
+            let mut across = false;
             match elements.get(&entry.into).map(String::as_str) {
                 None => fault(format!(
                     "goes into `{}`, which the document does not have",
                     entry.into
                 )),
-                Some("box") => {}
+                // The document owns layout: a row box stands its slots side by side.
+                Some("box") => {
+                    across = box_kinds.get(&entry.into).map(String::as_str) == Some("row")
+                }
                 Some(op) => fault(format!(
                     "goes into `{}`, which is a {op}; slots are the children of a box",
                     entry.into
@@ -427,6 +439,7 @@ impl Screen {
                 into: entry.into.clone(),
                 over: entry.over.clone(),
                 binds,
+                across,
             });
         }
         for (index, entry) in file.text.iter().enumerate() {

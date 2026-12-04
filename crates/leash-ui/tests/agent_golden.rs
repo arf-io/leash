@@ -19,6 +19,7 @@ use leash_ui::store::{Change, SortKey, Store, Value};
 use serde_json::Value as Json;
 
 const SCENE: &str = include_str!("../../../screens/agent/agent.scene.json");
+const PACK: &str = include_str!("../../../screens/agent/agent.pack.json");
 const MAP: &str = include_str!("../../../screens/agent/agent.bind.toml");
 const SAMPLE: &str = include_str!("../../leash-testkit/sample/tidewatch/agent.json");
 const PACK_SAMPLE: &str = include_str!("../../leash-testkit/sample/tidewatch/pack.json");
@@ -113,7 +114,7 @@ fn goldens() -> Goldens {
 }
 
 fn open() -> Runtime {
-    let screen = Screen::load(SCENE, None, MAP, &format::all()).unwrap_or_else(|faults| {
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).unwrap_or_else(|faults| {
         panic!(
             "screens/agent does not load:\n{}",
             faults
