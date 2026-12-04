@@ -86,7 +86,10 @@ Rules to hold to:
 2. **A repeat fills slots; it does not make an element a key.** The template is placed once
    a slot (`lane-0`, `lane-1`, …) and each slot shows the row at that position of the
    window. Only the fields that differ from what the slot last showed are sent, so a row
-   that stays put sends nothing and a list is never rebuilt to change one row.
+   that stays put sends nothing and a list is never rebuilt to change one row. A repeat
+   lies down when the document makes the slots' box a row — the Agent screen's session
+   strip — and capacity then counts slot widths; the direction is the document's, never
+   the map's (rule 1).
 3. **Arrival is state, not history.** When a row arrived is kept by key in the store's view
    state and written as the effect's start time. A row that only changed slot is written
    settled. The frame is then a function of store state and scene time (INV-23), and a
@@ -107,15 +110,22 @@ Rules to hold to:
    reloaded document is rebuilt from (document, store, view, time).
 10. **What the daemon does not record yet is shown as that.** The store holds "not
     recorded" as its own kind of entry, and a panel bound to one says so; it is never
-    drawn as empty.
+    drawn as empty. Where several bindings of one panel read one unrecorded query, one
+    carries the phrase and the others are marked `gap = "quiet"` in the map, so it stands
+    once a panel.
 11. **A formatter reads its value and the view, and nothing else.** The view is the single
     values the front end keeps in the store under names that begin with `$` (what is
     selected, where the cursor stands, the window a list was asked for), and how many rows
     each list shows. Whatever is formatted is formatted again when the view changes, which
-    is as rare as the operator's keys.
+    is as rare as the operator's keys. Through the view a formatter may also read one row
+    of another collection by its key — the lane an agent id names, for a hold or a Moment
+    entry — and a binding whose formatter does so lists that collection in `reads`, scalar
+    bindings and text blocks alike, so it is formatted again when that collection changes.
 12. **A row formatter is told the width of its block.** The width of a panel is layout,
     which the document owns; without it a formatter can neither wrap prose nor fit a path,
-    and the text is cut mid-word at the panel's edge.
+    and the text is cut mid-word at the panel's edge. A width is cells by the SDK's own
+    measure, never a count of characters: an ideograph is two cells, a combining mark none
+    of its own, and a cluster of many scalars one glyph (`host::text_cells`).
 13. **A path that leads nowhere is an error, not a blank.** A value that has arrived has
     every field its row type has; one that is absent is null. So a `from` that finds
     nothing in it is a mistake in the map, and drawing it blank would hide the mistake.
