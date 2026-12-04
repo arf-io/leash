@@ -598,3 +598,28 @@ fn a_sum_of_many_large_usage_reports_saturates_and_never_rolls_back() {
     );
     assert_eq!(day_tokens, i64::MAX, "the UTC day's tokens must saturate");
 }
+
+/// A store whose projections were built before this schema must rebuild them when it is opened, not
+/// leave the next valid append to fail against a function the old schema lacked (SQLSTATE 42883).
+#[test]
+fn a_store_with_older_views_is_brought_up_to_date_before_an_append() {
+    let db = Database::new();
+    // Open once so the views exist at the current schema.
+    Store::open(&db.url()).unwrap();
+    // Make the views look as they did before leash_view.held existed: an older version, no function.
+    let mut client = db.client();
+    client
+        .batch_execute(
+            "update leash_view.version set version = 1; drop function leash_view.held(numeric);",
+        )
+        .unwrap();
+    // Opening again must notice the older version and rebuild the views to the current schema,
+    let mut store = Store::open(&db.url()).unwrap();
+    // so a valid append whose projection totals usage no longer meets a missing function.
+    store.append(&[usage("a", 1, "u1", 10, 0.5)]).unwrap();
+    let version: i32 = client
+        .query_one("select version from leash_view.version", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(version, 2, "the views were not brought up to date");
+}

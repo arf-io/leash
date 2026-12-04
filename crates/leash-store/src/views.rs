@@ -14,8 +14,9 @@ use sha2::{Digest, Sha256};
 use crate::store::StoreError;
 
 const SCHEMA: &str = include_str!("views.sql");
-/// Raised when a view changes, so a store that holds older ones rebuilds them.
-pub(crate) const VERSION: i32 = 1;
+/// Raised when a view changes, so a store that holds older ones rebuilds them. 2 added
+/// `leash_view.held` and the saturating totals that use it.
+pub(crate) const VERSION: i32 = 2;
 
 /// The views' version, or `None` where there are none.
 pub(crate) fn version(tx: &mut Transaction) -> Result<Option<i32>, StoreError> {
