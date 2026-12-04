@@ -14,6 +14,7 @@ Start with the pictures, then the specification.
 | [FLOWS](FLOWS.md) | Data flow, screen flow and user flows, as diagrams |
 | [MILESTONES](MILESTONES.md) | Ten milestones, each complete, with what must be shown at its gate |
 | [TRIAD](TRIAD.md) | How the three agents build it: seats, rotation, review, escalation, gates |
+| [REMOTE-AGENTS](REMOTE-AGENTS.md) | Launch the team or an individual agent, broadcast, hand off a branch and manage idle seats |
 | [PUBLIC](PUBLIC.md) | Building in public with nothing private in it: the seed, the checks, what to do when something gets out |
 | [NOCTURNE-CONTRIBUTIONS](NOCTURNE-CONTRIBUTIONS.md) | What Leash needs from the SDK and gives back |
 | [ARCHITECT-NOTES](ARCHITECT-NOTES.md) | For the experience architect's seat: hosting Nocturne from Rust, the binding engine, golden frames, what the mocks taught |
