@@ -447,3 +447,51 @@ fn a_screen_given_too_few_passes_draws_what_it_has_and_says_it_has_not_settled()
         panic!("{failure}");
     }
 }
+
+#[test]
+fn a_notice_landing_after_the_documents_reveal_window_draws_at_once() {
+    // Seen live by codex on b42aa93: the lens's not-recorded notices seemed to take
+    // seconds to appear. The document's lens texts carry authored reveals (start about
+    // 1.5 s of scene time); a delta that lands after that window must draw settled on
+    // the very next frame, because an effect's reveal is a function of its fields and
+    // scene time, never of when the fields arrived (rule 3). If this holds, a late
+    // notice is the transport's timing, not the renderer's.
+    let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).expect("screens/pack loads");
+    let mut runtime = Runtime::open(screen, format::all()).expect("the Pack screen opens");
+    let mut store = Store::new();
+    let mut clock = ManualClock::new(0);
+    for time_us in [0u64, 2_000_000, 5_500_000] {
+        clock.set(time_us);
+        runtime
+            .frame(&store, &clock, (160, 48))
+            .expect("the frame is drawn");
+    }
+    store
+        .apply(&[
+            Change::NotRecorded {
+                name: name("effects"),
+                surface: name("FileEffects"),
+            },
+            Change::NotRecorded {
+                name: name("linked"),
+                surface: name("Linked"),
+            },
+        ])
+        .unwrap();
+    clock.set(5_600_000);
+    let drawn = runtime
+        .frame(&store, &clock, (160, 48))
+        .expect("the frame is drawn");
+    assert!(runtime.faults().is_empty(), "{:?}", runtime.faults());
+    let rows = Frame::from_dump(&drawn.to_dump_text())
+        .expect("the host's dump is a frame")
+        .text();
+    let notices = rows
+        .iter()
+        .filter(|row| row.contains("not recorded yet"))
+        .count();
+    assert_eq!(
+        notices, 2,
+        "one voice each for effects and linked, whole, on the first frame after they land"
+    );
+}
