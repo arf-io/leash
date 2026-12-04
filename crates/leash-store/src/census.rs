@@ -66,22 +66,33 @@ pub fn legacy(db: &Connection) -> Result<Census, CensusError> {
         }
     }
     let mut census = Census::default();
-    let mut rows = db.prepare("select coalesce(read_host, host), harness, id from sessions")?;
-    for session in rows.query_map([], |row| {
-        Ok(Session {
-            host: row.get(0)?,
-            harness: row.get(1)?,
-            id: row.get(2)?,
-        })
-    })? {
-        census.sessions.insert(session?);
-    }
-    // The key to count up to, read before counting begins. A writer that commits after this is
-    // left for the next census, so the counts match the sessions sampled just above.
-    let watermark: i64 =
-        db.query_row("select coalesce(max(n), 0) from events", [], |r| r.get(0))?;
+    let watermark = snapshot(db, &mut census.sessions)?;
     count_events(db, watermark, &mut census)?;
     Ok(census)
+}
+
+/// Read the session list and the key to count up to from one SQLite snapshot, so the two agree with
+/// each other: a session committed together with its first event between the reads is never counted
+/// as an orphan of a session that was missed. Returns the watermark. The paged event counts may run
+/// after the snapshot closes, because a row past the watermark has a larger key (SQLite keys only
+/// grow), so no later commit can slip in under the count.
+fn snapshot(db: &Connection, sessions: &mut BTreeSet<Session>) -> Result<i64, CensusError> {
+    let tx = db.unchecked_transaction()?;
+    {
+        let mut rows = tx.prepare("select coalesce(read_host, host), harness, id from sessions")?;
+        for session in rows.query_map([], |row| {
+            Ok(Session {
+                host: row.get(0)?,
+                harness: row.get(1)?,
+                id: row.get(2)?,
+            })
+        })? {
+            sessions.insert(session?);
+        }
+    }
+    let watermark: i64 =
+        tx.query_row("select coalesce(max(n), 0) from events", [], |r| r.get(0))?;
+    Ok(watermark)
 }
 
 /// Count the event table up to `watermark`, in steps, so the write-ahead log can be folded in
@@ -153,8 +164,12 @@ pub fn catalogue(db: &mut postgres::Client) -> Result<Catalogue, CensusError> {
 pub struct Reconciled {
     /// (host, harness) to how its old-store sessions line up with the archive.
     pub rows: BTreeMap<(String, String), Match>,
-    /// Sessions the archive holds and the old store never read, by machine.
+    /// Archive sessions whose id the old store never read anywhere, by archive machine.
     pub archive_only: BTreeMap<String, u64>,
+    /// Archive sessions whose id the old store read, but on a different host than the archive's
+    /// machine, by archive machine. Each archive key is kept apart, so a copy on an unmatched
+    /// machine is exposed as a possible reverse match, not folded into an exact one elsewhere.
+    pub archive_elsewhere: BTreeMap<String, u64>,
 }
 
 /// How a host and harness's old-store sessions line up with the archive.
@@ -183,8 +198,16 @@ pub fn reconcile(legacy: &Census, archive: &Catalogue) -> Reconciled {
             .or_default()
             .insert(machine.as_str());
     }
-    let mut matched: BTreeSet<&str> = BTreeSet::new();
+    // The (host, id) pairs the old store actually read, and the bare ids among them.
+    let mut read_pairs: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut read_ids: BTreeSet<&str> = BTreeSet::new();
+    for session in &legacy.sessions {
+        let root = session.id.split('/').next().unwrap_or_default();
+        read_pairs.insert((session.host.as_str(), root));
+        read_ids.insert(root);
+    }
     let mut out = Reconciled::default();
+    // Forward: each old-store session against the archive.
     for session in &legacy.sessions {
         let root = session.id.split('/').next().unwrap_or_default();
         let row = out
@@ -192,19 +215,20 @@ pub fn reconcile(legacy: &Census, archive: &Catalogue) -> Reconciled {
             .entry((session.host.clone(), session.harness.clone()))
             .or_default();
         match machines.get(root) {
-            Some(on) if on.contains(session.host.as_str()) => {
-                row.exact += 1;
-                matched.insert(root);
-            }
-            Some(_) => {
-                row.possible += 1;
-                matched.insert(root);
-            }
+            Some(on) if on.contains(session.host.as_str()) => row.exact += 1,
+            Some(_) => row.possible += 1,
             None => row.old_only += 1,
         }
     }
+    // Reverse: each archive key on its own, so a same-id copy on an unmatched machine is kept.
     for (machine, id) in archive.keys() {
-        if !matched.contains(id.as_str()) {
+        if read_pairs.contains(&(machine.as_str(), id.as_str())) {
+            // An exact match, already counted on the forward side.
+        } else if read_ids.contains(id.as_str()) {
+            // The old store read this id, but on another host: a possible reverse match.
+            *out.archive_elsewhere.entry(machine.clone()).or_default() += 1;
+        } else {
+            // No old-store session has this id anywhere.
             *out.archive_only.entry(machine.clone()).or_default() += 1;
         }
     }
@@ -242,6 +266,64 @@ mod tests {
             census.events.values().sum::<u64>(),
             1,
             "a row committed past the watermark was counted"
+        );
+    }
+
+    /// The session list and the watermark must come from one snapshot. A writer that commits a new
+    /// session together with its first event between the two reads would otherwise be read apart:
+    /// the session missed, its event seen, so the event becomes a phantom orphan. A progress handler
+    /// commits exactly that while the session read runs; reading both in one transaction, `snapshot`
+    /// sees the writer's work whole or not at all.
+    #[test]
+    fn the_session_list_and_the_watermark_are_one_snapshot() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("old.db");
+        let db = Connection::open(&path).unwrap();
+        db.pragma_update(None, "journal_mode", "WAL").unwrap();
+        db.execute_batch(
+            "create table sessions (host text, read_host text, harness text, id text);
+             create table events (n integer primary key, host text, read_host text, harness text,
+                                  session text, kind text);
+             insert into sessions values ('h', 'h', 'claude', 's1');
+             insert into events (n, host, harness, session, kind) values (1, 'h', 'claude', 's1', 'text');",
+        )
+        .unwrap();
+
+        // While the session read runs, a second connection commits a new session and its first event
+        // in one transaction. The guard fires it once, mid-read.
+        static FIRED: AtomicBool = AtomicBool::new(false);
+        FIRED.store(false, Ordering::SeqCst);
+        let writer = path.clone();
+        db.progress_handler(
+            1,
+            Some(move || {
+                if !FIRED.swap(true, Ordering::SeqCst) {
+                    let w = Connection::open(&writer).unwrap();
+                    w.busy_timeout(std::time::Duration::from_secs(5)).unwrap();
+                    w.execute_batch(
+                        "begin immediate;
+                         insert into sessions values ('h', 'h', 'claude', 's2');
+                         insert into events (n, host, harness, session, kind)
+                             values (2, 'h', 'claude', 's2', 'text');
+                         commit;",
+                    )
+                    .unwrap();
+                }
+                false
+            }),
+        );
+
+        let mut sessions = BTreeSet::new();
+        let watermark = snapshot(&db, &mut sessions).unwrap();
+        db.progress_handler(1, None::<fn() -> bool>);
+
+        let saw_new_session = sessions.iter().any(|s| s.id == "s2");
+        let saw_new_event = watermark >= 2;
+        assert_eq!(
+            saw_new_session, saw_new_event,
+            "the session list and the watermark came from different snapshots"
         );
     }
 }

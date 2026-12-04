@@ -130,7 +130,10 @@ fn the_archive_is_set_against_the_old_store() {
             old_only: 1,
         }
     );
+    // forge holds `lost`, which the old store never read anywhere: archive-only. forge also holds a
+    // copy of `a`, read only on studio: kept apart as a possible reverse match, not dropped.
     assert_eq!(compared.archive_only["forge"], 1);
+    assert_eq!(compared.archive_elsewhere["forge"], 1);
 }
 
 /// A bare session id the archive holds only on another machine is a possible match, not a held one,
@@ -164,6 +167,36 @@ fn a_bare_id_on_another_machine_is_only_a_possible_match() {
             old_only: 0,
         }
     );
-    // The old store read `shared`, so studio's archived copy is not archive-only.
+    // The old store read `shared`, so studio's archived copy is not archive-only, and there is no
+    // copy on an unmatched machine.
     assert!(compared.archive_only.is_empty());
+    assert!(compared.archive_elsewhere.is_empty());
+}
+
+/// An archive copy of a session on a machine the old store did not read it on must be kept as a
+/// possible reverse match, not folded away because another machine's copy matched exactly.
+#[test]
+fn an_archive_copy_on_an_unmatched_machine_is_a_possible_reverse_match() {
+    let mut archive = Catalogue::new();
+    // Both machines' archives hold `shared`; the old store read it on studio only.
+    archive.insert(("studio".into(), "shared".into()), 1);
+    archive.insert(("forge".into(), "shared".into()), 1);
+    let census = legacy(&old_store(
+        "('studio', 'studio', 'claude', 'shared')",
+        "('studio', 'studio', 'claude', 'shared', 'input')",
+    ))
+    .unwrap();
+    let compared = reconcile(&census, &archive);
+    // studio's is the exact match.
+    assert_eq!(
+        compared.rows[&("studio".into(), "claude".into())],
+        Match {
+            exact: 1,
+            possible: 0,
+            old_only: 0,
+        }
+    );
+    // forge's copy of the same id is not archive-only, and not dropped: it is a possible reverse match.
+    assert!(compared.archive_only.is_empty());
+    assert_eq!(compared.archive_elsewhere["forge"], 1);
 }
