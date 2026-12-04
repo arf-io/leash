@@ -97,6 +97,17 @@ impl<'a> View<'a> {
         self.key
     }
 
+    /// One row of another collection, by its key: the lane of an agent id, when a formatter
+    /// has to name who acted in a record that carries only the agent's id. A binding whose
+    /// formatter does this names the collection in `reads`, so it is formatted again when
+    /// that collection changes.
+    pub fn row(&self, collection: &str, key: &str) -> Option<&'a Value> {
+        match self.store.entry(collection) {
+            Some(Entry::Rows(rows)) => rows.get(key).map(|row| &row.value),
+            _ => None,
+        }
+    }
+
     /// Whether the row being formatted is the one a view variable names: "is this the
     /// selected lane".
     pub fn row_is(&self, name: &str) -> bool {
@@ -215,6 +226,10 @@ pub struct Bind {
     /// Other collections the binding's formatter reads through the view. The binding is
     /// formatted again when any of them changes.
     pub reads: Vec<String>,
+    /// Stay blank where the surface is not recorded, instead of saying so. A panel with
+    /// several bindings on one unrecorded query says the phrase once (rule 10); the others
+    /// set this and keep quiet.
+    pub quiet_gap: bool,
 }
 
 /// One bound field of a repeat's template.
@@ -274,6 +289,9 @@ pub struct TextBlock {
     /// The row formatter of one row.
     pub formatter: String,
     pub follow: Follow,
+    /// Other collections the block's row formatter reads through the view. The block is
+    /// formatted again when any of them changes.
+    pub reads: Vec<String>,
 }
 
 /// Where templates come from: the screen's component pack, expanded by the scene.
@@ -464,7 +482,10 @@ impl Engine {
                 continue;
             }
             let formatted = frame.format(&bind.from, None, &binding);
-            let shown = frame.soften(formatted)?;
+            let mut shown = frame.soften(formatted)?;
+            if bind.quiet_gap && matches!(shown, Shown::NotRecorded) {
+                shown = Shown::Nothing;
+            }
             frame.show(
                 &bind.element,
                 &bind.op,
@@ -792,11 +813,13 @@ impl Frame<'_> {
     ) -> Result<(), EngineError> {
         let binding = || format!("text block `{}` over `{}`", block.element, block.over);
         let (columns, room) = layout.area(&block.element);
-        let unchanged = self
-            .engine
-            .state
-            .seen
-            .is_some_and(|seen| !self.store.changed_since(&block.over, seen));
+        let unchanged = self.engine.state.seen.is_some_and(|seen| {
+            !self.store.changed_since(&block.over, seen)
+                && block
+                    .reads
+                    .iter()
+                    .all(|name| !self.store.changed_since(name, seen))
+        });
         if unchanged && self.next.room[index] == Some((columns, room)) && !self.view_changed() {
             return Ok(());
         }

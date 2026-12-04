@@ -16,6 +16,7 @@ use crate::tokens::{
 
 pub mod agent;
 pub mod chrome;
+pub mod lens;
 pub mod pack;
 
 /// Every formatter Leash's screens name: the stock ones and each screen's.
@@ -23,6 +24,7 @@ pub fn all() -> Formatters {
     let mut formatters = Formatters::stock();
     chrome::add_to(&mut formatters);
     pack::add_to(&mut formatters);
+    lens::add_to(&mut formatters);
     agent::add_to(&mut formatters);
     formatters
 }
@@ -146,6 +148,24 @@ pub fn clock(at: &str, utc_offset_s: i64) -> Result<String, String> {
         seconds / 60 % 60,
         seconds % 60
     ))
+}
+
+/// A moment in epoch seconds as the operator's clock shows it: `14:31:07`. The sample world
+/// and the Score's buckets carry whole seconds; `utc_offset_s` is where the operator is.
+pub fn clock_s(epoch_s: i64, utc_offset_s: i64) -> String {
+    let of_day = (epoch_s + utc_offset_s).rem_euclid(86_400);
+    format!(
+        "{:02}:{:02}:{:02}",
+        of_day / 3600,
+        of_day / 60 % 60,
+        of_day % 60
+    )
+}
+
+/// The clock to the minute: `14:31`, for an axis label.
+pub fn clock_minute(epoch_s: i64, utc_offset_s: i64) -> String {
+    let of_day = (epoch_s + utc_offset_s).rem_euclid(86_400);
+    format!("{:02}:{:02}", of_day / 3600, of_day / 60 % 60)
 }
 
 /// How long something took, as it is read at a glance: 412 ms, 8.2 s, 2 min.

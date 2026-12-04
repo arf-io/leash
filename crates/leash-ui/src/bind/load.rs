@@ -52,6 +52,10 @@ struct BindEntry {
     empty: Option<toml::Value>,
     #[serde(default)]
     reads: Vec<String>,
+    /// `gap = "quiet"`: stay blank where the surface is not recorded, instead of saying so.
+    /// For a panel's secondary bindings; one binding a panel still says it (rule 10).
+    #[serde(default)]
+    gap: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -83,6 +87,8 @@ struct TextEntry {
     format: String,
     #[serde(default)]
     follow: Option<String>,
+    #[serde(default)]
+    reads: Vec<String>,
 }
 
 /// One thing wrong with a screen's files.
@@ -293,7 +299,6 @@ impl Screen {
                 }
                 Some(from)
             };
-        drop(fault);
 
         let mut out = BindMap::default();
         for (index, entry) in file.bind.iter().enumerate() {
@@ -305,6 +310,27 @@ impl Screen {
                     why: format!("the document has no element `{}`", entry.element),
                 }),
                 Some(op) => {
+                    let quiet_gap = match entry.gap.as_deref() {
+                        None => false,
+                        Some("quiet") if entry.field == "text" => true,
+                        Some("quiet") => {
+                            faults.push(Fault {
+                                at: at.clone(),
+                                why: format!(
+                                    "`gap` is for a `text` field; `{}` takes `empty` where the surface is not recorded",
+                                    entry.field
+                                ),
+                            });
+                            false
+                        }
+                        Some(other) => {
+                            faults.push(Fault {
+                                at: at.clone(),
+                                why: format!("`gap` is `quiet` or absent, not `{other}`"),
+                            });
+                            false
+                        }
+                    };
                     if let Some(from) = from {
                         out.binds.push(Bind {
                             element: entry.element.clone(),
@@ -313,6 +339,7 @@ impl Screen {
                             from,
                             empty: empty_of(&at, &entry.field, &entry.empty, &mut faults),
                             reads: entry.reads.clone(),
+                            quiet_gap,
                         });
                         for name in entry
                             .reads
@@ -435,11 +462,21 @@ impl Screen {
                     Follow::End
                 }
             };
+            for name in entry
+                .reads
+                .iter()
+                .filter(|name| !file.query.contains_key(*name))
+            {
+                fault(format!(
+                    "also reads `{name}`, which the map does not declare as a query"
+                ));
+            }
             out.texts.push(TextBlock {
                 element: entry.element.clone(),
                 over: entry.over.clone(),
                 formatter: entry.format.clone(),
                 follow,
+                reads: entry.reads.clone(),
             });
         }
         // Two entries writing one field would fight every frame.

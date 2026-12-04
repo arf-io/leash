@@ -14,6 +14,10 @@ ask = "OpenHolds"
 [query.agent]
 ask = "AgentOverview"
 
+# The ledger's head. M0's daemon does not record it; the masthead says so once.
+[query.ledger]
+ask = "LedgerHead"
+
 # Three feeds side by side, each a window on one plane of the agent's records.
 [query.mind]
 ask = "Feed"
@@ -71,6 +75,19 @@ reads = ["holds"]
 element = "mast-cost"
 field = "text"
 from = "overview.spend_today | spend_today"
+
+# The ledger head: the sequence counts over, the rest names the grade and the witness.
+# Where the daemon does not record a ledger the rest says so and the sequence stays blank.
+[[bind]]
+element = "mast-ledger-seq"
+field = "text"
+from = "ledger.seq | thousands"
+gap = "quiet"
+
+[[bind]]
+element = "mast-ledger-rest"
+field = "text"
+from = "ledger | ledger_rest"
 
 # ---- the header: who this is, where it runs, how full it is, how sure Leash is -------------
 # who-grade counts the agent's records by grade: what is proven, what is missing.

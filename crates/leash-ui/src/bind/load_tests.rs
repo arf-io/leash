@@ -21,7 +21,17 @@ fn formatters() -> Formatters {
         "draft",
         "mast_pack",
         "spend_today",
+        "ledger_rest",
         "score_title",
+        "axis_times",
+        "moment_title",
+        "moment_lines",
+        "lens_title",
+        "lens_head",
+        "lens_files",
+        "lens_procs",
+        "lens_cause",
+        "lens_proof",
         "lane_bar",
         "lane_ident",
         "lane_runs",
@@ -48,6 +58,8 @@ fn formatters() -> Formatters {
         "terminal_line",
         "plan_row",
         "link_row",
+        "hold_row",
+        "hold_row_two",
     ] {
         formatters.add_row(name, |_, _, _| Ok(Vec::new()));
     }
@@ -210,10 +222,46 @@ fn the_pack_screen_as_committed_loads() {
             ("composer-draft", "text", "text-effect"),
             ("mast-pack", "text", "text-effect"),
             ("mast-cost", "text", "text-effect"),
-            ("score", "title", "panel")
+            ("mast-ledger-seq", "text", "text-effect"),
+            ("mast-ledger-rest", "text", "text-effect"),
+            ("axis-times", "text", "text-effect"),
+            ("score", "title", "panel"),
+            ("moment", "title", "panel"),
+            ("moment-lines", "text", "text-effect"),
+            ("lens", "title", "panel"),
+            ("lens-head", "text", "text-effect"),
+            ("lens-files", "text", "text-effect"),
+            ("lens-procs", "text", "text-effect"),
+            ("lens-cause", "text", "text-effect"),
+            ("lens-proof", "text", "text-effect")
         ],
         "each scalar's op is read from the document"
     );
+    let quiet: Vec<&str> = screen
+        .map
+        .binds
+        .iter()
+        .filter(|bind| bind.quiet_gap)
+        .map(|bind| bind.element.as_str())
+        .collect();
+    assert_eq!(
+        quiet,
+        [
+            "mast-ledger-seq",
+            "lens-files",
+            "lens-procs",
+            "lens-cause",
+            "lens-proof"
+        ],
+        "one binding a panel says `not recorded yet`; these stay quiet"
+    );
+    let holds: Vec<(&str, &str)> = screen
+        .map
+        .texts
+        .iter()
+        .map(|block| (block.element.as_str(), block.over.as_str()))
+        .collect();
+    assert_eq!(holds, [("hold-line", "holds"), ("hold-two", "holds")]);
 }
 
 #[test]

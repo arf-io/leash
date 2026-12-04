@@ -57,6 +57,11 @@ fn sample_world() -> Store {
     store
         .apply(&[
             single("overview", &queries["overview"]["single"]),
+            single("moment", &queries["moment"]["single"]),
+            single("ledger", &queries["ledger"]["single"]),
+            single("detail", &queries["detail"]["single"]),
+            single("effects", &queries["effects"]["single"]),
+            single("linked", &queries["linked"]["single"]),
             Change::Snapshot {
                 name: name("holds"),
                 rows: queries["holds"]["rows"]
@@ -222,20 +227,35 @@ fn moving_the_selection_changes_the_frame_only_where_the_selection_shows() {
     else {
         panic!("moving the selection must change the frame, and not its size")
     };
-    // Lanes are three rows each from row 6: rook is the second lane, vesper the third. The
-    // bar is one column; the name is nine. Nothing else on the screen may move.
+    // The selection shows in three places: the lane's bar and name, the selected agent's
+    // row in the Moment, and the lens title's hue. Every changed row is one of those; a
+    // changed row anywhere else is a leak.
     let rows: Vec<u16> = {
         let mut rows: Vec<u16> = changed.iter().map(|cell| cell.y).collect();
         rows.dedup();
         rows
     };
-    assert_eq!(
-        rows.len(),
-        4,
-        "two lines of bar in each of two lanes, the name on the first of each: rows {rows:?}"
+    let text = after.text();
+    // A lane is two lines and its name is on the first, so its second line passes by the
+    // line above it (the bar runs the lane's full height).
+    let shows = |row: usize| {
+        let line = &text[row];
+        line.contains("rook") || line.contains("vesper") || line.contains("LENS")
+    };
+    for row in &rows {
+        let row = *row as usize;
+        assert!(
+            shows(row) || (row > 0 && shows(row - 1)),
+            "row {row} changed and the selection does not show there: {}",
+            text[row]
+        );
+    }
+    assert!(
+        rows.len() >= 4,
+        "the bar moves in both lanes, two lines each: rows {rows:?}"
     );
     assert!(
-        changed.len() <= 2 * (2 + 9),
+        changed.len() <= 2 * (2 + 9) + 2 * 34 + 20,
         "{} cells changed",
         changed.len()
     );
@@ -268,6 +288,33 @@ fn the_pack_screen_is_drawn_from_an_empty_store_without_a_refusal() {
         assert!(
             !rows.iter().any(|row| row.contains(sample)),
             "`{sample}` is the document's sample content and is still drawn"
+        );
+    }
+    // The gate condition, in full: none of the sample world's own words anywhere. What an
+    // empty store leaves on screen is furniture, and furniture shares no word of four or
+    // more letters with the sample — except the ten places, which stand on every rail.
+    // Numbers the sample carries are checked by their formatted forms above and below.
+    let sample: Json = serde_json::from_str(SAMPLE).expect("the sample is JSON");
+    let mut words = leash_testkit::sample::string_leaves(&sample["queries"]);
+    words.extend(leash_testkit::sample::string_leaves(&sample["view"]));
+    words.sort();
+    words.dedup();
+    let furniture = [
+        "pack", "agent", "files", "git", "wire", "proof", "rules", "chief", "memory", "strata",
+    ];
+    for word in words
+        .iter()
+        .filter(|word| word.chars().count() >= 4 && !furniture.contains(&word.as_str()))
+    {
+        assert!(
+            !rows.iter().any(|row| row.contains(word.as_str())),
+            "`{word}` is the sample world's and is drawn from an empty store"
+        );
+    }
+    for formatted in ["48,211", "48,207", "4:44", "14:31", "14:28", "+18", "182k"] {
+        assert!(
+            !rows.iter().any(|row| row.contains(formatted)),
+            "`{formatted}` reads as the sample world's numbers and is drawn from an empty store"
         );
     }
     assert!(

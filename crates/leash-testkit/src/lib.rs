@@ -16,3 +16,4 @@ pub mod cells;
 pub mod golden;
 pub mod picture;
 pub mod pty;
+pub mod sample;

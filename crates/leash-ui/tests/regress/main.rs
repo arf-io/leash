@@ -280,6 +280,7 @@ mod r7 {
             from: From::parse(from).unwrap(),
             empty,
             reads: vec![],
+            quiet_gap: false,
         }
     }
 
@@ -517,6 +518,7 @@ mod end_to_end {
             from: From::parse(from).unwrap(),
             empty: Some(json!(empty)),
             reads: vec![],
+            quiet_gap: false,
         };
         let map = BindMap {
             binds: vec![

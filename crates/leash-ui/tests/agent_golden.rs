@@ -37,6 +37,10 @@ fn sample_world() -> Store {
             name: name("overview"),
             value: Value::from_json(&pack["queries"]["overview"]["single"]),
         },
+        Change::Single {
+            name: name("ledger"),
+            value: Value::from_json(&pack["queries"]["ledger"]["single"]),
+        },
         Change::Snapshot {
             name: name("holds"),
             rows: holds["rows"]
@@ -193,6 +197,34 @@ fn the_agent_screen_is_drawn_from_an_empty_store_without_a_refusal() {
         assert!(
             !rows.iter().any(|row| row.contains(sample)),
             "`{sample}` is the document's sample content and is still drawn"
+        );
+    }
+    // The gate condition, in full: none of the sample world's own words anywhere. The
+    // allowance is for words that are also furniture: the ten places stand on every rail,
+    // `plan` names a feed's tab and `held` a grade in the key line.
+    let sample: Json = serde_json::from_str(SAMPLE).expect("the sample is JSON");
+    let pack: Json = serde_json::from_str(PACK_SAMPLE).expect("the pack sample is JSON");
+    let mut words = leash_testkit::sample::string_leaves(&sample["queries"]);
+    words.extend(leash_testkit::sample::string_leaves(&sample["view"]));
+    words.extend(leash_testkit::sample::string_leaves(
+        &pack["queries"]["overview"],
+    ));
+    words.extend(leash_testkit::sample::string_leaves(
+        &pack["queries"]["holds"],
+    ));
+    words.sort();
+    words.dedup();
+    let furniture = [
+        "pack", "agent", "files", "git", "wire", "proof", "rules", "chief", "memory", "strata",
+        "plan", "held",
+    ];
+    for word in words
+        .iter()
+        .filter(|word| word.chars().count() >= 4 && !furniture.contains(&word.as_str()))
+    {
+        assert!(
+            !rows.iter().any(|row| row.contains(word.as_str())),
+            "`{word}` is the sample world's and is drawn from an empty store"
         );
     }
 }

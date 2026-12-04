@@ -563,6 +563,197 @@
      }
     }
    ]
+  },
+  "moment": {
+   "single": {
+    "bucket": {
+     "index": 449033865,
+     "width_ms": 4000
+    },
+    "previous": {
+     "agent": "ag_kepler",
+     "record": "rc_084411",
+     "at_s": 1796135433,
+     "kind": "prose",
+     "grade": "held",
+     "summary": {
+      "text": "retain() drops the proof on retry",
+      "more": false
+     },
+     "target": null,
+     "lines": null
+    },
+    "rows": [
+     {
+      "agent": "ag_rook",
+      "record": "rc_084415",
+      "at_s": 1796135461,
+      "kind": "fs.observation",
+      "grade": "signed",
+      "summary": {
+       "text": "Edit",
+       "more": false
+      },
+      "target": {
+       "text": "crates/ledger/src/append.rs",
+       "more": false
+      },
+      "lines": {
+       "added": 18,
+       "removed": 4
+      }
+     },
+     {
+      "agent": "ag_vesper",
+      "record": "rc_084416",
+      "at_s": 1796135463,
+      "kind": "fs.observation",
+      "grade": "signed",
+      "summary": {
+       "text": "apply_patch",
+       "more": false
+      },
+      "target": {
+       "text": "crates/ledger/src/witness.rs",
+       "more": false
+      },
+      "lines": {
+       "added": 9,
+       "removed": 2
+      }
+     }
+    ],
+    "next": {
+     "agent": "ag_juno",
+     "record": "rc_084420",
+     "at_s": 1796135486,
+     "kind": "shell",
+     "grade": "held",
+     "summary": {
+      "text": "cargo test append_e2e",
+      "more": false
+     },
+     "target": null,
+     "lines": null
+    }
+   }
+  },
+  "ledger": {
+   "single": {
+    "seq": 48211,
+    "state": "signed",
+    "grade": "witnessed",
+    "witness": "forge"
+   }
+  },
+  "detail": {
+   "single": {
+    "kind": "tool.call",
+    "tool": "Edit",
+    "agent": {
+     "name": "rook",
+     "ordinal": 0,
+     "role": "implementer"
+    },
+    "at_s": 1796135467,
+    "duration_ms": 412,
+    "exit": "ok",
+    "target": "crates/ledger/src/append.rs",
+    "added": 18,
+    "removed": 4,
+    "version_before": 41,
+    "version_after": 42
+   }
+  },
+  "effects": {
+   "single": {
+    "count": 3,
+    "files": [
+     {
+      "path": "append.rs",
+      "did": "modify",
+      "added": 18,
+      "removed": 4,
+      "note": "v41 → v42 · tool · fs",
+      "grade": "signed",
+      "named": true
+     },
+     {
+      "path": "append.rs.orig",
+      "did": "made, removed",
+      "note": "6.1 kB kept · fs only",
+      "grade": "held"
+     },
+     {
+      "path": "target/…/dep",
+      "did": "rebuilt",
+      "ignored": true
+     }
+    ],
+    "procs": [
+     {
+      "cmd": "rustfmt",
+      "args": "--edition 2024 append.rs"
+     },
+     {
+      "cmd": "git",
+      "args": "status --porcelain"
+     }
+    ],
+    "connections": 0
+   }
+  },
+  "linked": {
+   "single": {
+    "cause": [
+     {
+      "kind": "message",
+      "who": "marlowe",
+      "text": "witness retention first"
+     },
+     {
+      "kind": "prompt",
+      "text": "make the witness retain exact…"
+     },
+     {
+      "kind": "exchange.request",
+      "who": "x_000805",
+      "text": "opus-5.5  2.8k→377"
+     },
+     {
+      "kind": "tool.call",
+      "who": "Edit",
+      "text": "this call"
+     }
+    ],
+    "proof": [
+     {
+      "of": "transcript line",
+      "grade": "signed",
+      "note": "sha 9c41…e07a"
+     },
+     {
+      "of": "wire bytes",
+      "grade": "signed",
+      "note": "sha 51d0…a2bc"
+     },
+     {
+      "of": "fs pre/post image",
+      "grade": "signed",
+      "note": "sha 77e2…0c19"
+     },
+     {
+      "of": "ledger §48,207",
+      "grade": "witnessed",
+      "note": "forge co-signed"
+     },
+     {
+      "of": "append.rs.orig",
+      "grade": "gap",
+      "note": "no tool call owns it"
+     }
+    ]
+   }
   }
  },
  "view": {

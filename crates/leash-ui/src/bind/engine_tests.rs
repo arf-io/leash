@@ -169,6 +169,7 @@ fn bind(element: &str, op: &str, field: &str, from: &str) -> Bind {
         from: From::parse(from).unwrap(),
         empty: None,
         reads: vec![],
+        quiet_gap: false,
     }
 }
 
@@ -829,6 +830,7 @@ fn feed() -> BindMap {
             over: "hands".into(),
             formatter: "feed_row".into(),
             follow: Follow::End,
+            reads: vec![],
         }],
     }
 }
