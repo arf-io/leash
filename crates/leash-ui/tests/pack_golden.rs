@@ -110,8 +110,15 @@ fn goldens() -> Goldens {
     )
 }
 
-/// Open the Pack screen, draw it at each of the three golden moments, and check each frame.
+/// Open the Pack screen, draw it at each golden moment, and check each frame. At still
+/// motion one moment is enough: t0 equals settled, which the INV-24 test holds, so the
+/// matrix keeps one frame instead of three copies of it.
 fn check_at(size: (u16, u16)) {
+    check_at_motion(size, Motion::Full);
+    check_at_motion(size, Motion::Still);
+}
+
+fn check_at_motion(size: (u16, u16), motion: Motion) {
     let screen = Screen::load(SCENE, Some(PACK), MAP, &format::all()).unwrap_or_else(|faults| {
         panic!(
             "screens/pack does not load:\n{}",
@@ -124,10 +131,20 @@ fn check_at(size: (u16, u16)) {
     });
     let mut runtime =
         Runtime::open(screen, format::all()).expect("the Pack screen opens in a scene");
+    if motion == Motion::Still {
+        runtime
+            .host()
+            .set_motion(leash_ui::tokens::MotionSetting::Still);
+    }
     let store = sample_world();
     let mut clock = ManualClock::new(0);
     let mut failures = Vec::new();
-    for time_ms in [0u64, 900, 4500] {
+    let times: &[u64] = if motion == Motion::Still {
+        &[0]
+    } else {
+        &[0, 900, 4500]
+    };
+    for &time_ms in times {
         clock.set(time_ms * 1000);
         let drawn = runtime
             .frame(&store, &clock, size)
@@ -138,7 +155,7 @@ fn check_at(size: (u16, u16)) {
             "the sample world is drawn without a fault: {:?}",
             runtime.faults()
         );
-        let key = GoldenKey::new("pack", "pack", "tidewatch", size, time_ms, Motion::Full)
+        let key = GoldenKey::new("pack", "pack", "tidewatch", size, time_ms, motion)
             .expect("a golden's key");
         if accepting() {
             // Accepting a frame is a person's act: run with LEASH_GOLDEN=accept, look at what

@@ -167,7 +167,8 @@ with a test.
 - A golden is `(screen, sample-world state, size, scene time, motion setting)`, at
   `screens/<place>/<name>.golden/<world>.<columns>x<rows>.t<ms>.<motion>.frame`. Sizes:
   84 × 26, 124 × 38, 160 × 48, 200 × 56. Times: 0, one mid-arrival, settled. Motion: full
-  and still.
+  and still; a still golden keeps one time, t0, because stillness means t0 equals settled
+  and the INV-24 test holds that — three copies of one frame would say nothing more.
 - A difference fails CI and leaves both frames, a picture of each and the new frame with
   the changed cells boxed. Accepting a new golden is a reviewed change with the picture in
   the change request. A golden that no run checks is reported, and so is any other file

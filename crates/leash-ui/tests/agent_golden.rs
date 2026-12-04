@@ -134,11 +134,27 @@ fn accepting() -> bool {
 }
 
 fn check_at(size: (u16, u16)) {
+    check_at_motion(size, Motion::Full);
+    check_at_motion(size, Motion::Still);
+}
+
+/// At still motion one moment is enough: t0 equals settled (held by the INV-24 test).
+fn check_at_motion(size: (u16, u16), motion: Motion) {
     let mut runtime = open();
+    if motion == Motion::Still {
+        runtime
+            .host()
+            .set_motion(leash_ui::tokens::MotionSetting::Still);
+    }
     let store = sample_world();
     let mut clock = ManualClock::new(0);
     let mut failures = Vec::new();
-    for time_ms in [0u64, 900, 4500] {
+    let times: &[u64] = if motion == Motion::Still {
+        &[0]
+    } else {
+        &[0, 900, 4500]
+    };
+    for &time_ms in times {
         clock.set(time_ms * 1000);
         let drawn = runtime
             .frame(&store, &clock, size)
@@ -149,7 +165,7 @@ fn check_at(size: (u16, u16)) {
             runtime.faults()
         );
         let frame = Frame::from_dump(&drawn.to_dump_text()).expect("the host's dump is a frame");
-        let key = GoldenKey::new("agent", "agent", "tidewatch", size, time_ms, Motion::Full)
+        let key = GoldenKey::new("agent", "agent", "tidewatch", size, time_ms, motion)
             .expect("a golden's key");
         if accepting() {
             match goldens().accept(&key, &frame) {
