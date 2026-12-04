@@ -70,6 +70,60 @@ impl From<NativeError> for HostError {
     }
 }
 
+/// The width policy Leash measures text with: ambiguous glyphs narrow, emoji wide. A test
+/// holds this against the scene's own layout, so a formatter and the scene never disagree
+/// about where a glyph lands.
+fn width_policy() -> raw::NtWidthPolicy {
+    raw::NtWidthPolicy {
+        ambiguous: raw::NT_WIDTH_ONE,
+        emoji: raw::NT_WIDTH_TWO,
+    }
+}
+
+/// Each grapheme cluster of `text`, with the cells it occupies on a row: the SDK's own
+/// segmentation and measure, so the front end counts what the scene draws. A character is
+/// not a cell: a wide ideograph takes two, a combining mark none of its own, and a cluster
+/// of many scalars can be one glyph.
+pub fn text_clusters(text: &str) -> Vec<(String, usize)> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let parsed = nocturne::Text::new(text).expect("valid UTF-8 segments");
+    let mut out = Vec::with_capacity(parsed.cluster_count());
+    for index in 0..parsed.cluster_count() {
+        let cluster = parsed
+            .cluster(index)
+            .expect("a counted cluster can be read");
+        let glyph = &text[cluster.bytes.clone()];
+        let mut metrics = raw::NtGlyphMetrics {
+            presentation: raw::NT_GLYPH_PRESENTATION_TEXT,
+            columns: 1,
+        };
+        let measured = unsafe {
+            raw::nt_glyph_measure(
+                raw::NtByteView {
+                    data: glyph.as_ptr().cast(),
+                    count: glyph.len(),
+                },
+                width_policy(),
+                &mut metrics,
+            )
+        };
+        assert_eq!(
+            measured,
+            raw::NT_RESULT_OK,
+            "the SDK measures every cluster it segmented: {glyph:?}"
+        );
+        out.push((glyph.to_string(), usize::from(metrics.columns)));
+    }
+    out
+}
+
+/// The cells `text` occupies on one row, by the SDK's measure.
+pub fn text_cells(text: &str) -> usize {
+    text_clusters(text).iter().map(|(_, cells)| cells).sum()
+}
+
 /// Verify that `prefix` holds a Release build of Nocturne SDK 2 with every
 /// component Leash requires (`nocturne`, `posix_host`, `graph`, `spatial`, `simulation`).
 ///

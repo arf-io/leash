@@ -66,18 +66,29 @@ pub fn ink(colour: Rgba) -> Colour {
     (u32::from(colour.r) << 16) | (u32::from(colour.g) << 8) | u32::from(colour.b)
 }
 
-/// Text cut or padded to exactly `width` cells: longer text ends in an ellipsis. Counts one
-/// cell a character, which holds for the names, states and paths these columns carry.
+/// Text cut or padded to exactly `width` cells: longer text ends in an ellipsis. Cells are
+/// the SDK's own measure ([`crate::host::text_cells`]): a wide ideograph is two, a cluster
+/// of many scalars one glyph, so a column of these never drifts under real text.
 pub fn fit(text: &str, width: usize) -> String {
-    let length = text.chars().count();
-    if length > width {
-        text.chars()
-            .take(width.saturating_sub(1))
-            .chain(['…'])
-            .collect()
-    } else {
-        format!("{text}{}", " ".repeat(width - length))
+    let clusters = crate::host::text_clusters(text);
+    let total: usize = clusters.iter().map(|(_, cells)| cells).sum();
+    if total <= width {
+        return format!("{text}{}", " ".repeat(width - total));
     }
+    let mut out = String::new();
+    let mut used = 0;
+    for (glyph, cells) in &clusters {
+        if used + cells > width.saturating_sub(1) {
+            break;
+        }
+        out.push_str(glyph);
+        used += cells;
+    }
+    out.push('…');
+    used += 1;
+    // A wide glyph stopped short of the edge leaves a cell; it is padded, never split.
+    out.push_str(&" ".repeat(width.saturating_sub(used)));
+    out
 }
 
 /// A count as an operator reads it at a glance: 950, 8k, 182k, 1M, 1.2M.
@@ -178,30 +189,55 @@ pub fn duration(ms: i64) -> String {
 }
 
 /// Text broken into lines of at most `width` cells, at spaces. A word longer than a line is
-/// cut across lines; nothing is dropped. Counts one cell a character.
+/// cut across lines at glyph boundaries; nothing is dropped. Cells are the SDK's own
+/// measure, as in [`fit`].
 pub fn wrap(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
+    let mut line_cells = 0;
     for word in text.split_whitespace() {
-        let mut word: Vec<char> = word.chars().collect();
+        let mut word: std::collections::VecDeque<(String, usize)> =
+            crate::host::text_clusters(word).into();
         loop {
-            let used = line.chars().count();
-            let gap = usize::from(used > 0);
-            if used + gap + word.len() <= width {
+            let word_cells: usize = word.iter().map(|(_, cells)| cells).sum();
+            let gap = usize::from(line_cells > 0);
+            if line_cells + gap + word_cells <= width {
                 if gap == 1 {
                     line.push(' ');
+                    line_cells += 1;
                 }
-                line.extend(word.iter());
+                for (glyph, _) in &word {
+                    line.push_str(glyph);
+                }
+                line_cells += word_cells;
                 break;
             }
-            if used > 0 {
+            if line_cells > 0 {
                 lines.push(std::mem::take(&mut line));
+                line_cells = 0;
                 continue;
             }
             // The word alone is longer than a line: fill this line and go on with the rest.
-            line.extend(word.drain(..width));
+            let mut used = 0;
+            while let Some((_, cells)) = word.front() {
+                if used + cells > width {
+                    break;
+                }
+                let (glyph, cells) = word.pop_front().expect("the front was just seen");
+                line.push_str(&glyph);
+                used += cells;
+            }
+            // A glyph wider than the whole line stands alone rather than vanishing.
+            if used == 0 {
+                if let Some((glyph, _)) = word.pop_front() {
+                    line.push_str(&glyph);
+                }
+            }
             lines.push(std::mem::take(&mut line));
+            if word.is_empty() {
+                break;
+            }
         }
     }
     if !line.is_empty() {
@@ -352,6 +388,28 @@ mod tests {
         assert!(state_ink("held").is_ok() && state_ink("asleep").is_err());
         assert_eq!(grade("witnessed"), Ok(GradeToken::Witnessed));
         assert!(grade("certain").is_err());
+    }
+
+    #[test]
+    fn width_is_the_sdks_measure_not_a_count_of_characters() {
+        use crate::host::text_cells;
+        assert_eq!(text_cells("rook"), 4);
+        assert_eq!(text_cells("日本語"), 6, "an ideograph is two cells");
+        assert_eq!(text_cells("e\u{301}"), 1, "a combining mark rides its base");
+        assert_eq!(text_cells(""), 0);
+        assert_eq!(fit("日本語", 5), "日本…");
+        assert_eq!(
+            fit("日本語", 4),
+            "日… ",
+            "a wide glyph short of the edge is padded, never split"
+        );
+        assert_eq!(fit("日本語", 6), "日本語");
+        assert_eq!(wrap("緑の 証明 ledger", 6), ["緑の", "証明", "ledger"]);
+        assert_eq!(
+            wrap("日本語の証明", 4),
+            ["日本", "語の", "証明"],
+            "a long word is cut at glyph boundaries"
+        );
     }
 
     #[test]

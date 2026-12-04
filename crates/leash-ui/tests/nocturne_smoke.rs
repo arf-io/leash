@@ -599,3 +599,31 @@ fn sha256_hex(data: &[u8]) -> String {
     }
     out
 }
+
+#[test]
+fn ui2_text_cells_agree_with_the_scenes_own_layout() {
+    // The formatters measure text as the scene lays it out: a glyph placed after three
+    // wide ones lands exactly where the measure says it will. If the two ever disagree,
+    // a fitted column drifts at the first wide glyph in real data.
+    let mut host = SceneHost::new().expect("create SceneHost");
+    host.load_document(
+        r##"{
+            "size": [80, 25],
+            "steps": [
+                {"op": "panel", "id": "root", "fill": "#0a0d14"},
+                {"op": "label", "id": "wide", "parent": "root", "text": "日本語x", "foreground": "#eef2fb"}
+            ]
+        }"##,
+    )
+    .expect("load wide-glyph document");
+    let clock = ManualClock::new(0);
+    let dump = host.step_render(&clock, (80, 25)).expect("render 80x25");
+    let x_at = (0..20u16)
+        .find(|x| dump.cell(*x, 0).map(|cell| cell.glyph.as_str()) == Some("x"))
+        .expect("the trailing glyph is drawn");
+    assert_eq!(
+        usize::from(x_at),
+        leash_ui::host::text_cells("日本語"),
+        "the scene and the measure disagree about three ideographs"
+    );
+}
