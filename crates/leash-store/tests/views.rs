@@ -553,3 +553,48 @@ fn a_moment_is_one_stretch_of_time_with_what_came_before_and_after() {
         .unwrap();
     assert!(empty.rows.is_empty() && empty.next.is_none() && empty.previous.is_some());
 }
+
+/// No valid record can roll back another's append. A session can report counts whose sum is larger
+/// than a signed bigint, and the session and the UTC day that total them must saturate, not raise
+/// 22003. 2,306 usage records, each with all four counters at leash_view.num's per-field ceiling,
+/// sum to more than a bigint holds; on the unfixed projection this append was rolled back whole.
+#[test]
+fn a_sum_of_many_large_usage_reports_saturates_and_never_rolls_back() {
+    const CAP: u64 = 1_000_000_000_000_000; // leash_view.num's per-field ceiling.
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    let batch: Vec<Record> = (0..2306u32)
+        .map(|i| {
+            event(
+                "big",
+                Kind::Usage,
+                i + 1,
+                json!({
+                    "harness": "claude", "uid": format!("u{i}"),
+                    "tin": CAP, "tout": CAP, "tcr": CAP, "tcw": CAP, "cost_kind": "reported",
+                }),
+            )
+        })
+        .collect();
+    // 2306 * 4 * 1e15 = 9_224e15 > i64::MAX; the aggregate must be held to the bigint range.
+    store.append(&batch).unwrap();
+
+    let mut client = db.client();
+    let session_tokens: i64 = client
+        .query_one(
+            "select tokens from leash_view.session where id = $1",
+            &[&SessionId::of("claude", "big", &host()).as_str()],
+        )
+        .unwrap()
+        .get(0);
+    let day_tokens: i64 = client
+        .query_one("select tokens from leash_view.day", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        session_tokens,
+        i64::MAX,
+        "the session's tokens must saturate"
+    );
+    assert_eq!(day_tokens, i64::MAX, "the UTC day's tokens must saturate");
+}

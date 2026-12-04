@@ -167,8 +167,8 @@ const STATEMENTS: &str = "
         turns     = (select coalesce(max(turn), 0) from leash_view.event where session = s.id),
         tokens    = u.tokens, cost = u.cost, cost_kind = u.cost_kind
     from (select i.id,
-                 coalesce(sum(tokens_in + tokens_out + cached_in + cached_out), 0)::bigint as tokens,
-                 coalesce(sum(cost), 0)::bigint as cost,
+                 leash_view.held(sum(tokens_in + tokens_out + cached_in + cached_out)) as tokens,
+                 leash_view.held(sum(cost)) as cost,
                  -- One estimate in a sum makes the sum an estimate.
                  min(cost_kind) as cost_kind
           from (select distinct session as id from batch) i
@@ -176,7 +176,7 @@ const STATEMENTS: &str = "
     where s.id = u.id;
 
     insert into leash_view.day (day, tokens, cost)
-    select day, sum(tokens_in + tokens_out + cached_in + cached_out)::bigint, sum(cost)::bigint
+    select day, leash_view.held(sum(tokens_in + tokens_out + cached_in + cached_out)), leash_view.held(sum(cost))
     from leash_view.usage
     where day in (select day from leash_view.usage where uid in (select uid from batch))
     group by day

@@ -18,6 +18,13 @@ create function leash_view.num(body jsonb, field text, scale integer default 1) 
                 else 0 end
 $$;
 
+-- A total of fields each already held to a bigint, held to a bigint in turn. sum() works in numeric,
+-- so it never overflows; this keeps the result inside what the bigint columns can hold, so a sum over
+-- very many records saturates instead of raising 22003 and rolling back the valid append that made it.
+create function leash_view.held(total numeric) returns bigint language sql immutable as $$
+    select least(greatest(coalesce(total, 0), 0), 9223372036854775807)::bigint
+$$;
+
 -- Which session first recorded an event. A harness that resumes a session copies its earlier lines into
 -- the new one, and those must not count as new activity.
 create table leash_view.owner (
