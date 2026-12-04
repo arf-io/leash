@@ -37,8 +37,11 @@ if [ ! -x "$player" ] || [ "$here/player/leash_play.c" -nt "$player" ]; then
     echo "Building an optimized Nocturne SDK and the player into $build (first run only) ..." >&2
     mkdir -p "$build"
     {
+        # -w: the SDK compiles itself with -Werror, so a warning from a compiler its developers
+        # do not use (GCC 16 raises several in an optimized build that clang does not) would
+        # stop this build. They are the SDK's to fix; here they are switched off.
         cmake -S "$sdk" -B "$build/sdk" -DCMAKE_BUILD_TYPE=Release -DNOCTURNE_BUILD_POSIX_HOST=ON \
-              -DNOCTURNE_BUILD_WEB_HOST=ON -DBUILD_TESTING=OFF &&
+              -DNOCTURNE_BUILD_WEB_HOST=ON -DBUILD_TESTING=OFF -DCMAKE_C_FLAGS="${CFLAGS:+$CFLAGS }-w" &&
         cmake --build "$build/sdk" -j &&
         cmake --install "$build/sdk" --prefix "$build/sdk-install" &&
         cmake -S "$here/player" -B "$build/player" -DCMAKE_PREFIX_PATH="$build/sdk-install" \
