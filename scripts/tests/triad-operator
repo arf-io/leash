@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Exercise the operator and scheduler on an isolated tmux socket with stand-in CLIs.
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+root=$(mktemp -d)
+export HOME="$root/home" TRIAD_HOME="$root/state" TRIAD_SESSION=fixture TMUX_TMPDIR="$root/socket"
+unset TMUX TRIAD_SEAT
+export TRIAD_IDLE_AFTER=0 TRIAD_NUDGE_EVERY=0 TRIAD_DISK_FLOOR_MB=0
+export PATH="$root/bin:$PATH" TRIAD_AGY_MODEL=fixture
+mkdir -p "$HOME" "$TMUX_TMPDIR" "$root/bin" "$root/repo/scripts" "$root/repo/design"
+chmod 700 "$TMUX_TMPDIR"
+cleanup() { tmux kill-server 2>/dev/null || true; rm -rf "$root"; }
+trap cleanup EXIT
+cd "$root/repo"
+cp "$here/triad" scripts/
+touch design/TRIAD.md
+git init -qb main
+git config user.name Tester
+git config user.email noreply@github.com
+git add . && git commit -qm initial
+for cli in codex claude agy; do
+    cat >"$root/bin/$cli" <<'STUB'
+#!/usr/bin/env bash
+printf 'Ready for input\n'
+while IFS= read -r message; do printf '%s\n' "$message"; done
+STUB
+    chmod +x "$root/bin/$cli"
+done
+run() { scripts/triad "$@"; }
+quiet_watch() { run watch --once >/dev/null; }
+board=$TRIAD_HOME/board
+run up --architect --no-watch --build-root "$root/build" >/dev/null
+test "$(tmux list-panes -t fixture:operator | wc -l | tr -d ' ')" = 2
+# Both broadcasts occur in one prompt process. Every seat must retain both messages.
+printf '%s\n' first second | run operator >/dev/null
+for seat in claude codex agy fable; do
+    grep -qx first "$board/inbox/$seat/new/"*.md
+    grep -qx second "$board/inbox/$seat/new/"*.md
+done
+id=$(run task add m0 B 'bounded fixture')
+TRIAD_SEAT=codex run bid "$id"
+quiet_watch; quiet_watch
+test ! -f "$board/watch/codex.nudged"
+TRIAD_SEAT=codex run claim "$id" >/dev/null
+quiet_watch; quiet_watch
+test -s "$board/watch/codex.nudged"
+rm "$board/watch/codex.nudged"
+run availability codex quota
+quiet_watch; quiet_watch
+test ! -f "$board/watch/codex.nudged"
+run availability codex ready
+tmux send-keys -t fixture:codex -l 'Usage limit reached'
+tmux send-keys -t fixture:codex Enter
+sleep 0.1
+quiet_watch; quiet_watch
+test ! -f "$board/watch/codex.nudged"
+fable_pid=$(tmux display-message -p -t fixture:fable '#{pane_pid}')
+head_before=$(git -C "$root/repo-triad/codex" rev-parse HEAD)
+printf 'pending\n' >"$root/repo-triad/codex/pending"
+run replace codex claude sonnet >/dev/null
+test ! -f "$board/bids/codex/$id"
+quiet_watch; quiet_watch
+test ! -f "$board/watch/codex.nudged"
+grep -q 'claude --model sonnet' "$TRIAD_HOME/run/codex.sh"
+test "$(git -C "$root/repo-triad/codex" rev-parse HEAD)" = "$head_before"
+test -s "$root/repo-triad/codex/pending"
+TRIAD_SEAT=codex run bid "$id"
+printf 'm1\n' >"$board/milestone"
+quiet_watch; quiet_watch
+test ! -f "$board/watch/codex.nudged"
+run replace agy --exec "$root/bin/codex" >/dev/null
+if run replace fable codex >/dev/null 2>&1; then exit 1; fi
+test "$(tmux display-message -p -t fixture:fable '#{pane_pid}')" = "$fable_pid"
+run down >/dev/null
+run up --architect --no-watch --build-root "$root/build" >/dev/null
+grep -q 'claude --model sonnet' "$TRIAD_HOME/run/codex.sh"
+printf 'Operator, board delivery, watchdog eligibility, quota and seat replacement passed.\n'
