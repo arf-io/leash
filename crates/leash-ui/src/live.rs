@@ -87,6 +87,9 @@ pub enum StepOutcome {
     },
     /// Server display time updated `$now` without advancing any cursor.
     Clock { now: Timestamp },
+    /// A message for a subscription this session retired on this connection: the server
+    /// pipelined it before honouring the unsubscribe. Dropped without effect.
+    Stale { subscription_id: SubscriptionId },
     /// Clean EOF from the server; cursors remain retained for [`LiveSession::reconnect`].
     Disconnected,
 }
@@ -470,6 +473,11 @@ struct ManagedSubscription {
 pub struct LiveSession {
     next_request_id: u64,
     subscriptions: BTreeMap<Arc<str>, ManagedSubscription>,
+    /// Subscription ids this session unsubscribed or saw end on the current connection.
+    /// A Delta the server pipelined before honouring the unsubscribe routes here and is
+    /// dropped as [`StepOutcome::Stale`], never an error; an id that was never issued is
+    /// still refused. Ids are the connection's, so a disconnect clears the memory.
+    retired_subs: Vec<SubscriptionId>,
 }
 
 impl LiveSession {
@@ -477,6 +485,20 @@ impl LiveSession {
         Self {
             next_request_id: 1,
             subscriptions: BTreeMap::new(),
+            retired_subs: Vec::new(),
+        }
+    }
+
+    /// Remember a subscription id retired on this connection. The memory is bounded: a
+    /// session retires a handful of ids between reconnects, and the oldest are the least
+    /// likely to straggle.
+    fn retire(&mut self, subscription_id: SubscriptionId) {
+        const KEPT: usize = 64;
+        if !self.retired_subs.contains(&subscription_id) {
+            self.retired_subs.push(subscription_id);
+            if self.retired_subs.len() > KEPT {
+                self.retired_subs.remove(0);
+            }
         }
     }
 
@@ -517,15 +539,20 @@ impl LiveSession {
         spec: SubscriptionSpec,
     ) -> Result<RequestId, LiveError> {
         let mut retained_cursor = None;
+        let mut old_sub = None;
         if let Some(existing) = self.subscriptions.get(&spec.name) {
-            if let Some(old_sub) = existing.active_sub {
+            if let Some(active) = existing.active_sub {
                 transport.send(&ClientMessage::Unsubscribe {
-                    subscription_id: old_sub,
+                    subscription_id: active,
                 })?;
+                old_sub = Some(active);
             }
             if existing.spec.query == spec.query {
                 retained_cursor = existing.last_cursor.clone();
             }
+        }
+        if let Some(active) = old_sub {
+            self.retire(active);
         }
         let request_id = self.alloc_request_id();
         transport.send(&ClientMessage::Subscribe {
@@ -566,6 +593,8 @@ impl LiveSession {
 
     /// Clear connection-scoped IDs (after EOF or transport error) while retaining every cursor.
     pub fn mark_disconnected(&mut self) {
+        // Subscription ids are the connection's; nothing can straggle across one.
+        self.retired_subs.clear();
         for sub in self.subscriptions.values_mut() {
             sub.active_sub = None;
             sub.pending_request = None;
@@ -636,13 +665,18 @@ impl LiveSession {
             .get_mut(name)
             .expect("subscription exists when requesting fresh snapshot");
         sub.last_cursor = None;
-        sub.active_sub = None;
+        let was_active = sub.active_sub.take();
         sub.pending_request = Some(request_id);
+        let query = sub.spec.query.clone();
+        let clock_period_ms = sub.spec.clock_period_ms;
+        if let Some(active) = was_active {
+            self.retire(active);
+        }
         transport.send(&ClientMessage::Subscribe {
             request_id,
-            query: sub.spec.query.clone(),
+            query,
             after: None,
-            clock_period_ms: sub.spec.clock_period_ms,
+            clock_period_ms,
         })?;
         Ok(())
     }
@@ -698,6 +732,10 @@ impl LiveSession {
                     .subscriptions
                     .get_mut(&name)
                     .expect("subscription exists");
+                // Strict on purpose (r27 note 2): a resume ack naming a cursor this
+                // session does not hold means the two sides disagree about history, and
+                // refusing beats drawing from a desynced window. A server acking a fresh
+                // subscribe answers with Snapshot, never Subscribed.
                 if sub.last_cursor.as_ref() != Some(&after) {
                     return Err(LiveError::CursorMismatch {
                         name,
@@ -716,6 +754,9 @@ impl LiveSession {
                 change,
             } => {
                 let Some(name) = self.find_by_subscription(subscription_id) else {
+                    if self.retired_subs.contains(&subscription_id) {
+                        return Ok(StepOutcome::Stale { subscription_id });
+                    }
                     return Err(LiveError::UnknownSubscription(subscription_id));
                 };
                 let changes = delta_to_changes(&name, now, &change)?;
@@ -732,6 +773,7 @@ impl LiveSession {
                         // Store and server disagreed on window state: never patch over.
                         // Unsubscribe and take a fresh snapshot instead.
                         transport.send(&ClientMessage::Unsubscribe { subscription_id })?;
+                        self.retire(subscription_id);
                         self.request_fresh_snapshot(transport, &name)?;
                         Ok(StepOutcome::ResyncRequested { name })
                     }
@@ -774,12 +816,18 @@ impl LiveSession {
                 error,
             } => {
                 let Some(name) = self.find_by_subscription(subscription_id) else {
+                    if self.retired_subs.contains(&subscription_id) {
+                        return Ok(StepOutcome::Stale { subscription_id });
+                    }
                     return Err(LiveError::UnknownSubscription(subscription_id));
                 };
+                self.retire(subscription_id);
                 let sub = self
                     .subscriptions
                     .get_mut(&name)
                     .expect("subscription exists");
+                // The ended subscription keeps its pending request, if a resubscribe is in
+                // flight: its answer still arrives and routes by request id.
                 sub.active_sub = None;
                 if let Refusal::NotRecordedYet { surface } = error {
                     store.apply(&[Change::NotRecorded {

@@ -92,11 +92,15 @@ pub struct LinearScreen {
     pub items: Vec<LinearItem>,
 }
 
+/// A count as the store's integer, saturating: a collection beyond i64 is no less shown.
+fn clamped(count: u64) -> i64 {
+    i64::try_from(count).unwrap_or(i64::MAX)
+}
 fn collection_counts(rows: &Rows) -> Value {
     Value::record([
-        ("total", Value::Int(rows.total as i64)),
-        ("before", Value::Int(rows.before as i64)),
-        ("shown", Value::Int(rows.rows().len() as i64)),
+        ("total", Value::Int(clamped(rows.total))),
+        ("before", Value::Int(clamped(rows.before))),
+        ("shown", Value::Int(clamped(rows.rows().len() as u64))),
     ])
 }
 

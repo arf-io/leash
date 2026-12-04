@@ -929,3 +929,174 @@ fn resubscribing_identical_active_query_retires_old_subscription_id_and_resumes_
     srv.join().unwrap();
     let _ = std::fs::remove_file(&sock);
 }
+
+#[test]
+fn a_straggler_delta_on_a_retired_subscription_is_stale_not_an_error() {
+    // r27, finding 1: a server may pipeline a Delta before it honours an Unsubscribe. A
+    // message for a subscription this session retired is dropped as Stale; one for an id
+    // the server never issued is still refused; and the session keeps working after both.
+    let sock = temp_socket_path("stale");
+    let listener = UnixListener::bind(&sock).expect("bind unix listener");
+    let (pack, ..) = sample_ids();
+
+    let server = thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("accept client");
+        stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
+        let mut reader = BufReader::new(stream);
+
+        // Subscribe -> Snapshot on subscription 10.
+        let ClientMessage::Subscribe { request_id: r1, .. } =
+            read_request(&mut reader, limit()).unwrap().unwrap()
+        else {
+            panic!("expected the first subscribe");
+        };
+        write_reply(
+            reader.get_mut(),
+            &ServerMessage::Snapshot {
+                request_id: r1,
+                subscription_id: SubscriptionId(10),
+                cursor: Cursor("c1".into()),
+                now: ts(1000),
+                result: QueryResult::PackOverview(PackOverview {
+                    name: "tidewatch".into(),
+                    agents: 2,
+                    live_agents: 1,
+                    spend_today: None,
+                }),
+            },
+        )
+        .unwrap();
+
+        // The client re-subscribes the same name: Unsubscribe(10), then Subscribe.
+        let ClientMessage::Unsubscribe {
+            subscription_id: SubscriptionId(10),
+        } = read_request(&mut reader, limit()).unwrap().unwrap()
+        else {
+            panic!("expected the unsubscribe of 10");
+        };
+        let ClientMessage::Subscribe { request_id: r2, .. } =
+            read_request(&mut reader, limit()).unwrap().unwrap()
+        else {
+            panic!("expected the re-subscribe");
+        };
+
+        // Pipelined before the unsubscribe was honoured: a straggler Delta on 10. Then a
+        // Delta on an id never issued. Then the new snapshot on 20, and a live Delta on it.
+        let overview = |agents: u64| {
+            QueryResult::PackOverview(PackOverview {
+                name: "tidewatch".into(),
+                agents,
+                live_agents: 1,
+                spend_today: None,
+            })
+        };
+        write_reply(
+            reader.get_mut(),
+            &ServerMessage::Delta {
+                subscription_id: SubscriptionId(10),
+                cursor: Cursor("c2".into()),
+                now: ts(1500),
+                change: QueryDelta::PackOverview(PackOverview {
+                    name: "tidewatch".into(),
+                    agents: 9,
+                    live_agents: 9,
+                    spend_today: None,
+                }),
+            },
+        )
+        .unwrap();
+        write_reply(
+            reader.get_mut(),
+            &ServerMessage::Delta {
+                subscription_id: SubscriptionId(99),
+                cursor: Cursor("x".into()),
+                now: ts(1600),
+                change: QueryDelta::PackOverview(PackOverview {
+                    name: "tidewatch".into(),
+                    agents: 1,
+                    live_agents: 0,
+                    spend_today: None,
+                }),
+            },
+        )
+        .unwrap();
+        write_reply(
+            reader.get_mut(),
+            &ServerMessage::Snapshot {
+                request_id: r2,
+                subscription_id: SubscriptionId(20),
+                cursor: Cursor("c3".into()),
+                now: ts(2000),
+                result: overview(3),
+            },
+        )
+        .unwrap();
+        write_reply(
+            reader.get_mut(),
+            &ServerMessage::Delta {
+                subscription_id: SubscriptionId(20),
+                cursor: Cursor("c4".into()),
+                now: ts(2500),
+                change: QueryDelta::PackOverview(PackOverview {
+                    name: "tidewatch".into(),
+                    agents: 4,
+                    live_agents: 2,
+                    spend_today: None,
+                }),
+            },
+        )
+        .unwrap();
+    });
+
+    let mut client = LocalClient::connect(&sock).expect("connect local client");
+    let mut store = Store::new();
+    let mut session = LiveSession::new();
+    let spec = || SubscriptionSpec::new("overview", Query::PackOverview { pack: pack.clone() });
+
+    session.subscribe(&mut client, spec()).unwrap();
+    assert!(matches!(
+        session.step(&mut client, &mut store).unwrap(),
+        StepOutcome::Applied { .. }
+    ));
+
+    // Retire 10 by re-subscribing the same name.
+    session.subscribe(&mut client, spec()).unwrap();
+
+    // The straggler on 10 is stale, applies nothing, and does not kill the session.
+    assert_eq!(
+        session.step(&mut client, &mut store).unwrap(),
+        StepOutcome::Stale {
+            subscription_id: SubscriptionId(10)
+        }
+    );
+    let Some(Entry::Single(overview)) = store.entry("overview") else {
+        panic!("the overview stands");
+    };
+    assert_eq!(
+        overview.at(&["agents"]),
+        Some(&Value::Int(2)),
+        "a stale delta changes nothing"
+    );
+
+    // An id the server never issued is a protocol violation, still refused.
+    assert!(matches!(
+        session.step(&mut client, &mut store),
+        Err(LiveError::UnknownSubscription(SubscriptionId(99)))
+    ));
+
+    // The session is not poisoned: the new snapshot and its delta apply.
+    assert!(matches!(
+        session.step(&mut client, &mut store).unwrap(),
+        StepOutcome::Applied { .. }
+    ));
+    assert!(matches!(
+        session.step(&mut client, &mut store).unwrap(),
+        StepOutcome::Applied { .. }
+    ));
+    let Some(Entry::Single(overview)) = store.entry("overview") else {
+        panic!("the overview stands");
+    };
+    assert_eq!(overview.at(&["agents"]), Some(&Value::Int(4)));
+
+    server.join().unwrap();
+}
