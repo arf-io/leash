@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use leash_model::*;
 use leash_store::{Anchor, Cursor, Store};
+use leash_testkit::sample::tidewatch_records;
 use postgres::Client;
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
@@ -111,6 +112,67 @@ fn session(client: &mut Client, own_id: &str) -> Value {
         )
         .unwrap();
     serde_json::from_str(row.get(0)).unwrap()
+}
+
+#[test]
+fn tidewatch_records_seed_the_pack_and_agent_feeds() {
+    let records = tidewatch_records();
+    assert_eq!(records, tidewatch_records());
+    assert!(records.windows(2).all(|pair| pair[0].at <= pair[1].at));
+
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    let first = store.append(&records).unwrap();
+    assert_eq!(first.new, records.len());
+    let repeated = store.append(&tidewatch_records()).unwrap();
+    assert_eq!(repeated.new, 0);
+    assert_eq!(repeated.high_water, first.high_water);
+
+    let mut snapshot = store.snapshot().unwrap();
+    let sessions = snapshot.sessions(first.high_water).unwrap();
+    assert_eq!(sessions.len(), 7);
+    let hosts: std::collections::BTreeSet<_> = sessions.iter().map(|row| &row.host).collect();
+    assert_eq!(hosts.len(), 3);
+    let agents = snapshot.agents(first.high_water).unwrap();
+    assert_eq!(agents.len(), 7);
+    let days = snapshot.days(first.high_water).unwrap();
+    assert_eq!(days.len(), 1);
+    assert_eq!(days[0].tokens, 459_000);
+    assert_eq!(days[0].cost, 35_070_000);
+
+    let rook = sessions
+        .iter()
+        .find(|session| session.own_id.as_deref() == Some("rook"))
+        .unwrap();
+    assert_eq!(rook.turns, 1);
+    let mind = snapshot
+        .session_page(
+            &rook.id,
+            &[Plane::Mind],
+            &[],
+            first.high_water,
+            Anchor::Start,
+            0,
+            8,
+        )
+        .unwrap();
+    let kinds: Vec<_> = mind.rows.iter().map(|row| row.record.kind).collect();
+    assert_eq!(kinds, [Kind::Thinking, Kind::ExchangeResponse, Kind::Usage]);
+
+    let moment = snapshot
+        .moment(
+            &agents.into_iter().map(|agent| agent.id).collect::<Vec<_>>(),
+            "2026-12-01T14:31:07Z".parse().unwrap(),
+            "2026-12-01T14:31:08Z".parse().unwrap(),
+            first.high_water,
+        )
+        .unwrap();
+    let kinds: Vec<_> = moment
+        .rows
+        .iter()
+        .map(|row| row.stored.record.kind)
+        .collect();
+    assert_eq!(kinds, [Kind::FsObservation, Kind::FsObservation]);
 }
 
 /// INV-03, on a history with everything awkward in it: sessions interleaved, events before their session

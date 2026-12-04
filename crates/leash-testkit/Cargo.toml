@@ -4,5 +4,9 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[dependencies]
+leash-model = { path = "../leash-model" }
+serde_json = "1"
+
 [lints]
 workspace = true

@@ -19,5 +19,6 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 
 [dev-dependencies]
+leash-testkit = { path = "../leash-testkit" }
 proptest = "1"
 tempfile = "3"
