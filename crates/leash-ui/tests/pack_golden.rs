@@ -176,6 +176,11 @@ fn the_pack_screen_at_84x26_matches_its_golden() {
 }
 
 #[test]
+fn the_pack_screen_at_200x56_matches_its_golden() {
+    check_at((200, 56));
+}
+
+#[test]
 fn a_frame_drawn_twice_from_the_same_store_and_time_is_the_same_frame() {
     // INV-23, through the whole front end: two runtimes, the same store, the same moments.
     let draw = || {

@@ -133,8 +133,7 @@ fn accepting() -> bool {
     std::env::var_os("LEASH_GOLDEN").is_some_and(|value| value == "accept")
 }
 
-#[test]
-fn the_agent_screen_at_160x48_matches_its_goldens() {
+fn check_at(size: (u16, u16)) {
     let mut runtime = open();
     let store = sample_world();
     let mut clock = ManualClock::new(0);
@@ -142,7 +141,7 @@ fn the_agent_screen_at_160x48_matches_its_goldens() {
     for time_ms in [0u64, 900, 4500] {
         clock.set(time_ms * 1000);
         let drawn = runtime
-            .frame(&store, &clock, (160, 48))
+            .frame(&store, &clock, size)
             .expect("the frame is drawn");
         assert!(
             runtime.faults().is_empty(),
@@ -150,15 +149,8 @@ fn the_agent_screen_at_160x48_matches_its_goldens() {
             runtime.faults()
         );
         let frame = Frame::from_dump(&drawn.to_dump_text()).expect("the host's dump is a frame");
-        let key = GoldenKey::new(
-            "agent",
-            "agent",
-            "tidewatch",
-            (160, 48),
-            time_ms,
-            Motion::Full,
-        )
-        .expect("a golden's key");
+        let key = GoldenKey::new("agent", "agent", "tidewatch", size, time_ms, Motion::Full)
+            .expect("a golden's key");
         if accepting() {
             match goldens().accept(&key, &frame) {
                 Ok(Accepted::Unchanged) => {}
@@ -170,6 +162,16 @@ fn the_agent_screen_at_160x48_matches_its_goldens() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn the_agent_screen_at_160x48_matches_its_goldens() {
+    check_at((160, 48));
+}
+
+#[test]
+fn the_agent_screen_at_200x56_matches_its_golden() {
+    check_at((200, 56));
 }
 
 #[test]
