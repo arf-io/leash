@@ -23,7 +23,7 @@ fn native_lines_are_held_idempotently_and_unknown_shapes_are_named() {
 
     for (format, content, expected, gaps) in [
         (Format::Codex, codex.as_slice(), 3, 1),
-        (Format::ClaudeCode, claude.as_slice(), 3, 0),
+        (Format::ClaudeCode, claude.as_slice(), 4, 0),
     ] {
         let report = import(
             content,
@@ -53,7 +53,7 @@ fn native_lines_are_held_idempotently_and_unknown_shapes_are_named() {
         .unwrap()
         .records_after(Cursor(0), 20)
         .unwrap();
-    assert_eq!(records.len(), 6);
+    assert_eq!(records.len(), 7);
     assert!(records.iter().all(|row| row.record.body["secret"] == true));
     assert!(records.iter().all(|row| archive.check(&row.record).is_ok()));
     assert!(records.iter().any(|row| row.record.kind == Kind::Gap));
@@ -171,4 +171,57 @@ fn hermes_reports_only_new_usage_across_replays_growth_and_reset() {
         .unwrap();
     assert_eq!(row.get::<_, i64>(0), 68);
     assert_eq!(row.get::<_, i64>(1), 500_000);
+}
+
+#[test]
+fn codex_provider_only_prompts_survive_and_ui_echoes_are_counted_once() {
+    let database = support::Database::new();
+    let mut store = Store::open(&database.url()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Archive::open(dir.path()).unwrap();
+    let time: Timestamp = "2025-02-01T00:00:00Z".parse().unwrap();
+    let host = HostId::assign(time, [5; 10]).unwrap();
+    let rows = [
+        ("session_meta", serde_json::json!({"id":"sapling"})),
+        (
+            "response_item",
+            serde_json::json!({"type":"message","role":"user","content":[{"type":"input_text","text":"first"}]}),
+        ),
+        (
+            "event_msg",
+            serde_json::json!({"type":"user_message","message":"first"}),
+        ),
+        (
+            "response_item",
+            serde_json::json!({"type":"message","role":"user","content":[{"text":"second"}]}),
+        ),
+    ];
+    let lines: String = rows
+        .into_iter()
+        .map(|(kind, payload)| {
+            format!(
+                "{}\n",
+                serde_json::json!({"timestamp":time,"type":kind,"payload":payload})
+            )
+        })
+        .collect();
+    let report = import(
+        lines.as_bytes(),
+        Format::Codex,
+        "demo.jsonl",
+        &host,
+        time,
+        &archive,
+        &mut store,
+    )
+    .unwrap();
+    assert_eq!((report.new_records, report.gaps), (3, 0));
+    assert_eq!(
+        database
+            .client()
+            .query_one("select turns from leash_view.session", &[])
+            .unwrap()
+            .get::<_, i32>(0),
+        2
+    );
 }

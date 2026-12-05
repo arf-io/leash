@@ -3,19 +3,16 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use leash_capture::native::{import, Format};
-use leash_model::Timestamp;
+use leash_capture::native::{import, Format, ImportError, ImportReport};
+use leash_model::{HostId, Timestamp};
 use leash_store::{Archive, Store};
+
+type SourceReader =
+    fn(&Path, &HostId, Timestamp, &Archive, &mut Store) -> Result<ImportReport, ImportError>;
 
 enum Reader {
     Lines(Format),
-    Cline,
-    Agy,
-    Aider,
-    Gemini,
-    OpenCode,
-    Hermes,
-    Fx,
+    Source(SourceReader),
 }
 
 pub fn run(args: Vec<String>) -> Result<(), String> {
@@ -25,22 +22,22 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
                 .into(),
         );
     };
-    let reader =
-        match format.as_str() {
-            "codex" => Reader::Lines(Format::Codex),
-            "claude" => Reader::Lines(Format::ClaudeCode),
-            "cline" => Reader::Cline,
-            "agy" => Reader::Agy,
-        "aider" => Reader::Aider,
-        "gemini" => Reader::Gemini,
-            "opencode" => Reader::OpenCode,
-            "hermes" => Reader::Hermes,
-            "fx" => Reader::Fx,
-            _ => return Err(
-                "the native reader accepts codex, claude, hermes, fx, cline, opencode, gemini, aider and agy"
-                    .into(),
-            ),
-        };
+    let reader = match format.as_str() {
+        "codex" => Reader::Lines(Format::Codex),
+        "claude" => Reader::Lines(Format::ClaudeCode),
+        "cline" => Reader::Source(leash_capture::cline::import),
+        "agy" => Reader::Source(leash_capture::agy::import),
+        "aider" => Reader::Source(leash_capture::aider::import),
+        "gemini" => Reader::Source(leash_capture::gemini::import),
+        "opencode" => Reader::Source(leash_capture::opencode::import),
+        "hermes" => Reader::Source(leash_capture::hermes::import_messages),
+        "fx" => Reader::Source(leash_capture::fx::import),
+        _ => return Err(format!("unknown native transcript format {format:?}")),
+    };
+    run_reader(reader, source)
+}
+
+fn run_reader(reader: Reader, source: &str) -> Result<(), String> {
     let host = std::env::var("LEASH_HOST_ID")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -60,31 +57,7 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
         Store::open(&url).map_err(|_| "could not open the transcript import database")?;
     let archive = Archive::open(PathBuf::from(root)).map_err(|error| error.to_string())?;
     let report = match reader {
-        Reader::Fx => {
-            leash_capture::fx::import(Path::new(source), &host, seen, &archive, &mut store)
-        }
-        Reader::Cline => {
-            leash_capture::cline::import(Path::new(source), &host, seen, &archive, &mut store)
-        }
-        Reader::Agy => {
-            leash_capture::agy::import(Path::new(source), &host, seen, &archive, &mut store)
-        }
-        Reader::Aider => {
-            leash_capture::aider::import(Path::new(source), &host, seen, &archive, &mut store)
-        }
-        Reader::Gemini => {
-            leash_capture::gemini::import(Path::new(source), &host, seen, &archive, &mut store)
-        }
-        Reader::OpenCode => {
-            leash_capture::opencode::import(Path::new(source), &host, seen, &archive, &mut store)
-        }
-        Reader::Hermes => leash_capture::hermes::import_messages(
-            Path::new(source),
-            &host,
-            seen,
-            &archive,
-            &mut store,
-        ),
+        Reader::Source(read) => read(Path::new(source), &host, seen, &archive, &mut store),
         Reader::Lines(reader) => {
             let input =
                 File::open(source).map_err(|error| format!("cannot open transcript: {error}"))?;

@@ -48,6 +48,18 @@ fn local_agy_session_and_event_totals_match_reference() {
     compare("agy", "LEASH_AGY_SNAPSHOT");
 }
 
+#[test]
+#[ignore = "local: compares an operator-supplied Codex rollout with the installed reference"]
+fn local_codex_session_and_event_totals_match_reference() {
+    compare("codex", "LEASH_CODEX_ROLLOUT");
+}
+
+#[test]
+#[ignore = "local: compares an operator-supplied Claude transcript with the installed reference"]
+fn local_claude_session_and_event_totals_match_reference() {
+    compare("claude", "LEASH_CLAUDE_TRANSCRIPT");
+}
+
 fn compare(harness: &str, variable: &str) {
     use std::collections::BTreeMap;
     use std::process::Command;
@@ -92,6 +104,24 @@ fn compare(harness: &str, variable: &str) {
             "gemini" => leash_capture::gemini::import(&path, &host, at, &archive, &mut store),
             "aider" => leash_capture::aider::import(&path, &host, at, &archive, &mut store),
             "agy" => leash_capture::agy::import(&path, &host, at, &archive, &mut store),
+            "codex" | "claude" => {
+                use leash_capture::native::{import, Format};
+                let format = if harness == "codex" {
+                    Format::Codex
+                } else {
+                    Format::ClaudeCode
+                };
+                let file = std::io::BufReader::new(std::fs::File::open(&path).unwrap());
+                import(
+                    file,
+                    format,
+                    path.to_str().unwrap(),
+                    &host,
+                    at,
+                    &archive,
+                    &mut store,
+                )
+            }
             "fx" => leash_capture::fx::import(&path, &host, at, &archive, &mut store),
             _ => unreachable!(),
         }
@@ -111,7 +141,7 @@ fn compare(harness: &str, variable: &str) {
         let id: String = row.get(0);
         let native_id: String = row.get(1);
         let mut counts = BTreeMap::from([("session".into(), 1)]);
-        for row in db.query("SELECT kind, count(*) FROM leash.record WHERE subject->>'session' = $1 AND (kind <> 'life' OR body->>'event' NOT IN ('seen','ended')) GROUP BY kind", &[&id]).unwrap() {
+        for row in db.query("SELECT kind, count(DISTINCT coalesce(body->>'uid', id)) FROM leash.record WHERE subject->>'session' = $1 AND (kind <> 'life' OR body->>'event' NOT IN ('seen','ended')) GROUP BY kind", &[&id]).unwrap() {
             let kind: String = row.get(0);
             let name = match kind.as_str() {
                 "gap" if harness == "fx" => continue,
@@ -142,5 +172,18 @@ fn compare(harness: &str, variable: &str) {
         actual.insert(native_id, counts);
     }
     // Keep private session identifiers out of assertion output.
-    assert!(actual == expected, "session, event, or usage totals differ");
+    assert!(
+        actual.keys().eq(expected.keys()),
+        "native session identifiers differ"
+    );
+    for (key, reference) in &expected {
+        let imported = &actual[key];
+        for field in reference.keys().chain(imported.keys()) {
+            assert_eq!(
+                imported.get(field),
+                reference.get(field),
+                "local {field} total differs"
+            );
+        }
+    }
 }
