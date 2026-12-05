@@ -1,0 +1,112 @@
+{
+  "size": [
+    160,
+    48
+  ],
+  "steps": [
+    {
+      "op": "panel",
+      "id": "screen",
+      "fill": "#0a0d14"
+    },
+    {
+      "op": "box",
+      "id": "page",
+      "parent": "screen",
+      "kind": "column",
+      "padding": {
+        "left": 2,
+        "right": 2,
+        "top": 1
+      },
+      "items": [
+        {
+          "rows": {
+            "min": 1,
+            "max": 1,
+            "bounded": true
+          },
+          "growColumns": true
+        },
+        {
+          "rows": {
+            "min": 1,
+            "max": 1,
+            "bounded": true
+          },
+          "growColumns": true
+        },
+        {
+          "rows": {
+            "min": 3,
+            "max": 3,
+            "bounded": true
+          },
+          "growColumns": true
+        },
+        {
+          "growColumns": true,
+          "growRows": true
+        },
+        {
+          "rows": {
+            "min": 2,
+            "max": 2,
+            "bounded": true
+          },
+          "growColumns": true
+        },
+        {
+          "rows": {
+            "min": 1,
+            "max": 1,
+            "bounded": true
+          },
+          "growColumns": true
+        }
+      ]
+    },
+    {
+      "op": "label",
+      "parent": "page",
+      "id": "graph-trail",
+      "text": " ",
+      "foreground": "#8b9db4"
+    },
+    {
+      "op": "label",
+      "parent": "page",
+      "id": "graph-title",
+      "text": " ",
+      "foreground": "#dfe9fa"
+    },
+    {
+      "op": "label",
+      "parent": "page",
+      "id": "graph-summary",
+      "text": " ",
+      "foreground": "#8ac9bc"
+    },
+    {
+      "op": "label",
+      "parent": "page",
+      "id": "graph-rows",
+      "text": " ",
+      "foreground": "#c6d1e4"
+    },
+    {
+      "op": "label",
+      "parent": "page",
+      "id": "graph-selection",
+      "text": " ",
+      "foreground": "#ddbf88"
+    },
+    {
+      "op": "label",
+      "parent": "page",
+      "id": "graph-keys",
+      "text": " ",
+      "foreground": "#9aa9bd"
+    }
+  ]
+}

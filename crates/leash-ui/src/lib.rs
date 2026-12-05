@@ -20,4 +20,5 @@ pub mod store;
 pub mod terminal;
 pub mod tokens;
 
+mod navigator;
 mod strata;

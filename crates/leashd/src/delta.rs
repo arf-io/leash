@@ -67,6 +67,8 @@ pub fn view_delta(
         (QueryResult::FileDiff(_), QueryResult::FileDiff(next)) => {
             QueryDelta::FileDiff(next.clone())
         }
+        (QueryResult::Proof(_), QueryResult::Proof(v)) => QueryDelta::Proof(v.clone()),
+        (QueryResult::Browse(_), QueryResult::Browse(v)) => QueryDelta::Browse(v.clone()),
         _ => return Err(ViewMismatch),
     };
     Ok(Some(change))

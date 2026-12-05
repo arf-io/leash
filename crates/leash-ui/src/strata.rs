@@ -42,6 +42,9 @@ pub(crate) struct Strata {
 }
 
 impl Strata {
+    pub fn selected(&self) -> Option<&str> {
+        (!self.selected.is_empty()).then_some(&self.selected)
+    }
     pub fn enter(&mut self) {
         self.redraw = true;
     }

@@ -121,6 +121,17 @@ pub enum Query {
         file: FileId,
         limit: NonZeroU16,
     },
+    Proof {
+        record: RecordId,
+    },
+    Browse {
+        kind: Option<leash_model::Kind>,
+        limit: NonZeroU16,
+    },
+    /// The latest observation per file, in descending event time.
+    Files {
+        limit: NonZeroU16,
+    },
     FileDiff {
         before: RecordId,
         after: RecordId,

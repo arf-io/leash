@@ -20,8 +20,9 @@ use serde_json::Value as Json;
 
 use crate::bind::load::Screen;
 use crate::format;
-use crate::host::{Clock, HostError, PosixHostHandle};
+use crate::host::{Clock, FrameDump, HostError, PosixHostHandle};
 use crate::live::{LiveSession, StepOutcome, SubscriptionSpec};
+use crate::navigator::{Navigator, Target};
 use crate::runtime::{Runtime, RuntimeError};
 use crate::store::{Change, Entry, SortKey, Store, Value};
 use leash_api::{check_runtime_dir, Anchor, LocalClient, Query, ScoreRange, Window};
@@ -125,6 +126,9 @@ struct AppKeys {
     quit: AtomicBool,
     jump: AtomicU8,
     graph_key: AtomicU8,
+    browsing: AtomicBool,
+    editing: AtomicBool,
+    input: std::sync::Mutex<Vec<u32>>,
 }
 
 unsafe extern "C" fn reserved_key(
@@ -144,14 +148,24 @@ unsafe extern "C" fn reserved_key(
     if key.state == raw::NT_KEY_RELEASE {
         return raw::NT_RESULT_OK;
     }
-    if (key.modifiers == 0 && key.key == u32::from(b'q'))
-        || (key.modifiers == raw::NT_MOD_CONTROL && key.key == u32::from(b'c'))
-    {
+    let value = key.key;
+    let edit = keys.editing.load(Ordering::Relaxed);
+    let browse = keys.browsing.load(Ordering::Relaxed);
+    if key.modifiers == raw::NT_MOD_CONTROL && value == u32::from(b'c') {
         keys.quit.store(true, Ordering::Relaxed);
-    } else if key.modifiers == 0 && (u32::from(b'0')..=u32::from(b'9')).contains(&key.key) {
-        keys.jump.store(key.key as u8, Ordering::Relaxed);
-    } else if key.modifiers == 0 && u8::try_from(key.key).is_ok_and(|k| b"jk[]".contains(&k)) {
-        keys.graph_key.store(key.key as u8, Ordering::Relaxed);
+    } else if key.modifiers == 0 || key.modifiers == raw::NT_MOD_SHIFT {
+        let ch = u8::try_from(value).ok();
+        if edit || (browse && !ch.is_some_and(|k| b"01234q".contains(&k))) {
+            if let Ok(mut input) = keys.input.lock() {
+                input.push(value);
+            }
+        } else if ch == Some(b'q') {
+            keys.quit.store(true, Ordering::Relaxed);
+        } else if let Some(k) = ch.filter(|k| b"0123456789/ ".contains(k)) {
+            keys.jump.store(k, Ordering::Relaxed);
+        } else if let Some(k) = ch.filter(|k| b"jk[]".contains(k)) {
+            keys.graph_key.store(k, Ordering::Relaxed);
+        }
     }
     raw::NT_RESULT_OK
 }
@@ -567,7 +581,7 @@ fn selected_lane(store: &Store) -> Option<(AgentId, SessionId)> {
 
 /// The keys the shell keeps for itself: quit, and the places on the digits. Everything
 /// else goes to the scene.
-fn app_chords() -> Vec<raw::NtKeyChord> {
+fn app_chords(browse: bool) -> Vec<raw::NtKeyChord> {
     let mut chords = vec![
         raw::NtKeyChord {
             key: u32::from(b'q'),
@@ -578,17 +592,22 @@ fn app_chords() -> Vec<raw::NtKeyChord> {
             modifiers: raw::NT_MOD_CONTROL,
         },
     ];
-    for key in b"jk[]" {
+    let mut ascii: Vec<_> = if browse {
+        (32..=126).collect()
+    } else {
+        b"0123456789/jk[] ".to_vec()
+    };
+    ascii.retain(|k| *k != b'q');
+    for key in ascii {
         chords.push(raw::NtKeyChord {
-            key: u32::from(*key),
+            key: u32::from(key),
             modifiers: 0,
         });
     }
-    for digit in b'0'..=b'9' {
-        chords.push(raw::NtKeyChord {
-            key: u32::from(digit),
-            modifiers: 0,
-        });
+    if browse {
+        for key in [raw::NT_KEY_ENTER, raw::NT_KEY_BACKSPACE, raw::NT_KEY_ESCAPE] {
+            chords.push(raw::NtKeyChord { key, modifiers: 0 });
+        }
     }
     chords
 }
@@ -733,11 +752,16 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
         }
     };
     let is_sample = sample.is_some();
+    let mut navigator = Navigator::new(
+        endpoint.as_ref().map(|(s, _)| s.clone()),
+        sample.as_ref().map(|s| s.agent_json),
+    );
     if let Some(sample) = sample {
         for place in &mut places {
             place.store = match place.name {
                 "pack" => sample_store(sample.pack_json)?,
                 "agent" => sample_store(sample.agent_json)?,
+                "graph" => Store::new(),
                 "strata" => {
                     let mut store = Store::new();
                     let points = crate::strata::sample(sample.agent_json)
@@ -760,10 +784,14 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
         quit: AtomicBool::new(false),
         jump: AtomicU8::new(0),
         graph_key: AtomicU8::new(0),
+        browsing: AtomicBool::new(false),
+        editing: AtomicBool::new(false),
+        input: Default::default(),
     });
 
     let mut strata = crate::strata::Strata::default();
     let mut graph_subscribed = false;
+    let mut origin = 0usize;
     let mut agent_feed = None;
     let mut agent_target = None;
     let mut plane = 0usize;
@@ -872,14 +900,29 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
                 runtime.host().apply_commands(&commands.to_string())?;
             }
         }
-        runtime.frame(&places[active].store, &clock, size)?;
+        let browsing = places[active].name == "graph";
+        keys.browsing.store(browsing, Ordering::Relaxed);
+        keys.editing
+            .store(browsing && navigator.editing, Ordering::Relaxed);
+        if browsing {
+            if let Some(commands) = navigator.commands(size, is_sample) {
+                runtime.host().apply_commands(&commands.to_string())?;
+            }
+        }
+        let frame = runtime.frame(&places[active].store, &clock, size)?;
+        if adapter.last_frame.as_ref() != Some(&frame) {
+            runtime.host().request_present()?;
+            adapter.last_frame = Some(frame);
+        }
         for fault in runtime.faults() {
             // A fault fails its own cell on screen; the shell reports it where the
             // operator can read it later without disturbing the frame.
             eprintln!("leash: {fault}");
         }
 
-        let step = adapter.handle.step(clock.now_us(), true, &app_chords())?;
+        let step = adapter
+            .handle
+            .step(clock.now_us(), true, &app_chords(browsing))?;
         if step.signal_number != 0 {
             break;
         }
@@ -887,18 +930,56 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
             size = (step.size.columns as u16, step.size.rows as u16);
         }
 
-        let _ = runtime.host().drain_intents();
+        runtime.host().drain_intents()?;
 
         if keys.quit.swap(false, Ordering::Relaxed) {
             break;
         }
+        let mut back = false;
+        if browsing {
+            for key in std::mem::take(&mut *keys.input.lock().expect("input queue")) {
+                if !navigator.key(key) {
+                    back = true;
+                    break;
+                }
+            }
+        }
         let jump = keys.jump.swap(0, Ordering::Relaxed);
-        if jump != 0 {
-            let want = match jump {
-                b'1' => Some(0usize),
-                b'2' => Some(1usize),
-                b'0' => places.iter().position(|p| p.name == "strata"),
-                _ => None,
+        if jump != 0 || back {
+            let chosen = if graph {
+                strata.selected().map(str::to_owned)
+            } else {
+                match places[active].store.entry("$selected_record") {
+                    Some(Entry::Single(Value::Text(id))) => Some(id.to_string()),
+                    _ => None,
+                }
+            };
+            let want = if back {
+                Some(origin)
+            } else {
+                match jump {
+                    b'1' => Some(0),
+                    b'2' => Some(1),
+                    b'0' => places.iter().position(|p| p.name == "strata"),
+                    b'3' | b'4' | b'6' | b'/' | b' ' => {
+                        if !browsing {
+                            origin = active;
+                        }
+                        let view = match jump {
+                            b'3' => Target::Files,
+                            b'4' => Target::Git,
+                            b'6' => chosen.map(Target::Proof).unwrap_or(Target::Recent),
+                            b'/' => Target::Search(String::new()),
+                            _ => chosen.map(Target::Lens).unwrap_or(Target::Recent),
+                        };
+                        navigator.start(view);
+                        if jump == b'/' {
+                            navigator.search();
+                        }
+                        places.iter().position(|p| p.name == "graph")
+                    }
+                    _ => None,
+                }
             };
             if let Some(want) = want {
                 if want != active && want < places.len() {
@@ -937,6 +1018,7 @@ fn report_size() -> (u16, u16) {
 /// borrows the reference palette until close.
 struct Adapter {
     handle: PosixHostHandle,
+    last_frame: Option<FrameDump>,
     _palette: Option<Box<[raw::NtRgba; 256]>>,
 }
 
@@ -978,6 +1060,7 @@ fn open_adapter(
     let handle = unsafe { PosixHostHandle::open(tree, clock.now_us(), &options) }?;
     Ok(Adapter {
         handle,
+        last_frame: None,
         _palette: palette,
     })
 }

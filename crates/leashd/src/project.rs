@@ -95,6 +95,64 @@ pub fn project_view(
                 incoming: page(incoming.into_iter(), 100),
             }))
         }
+        Query::Proof { record } => {
+            let row = snapshot
+                .get(record)
+                .map_err(|_| Refusal::Unavailable)?
+                .filter(|r| r.cursor <= through)
+                .ok_or(Refusal::NotFound)?;
+            let record = &row.record;
+            let summary = summarize(archive, record);
+            let digest = record
+                .raw
+                .as_ref()
+                .filter(|_| summary.grade == Grade::Held && record.body["secret"] != true)
+                .map(|r| r.slice.clone());
+            Ok(QueryResult::Proof(leash_api::RecordProof {
+                record: summary,
+                source: record.producer.surface,
+                bytes: record.raw.as_ref().map(|r| r.length),
+                digest,
+                sequence: record.receipt.as_ref().map(|r| r.sequence),
+            }))
+        }
+        Query::Browse { limit, .. } | Query::Files { limit } => {
+            if limit.get() > 100 {
+                return Err(Refusal::InvalidWindow);
+            }
+            let rows = if let Query::Browse { kind, .. } = query {
+                snapshot.browse(*kind, through, limit.get() + 1)
+            } else {
+                snapshot.browse_files(through, limit.get() + 1)
+            }
+            .map_err(|_| Refusal::Unavailable)?;
+            Ok(QueryResult::Browse(page(
+                rows.iter().map(|r| {
+                    let record = &r.record;
+                    let summary = summarize(archive, record);
+                    let label = if summary.grade == Grade::Failed {
+                        None
+                    } else {
+                        display_text(
+                            record,
+                            &["path", "branch", "commit", "title", "what", "text"],
+                        )
+                        .map(crate::feed::bounded)
+                    };
+                    let file = record
+                        .refs
+                        .iter()
+                        .filter(|r| r.kind == RefKind::About)
+                        .find_map(|r| r.to.as_str().parse::<FileId>().ok());
+                    leash_api::BrowseEntry {
+                        record: summary,
+                        label,
+                        file,
+                    }
+                }),
+                usize::from(limit.get()),
+            )))
+        }
         Query::Strata { pack, limit } => {
             if *pack != leash_model::PackId::history() {
                 return Err(Refusal::NotFound);

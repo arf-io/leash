@@ -42,7 +42,7 @@ const USAGE: &str = "usage: leash [--sample | --socket PATH] [--pack pk_ID]
   leash import-vault ROOT   import historical file versions and their held bytes
   leash import-archive ROOT MANIFEST_SHA256   join a previous custody archive by hash
   leash import-transcript {codex|claude|hermes|fx|cline|opencode|gemini|aider|agy} SOURCE   keep a native transcript
-  keys: 1 pack · 2 agent · 0 strata · q quit
+  keys: 1 pack · 2 agent · 3 files · 4 git · 0 strata · / search · space lens · 6 proof · q quit
 
 Every other command is not available yet, and this says so rather than guessing.";
 
@@ -59,6 +59,12 @@ fn screens() -> Vec<ScreenFiles> {
             scene: AGENT_SCENE,
             pack: Some(AGENT_PACK),
             map: AGENT_MAP,
+        },
+        ScreenFiles {
+            place: "graph",
+            scene: include_str!("../../../screens/graph/graph.scene.json"),
+            pack: None,
+            map: include_str!("../../../screens/graph/graph.bind.toml"),
         },
         ScreenFiles {
             place: "strata",

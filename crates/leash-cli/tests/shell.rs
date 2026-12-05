@@ -13,6 +13,27 @@ use leash_api::{read_request, ClientMessage, Query};
 use leash_testkit::pty::PtySession;
 
 #[test]
+fn typing_a_search_repaints_without_resizing_the_terminal() {
+    let mut session = PtySession::start(
+        env!("CARGO_BIN_EXE_leash"),
+        &["--sample"],
+        &[] as &[(&str, &str)],
+        (120, 38),
+    )
+    .unwrap();
+    let timeout = Duration::from_secs(10);
+    session.wait_for_text(timeout, "tidewatch").unwrap();
+    session.send(b"/").unwrap();
+    session.wait_for_text(timeout, "Find").unwrap();
+    session.send(b"tide").unwrap();
+    session.wait_for_text(timeout, "Find  tide").unwrap();
+    session.send(b"\r").unwrap();
+    session.wait_for_text(timeout, "Enter  pivot").unwrap();
+    session.send(b"q").unwrap();
+    assert!(session.finish(timeout).unwrap().0.success());
+}
+
+#[test]
 fn the_sample_world_draws_switches_places_and_quits() {
     let runtime = tempfile::tempdir_in("/tmp").unwrap();
     let mut session = PtySession::start(

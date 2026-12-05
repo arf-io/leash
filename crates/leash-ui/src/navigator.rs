@@ -1,0 +1,693 @@
+//! Read-only record navigation. Only the active request may replace the visible page.
+use leash_api::{
+    ClientMessage, FileDiff, LocalClient, Query, QueryResult, RecordSummary, RecordText, RequestId,
+    ServerMessage,
+};
+use leash_model::{Kind, RecordId};
+use serde_json::{json, Value};
+use std::{
+    num::NonZeroU16,
+    path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
+    time::Duration,
+};
+
+const LIMIT: NonZeroU16 = NonZeroU16::new(60).unwrap();
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    Lens(String),
+    Proof(String),
+    File(String),
+    Effects(String),
+    Files,
+    Git,
+    Search(String),
+    Recent,
+    Diff(String, String),
+}
+impl Target {
+    fn title(&self) -> &'static str {
+        match self {
+            Self::Lens(_) => "Lens",
+            Self::Proof(_) => "Proof",
+            Self::File(_) => "File story",
+            Self::Effects(_) => "File effects",
+            Self::Files => "Files",
+            Self::Git => "Git",
+            Self::Search(_) => "Search",
+            Self::Recent => "Records",
+            Self::Diff(..) => "Version diff",
+        }
+    }
+}
+#[derive(Clone, Default)]
+struct Page {
+    summary: String,
+    rows: Vec<Item>,
+    more: bool,
+}
+#[derive(Clone)]
+struct Item {
+    label: String,
+    target: Option<Target>,
+    record: Option<String>,
+}
+impl Page {
+    fn item(&mut self, label: impl Into<String>, target: Option<Target>, record: Option<String>) {
+        self.rows.push(Item {
+            label: label.into(),
+            target,
+            record,
+        });
+    }
+    fn record(&mut self, r: &RecordSummary, text: &str) {
+        let id = r.record.to_string();
+        self.item(
+            format!("{}   {}   {}   {text}", r.at, r.kind, r.grade),
+            Some(Target::Lens(id.clone())),
+            Some(id),
+        );
+    }
+}
+fn target(id: &str) -> Option<Target> {
+    match id.split_once('_')?.0 {
+        "rc" => Some(Target::Lens(id.into())),
+        "fi" => Some(Target::File(id.into())),
+        "tc" => Some(Target::Effects(id.into())),
+        _ => None,
+    }
+}
+struct Reader(LocalClient);
+impl Reader {
+    fn get(&mut self, query: Query) -> Result<QueryResult, String> {
+        self.0
+            .send(&ClientMessage::Query {
+                request_id: RequestId(1),
+                query,
+            })
+            .map_err(|e| e.to_string())?;
+        match self.0.receive().map_err(|e| e.to_string())? {
+            Some(ServerMessage::QueryResult { result, .. }) => Ok(result),
+            Some(ServerMessage::Refused { error, .. }) => {
+                Err(format!("The daemon returned {error:?}."))
+            }
+            _ => Err("The daemon closed the query.".into()),
+        }
+    }
+    fn inspect(&mut self, id: &RecordId, proof: bool, page: &mut Page) -> Result<(), String> {
+        if let QueryResult::Proof(p) = self.get(Query::Proof { record: id.clone() })? {
+            page.summary = format!(
+                "{}  ·  {}  ·  {}\n{} · {} source",
+                p.record.kind, p.record.grade, p.record.at, id, p.source
+            );
+            if proof {
+                if let Some(n) = p.bytes {
+                    page.item(format!("{n} captured bytes"), None, None);
+                }
+                if let Some(hash) = p.digest {
+                    page.item(format!("Verified digest   {hash}"), None, None);
+                }
+                if let Some(seq) = p.sequence {
+                    page.item(format!("Reported ledger sequence   {seq}"), None, None);
+                }
+            } else if let Ok(QueryResult::RecordDetail(detail)) =
+                self.get(Query::RecordDetail { record: id.clone() })
+            {
+                let text = match detail.text {
+                    RecordText::Available { text } => text,
+                    RecordText::Withheld { bytes } => format!("{bytes} bytes withheld"),
+                };
+                page.summary.push_str(&format!("\n{}", brief(&text, 240)));
+            }
+        }
+        let mut calls = Vec::new();
+        if let QueryResult::Linked(links) = self.get(Query::Linked { record: id.clone() })? {
+            for link in links.outgoing {
+                let name = link.to.as_str();
+                if link.kind == leash_model::RefKind::About {
+                    if let Ok(call) = name.parse::<leash_model::ToolCallId>() {
+                        calls.push(call);
+                    }
+                }
+                page.item(
+                    format!("→ {}  {name}", link.kind),
+                    target(name),
+                    name.starts_with("rc_").then(|| name.to_owned()),
+                );
+            }
+            page.more |= links.incoming.truncated;
+            for link in links.incoming.items {
+                page.record(&link.from, &format!("← {}", link.kind));
+            }
+        }
+        if !proof {
+            for call in calls {
+                self.effects(call, page)?;
+            }
+        }
+        Ok(())
+    }
+    fn effects(&mut self, call: leash_model::ToolCallId, page: &mut Page) -> Result<(), String> {
+        if let QueryResult::FileEffects(effects) = self.get(Query::FileEffects { call })? {
+            page.more |= effects.truncated;
+            for effect in effects.items {
+                let source = effect.source.as_deref().unwrap_or("observation");
+                let path = effect.path.as_deref().unwrap_or("path withheld");
+                page.record(&effect.observation, &format!("{source}  {path}"));
+            }
+        }
+        Ok(())
+    }
+    fn load(&mut self, t: &Target) -> Result<Page, String> {
+        let mut p = Page::default();
+        let bad = |_| "The stored identifier is invalid.".to_string();
+        match t {
+            Target::Lens(r) | Target::Proof(r) => self.inspect(
+                &r.parse().map_err(bad)?,
+                matches!(t, Target::Proof(_)),
+                &mut p,
+            )?,
+            Target::Effects(call) => {
+                p.summary = call.clone();
+                self.effects(call.parse().map_err(bad)?, &mut p)?;
+            }
+            Target::Files | Target::Git | Target::Recent => {
+                let query = match t {
+                    Target::Files => Query::Files { limit: LIMIT },
+                    Target::Git => Query::Browse {
+                        kind: Some(Kind::Git),
+                        limit: LIMIT,
+                    },
+                    _ => Query::Browse {
+                        kind: None,
+                        limit: LIMIT,
+                    },
+                };
+                if let QueryResult::Browse(rows) = self.get(query)? {
+                    p.more = rows.truncated;
+                    for entry in rows.items {
+                        let label = entry.label.as_ref().map_or("", |v| v.text.as_str());
+                        if matches!(t, Target::Files) {
+                            if let Some(file) = entry.file {
+                                p.item(
+                                    format!(
+                                        "{}   {}",
+                                        entry.record.at,
+                                        if label.is_empty() {
+                                            file.as_str()
+                                        } else {
+                                            label
+                                        }
+                                    ),
+                                    Some(Target::File(file.to_string())),
+                                    Some(entry.record.record.to_string()),
+                                );
+                            }
+                        } else {
+                            p.record(&entry.record, label);
+                        }
+                    }
+                }
+            }
+            Target::Search(term) => {
+                p.summary = term.clone();
+                if !term.is_empty() {
+                    if let QueryResult::SearchText(rows) = self.get(Query::SearchText {
+                        term: term.clone(),
+                        limit: LIMIT,
+                    })? {
+                        p.more = rows.truncated;
+                        for r in rows.items {
+                            p.record(&r, r.record.as_str());
+                        }
+                    }
+                }
+            }
+            Target::File(id) => {
+                if let QueryResult::FileStory(story) = self.get(Query::FileStory {
+                    file: id.parse().map_err(bad)?,
+                    limit: LIMIT,
+                })? {
+                    p.more = story.truncated;
+                    p.summary = story
+                        .items
+                        .iter()
+                        .find_map(|v| v.path.clone())
+                        .unwrap_or_else(|| id.clone());
+                    let held: Vec<_> = story.items.iter().filter(|v| v.bytes.is_some()).collect();
+                    for (n, v) in story.items.iter().enumerate() {
+                        let who = v
+                            .attribution
+                            .as_ref()
+                            .and_then(|o| o.session.as_ref())
+                            .map(|s| s.as_str())
+                            .unwrap_or("writer unknown");
+                        let label = format!(
+                            "{}  {}   {who}   {}",
+                            v.observation.at,
+                            v.observation.grade,
+                            v.bytes
+                                .as_ref()
+                                .map_or("observation".into(), |b| format!("{} bytes", b.length))
+                        );
+                        let record = v.observation.record.to_string();
+                        p.item(
+                            label,
+                            Some(Target::Lens(record.clone())),
+                            Some(record.clone()),
+                        );
+                        if v.bytes.is_some() {
+                            if let Some(old) =
+                                held.iter().find(|x| x.observation.at < v.observation.at)
+                            {
+                                p.item(
+                                    "   Before → this",
+                                    Some(Target::Diff(
+                                        old.observation.record.to_string(),
+                                        record.clone(),
+                                    )),
+                                    Some(record.clone()),
+                                );
+                            }
+                            if let Some(new) =
+                                story.items[..n].iter().rev().find(|x| x.bytes.is_some())
+                            {
+                                p.item(
+                                    "   This → next",
+                                    Some(Target::Diff(
+                                        record.clone(),
+                                        new.observation.record.to_string(),
+                                    )),
+                                    Some(record),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            Target::Diff(old, new) => {
+                let QueryResult::FileDiff(result) = self.get(Query::FileDiff {
+                    before: old.parse().map_err(bad)?,
+                    after: new.parse().map_err(bad)?,
+                })?
+                else {
+                    return Err("Unexpected diff reply".into());
+                };
+                match result {
+                    FileDiff::Identical => p.summary = "Identical file bytes.".into(),
+                    FileDiff::Binary {
+                        before_bytes,
+                        after_bytes,
+                    } => {
+                        p.summary =
+                            format!("Binary files differ · {before_bytes} → {after_bytes} bytes")
+                    }
+                    FileDiff::TooLarge {
+                        before_bytes,
+                        after_bytes,
+                    } => {
+                        p.summary = format!(
+                            "Too large for the display · {before_bytes} → {after_bytes} bytes"
+                        )
+                    }
+                    FileDiff::Text { lines, omitted } => {
+                        p.summary = format!("{} changed lines", lines.len() + omitted);
+                        p.more = omitted > 0;
+                        for l in lines {
+                            let (sym, n) = l
+                                .before
+                                .map_or(('+', l.after.unwrap_or_default()), |n| ('-', n));
+                            p.item(
+                                format!(
+                                    "{sym}{n:>5}   {}{}{}",
+                                    l.text,
+                                    if l.clipped { "…" } else { "" },
+                                    if l.newline {
+                                        ""
+                                    } else {
+                                        "   [no final newline]"
+                                    }
+                                ),
+                                None,
+                                None,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        Ok(p)
+    }
+}
+fn brief(s: &str, limit: usize) -> String {
+    s.chars()
+        .take(limit)
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+fn live(socket: &Path, target: &Target) -> Result<Page, String> {
+    let client = LocalClient::connect(socket).map_err(|e| e.to_string())?;
+    client
+        .stream()
+        .set_read_timeout(Some(Duration::from_secs(4)))
+        .map_err(|e| e.to_string())?;
+    Reader(client).load(target)
+}
+
+#[derive(Clone)]
+struct Position {
+    target: Target,
+    selected: usize,
+    anchor: Option<Target>,
+}
+pub(crate) struct Navigator {
+    send: mpsc::Sender<(u64, Target)>,
+    recv: mpsc::Receiver<(u64, Result<Page, String>)>,
+    trail: Vec<Position>,
+    page: Page,
+    request: u64,
+    dirty: bool,
+    loading: bool,
+    pub(crate) editing: bool,
+    term: String,
+    size: (u16, u16),
+}
+impl Navigator {
+    pub(crate) fn new(socket: Option<PathBuf>, sample: Option<&'static str>) -> Self {
+        let (send, worker) = mpsc::channel::<(u64, Target)>();
+        let (reply, recv) = mpsc::channel();
+        thread::spawn(move || {
+            let sample = sample.and_then(|s| serde_json::from_str::<Value>(s).ok());
+            while let Ok(mut work) = worker.recv() {
+                for latest in worker.try_iter() {
+                    work = latest;
+                }
+                let result = match &socket {
+                    Some(s) => live(s, &work.1),
+                    None => Ok(sample_page(sample.as_ref(), &work.1)),
+                };
+                if reply.send((work.0, result)).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            send,
+            recv,
+            trail: Vec::new(),
+            page: Page::default(),
+            request: 0,
+            dirty: true,
+            loading: false,
+            editing: false,
+            term: String::new(),
+            size: (0, 0),
+        }
+    }
+    fn remember(&mut self) {
+        if !self.loading {
+            if let Some(pos) = self.trail.last_mut() {
+                pos.anchor = self
+                    .page
+                    .rows
+                    .get(pos.selected)
+                    .and_then(|i| i.target.clone());
+            }
+        }
+    }
+    pub(crate) fn open(&mut self, t: Target) {
+        self.remember();
+        self.trail.push(Position {
+            target: t,
+            selected: 0,
+            anchor: None,
+        });
+        self.fetch();
+    }
+    fn fetch(&mut self) {
+        if let Some(pos) = self.trail.last() {
+            self.request += 1;
+            self.loading = true;
+            self.dirty = true;
+            self.page = Page::default();
+            let _ = self.send.send((self.request, pos.target.clone()));
+        }
+    }
+    pub(crate) fn start(&mut self, t: Target) {
+        self.trail.clear();
+        self.editing = false;
+        self.open(t);
+    }
+    pub(crate) fn search(&mut self) {
+        self.term.clear();
+        self.editing = true;
+        self.dirty = true;
+    }
+    /// False returns control to the originating screen.
+    pub(crate) fn key(&mut self, k: u32) -> bool {
+        use nocturne::raw;
+        if self.editing {
+            if k == raw::NT_KEY_ENTER || k == 13 {
+                self.editing = false;
+                let term = self.term.trim().to_owned();
+                if let Some(pos) = self
+                    .trail
+                    .last_mut()
+                    .filter(|p| p.target == Target::Search(String::new()))
+                {
+                    pos.target = Target::Search(term);
+                    self.fetch();
+                } else {
+                    self.open(Target::Search(term));
+                }
+            } else if k == raw::NT_KEY_ESCAPE {
+                self.editing = false;
+            } else if k == raw::NT_KEY_BACKSPACE || k == 127 {
+                self.term.pop();
+            } else if let Some(c) = char::from_u32(k).filter(|c| !c.is_control()) {
+                if self.term.len() < 256 {
+                    self.term.push(c);
+                }
+            }
+            self.dirty = true;
+            return true;
+        }
+        if k == raw::NT_KEY_ESCAPE || k == u32::from(b'b') {
+            self.trail.pop();
+            if self.trail.is_empty() {
+                return false;
+            }
+            self.fetch();
+            return true;
+        }
+        let Some(pos) = self.trail.last_mut() else {
+            return false;
+        };
+        let item = self.page.rows.get(pos.selected);
+        match k {
+            k if k == raw::NT_KEY_ENTER || k == u32::from(b'p') || k == 32 => {
+                if let Some(next) = item.and_then(|r| r.target.clone()) {
+                    self.open(next);
+                }
+            }
+            k if k == u32::from(b'j') => {
+                pos.selected = pos
+                    .selected
+                    .saturating_add(1)
+                    .min(self.page.rows.len().saturating_sub(1))
+            }
+            k if k == u32::from(b'k') => pos.selected = pos.selected.saturating_sub(1),
+            k if k == u32::from(b'6') => {
+                let id = match &pos.target {
+                    Target::Lens(id) | Target::Proof(id) => Some(id.clone()),
+                    _ => item.and_then(|r| r.record.clone()),
+                };
+                if let Some(id) = id {
+                    self.open(Target::Proof(id));
+                }
+            }
+            k if k == u32::from(b'r') => {
+                self.remember();
+                self.fetch()
+            }
+            k if k == u32::from(b'/') => self.search(),
+            _ => {}
+        }
+        self.dirty = true;
+        true
+    }
+    pub(crate) fn commands(&mut self, size: (u16, u16), sample: bool) -> Option<Value> {
+        while let Ok((id, result)) = self.recv.try_recv() {
+            if id == self.request {
+                self.page = result.unwrap_or_else(|summary| Page {
+                    summary,
+                    ..Default::default()
+                });
+                if let Some(pos) = self.trail.last_mut() {
+                    if let Some(index) = pos.anchor.as_ref().and_then(|a| {
+                        self.page
+                            .rows
+                            .iter()
+                            .position(|r| r.target.as_ref() == Some(a))
+                    }) {
+                        pos.selected = index;
+                    }
+                }
+                self.loading = false;
+                self.dirty = true;
+            }
+        }
+        if !self.dirty && self.size == size {
+            return None;
+        }
+        self.dirty = false;
+        self.size = size;
+        let pos = self.trail.last_mut()?;
+        if !self.loading {
+            pos.selected = pos.selected.min(self.page.rows.len().saturating_sub(1));
+        }
+        let selected = pos.selected;
+        let height = usize::from(size.1.saturating_sub(10)).max(1);
+        let start = selected
+            .saturating_sub(height / 2)
+            .min(self.page.rows.len().saturating_sub(height));
+        let width = usize::from(size.0.saturating_sub(7));
+        let rows = self
+            .page
+            .rows
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(height)
+            .map(|(i, row)| {
+                format!(
+                    "{} {}",
+                    if i == selected { "▸" } else { " " },
+                    brief(&row.label, width)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let title = pos.target.title();
+        let summary = if self.editing {
+            format!("Find  {}▏", self.term)
+        } else {
+            self.page
+                .summary
+                .lines()
+                .take(3)
+                .map(|l| brief(l, width))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let status = if self.loading {
+            "Reading…".into()
+        } else if self.page.rows.is_empty() {
+            "No rows in this view.".into()
+        } else {
+            format!(
+                "{} of {}{}",
+                selected + 1,
+                self.page.rows.len(),
+                if self.page.more {
+                    " · more available"
+                } else {
+                    ""
+                }
+            )
+        };
+        let trail = self
+            .trail
+            .iter()
+            .map(|p| p.target.title())
+            .collect::<Vec<_>>()
+            .join("  ›  ");
+        let fields = [
+            (
+                "trail",
+                format!("{}   /   {trail}", if sample { "sample" } else { "live" }),
+            ),
+            ("title", title.to_owned()),
+            ("summary", summary),
+            ("rows", rows),
+            ("selection", status),
+            (
+                "keys",
+                if self.editing {
+                    "Enter  search     Esc  cancel"
+                } else {
+                    "j/k  select    Enter  pivot    6  proof    /  search    b  back    r  refresh"
+                }
+                .into(),
+            ),
+        ];
+        Some(Value::Array(
+            fields
+                .into_iter()
+                .map(|(id, text)| json!({"op":"label","id":format!("graph-{id}"),"text":text}))
+                .collect(),
+        ))
+    }
+}
+fn sample_page(sample: Option<&Value>, t: &Target) -> Page {
+    let mut p = Page::default();
+    let Some(data) = sample else { return p };
+    let mut files = std::collections::BTreeSet::new();
+    for feed in ["mind", "hands", "world"] {
+        for row in data["queries"][feed]["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let id = row["key"].as_str().unwrap_or_default();
+            let r = &row["row"];
+            let path = r["target"]["text"].as_str();
+            let file = path.filter(|_| r["kind"] == "fs.observation");
+            let label = format!(
+                "{}   {}   {}",
+                r["kind"].as_str().unwrap_or("record"),
+                r["grade"].as_str().unwrap_or(""),
+                r["summary"]["text"].as_str().unwrap_or("")
+            );
+            match t {
+                Target::Lens(key) | Target::Proof(key) if key == id => {
+                    p.summary = format!("{label}\n{id}");
+                    if matches!(t, Target::Lens(_)) {
+                        if let Some(path) = file {
+                            p.item(path, Some(Target::File(path.into())), Some(id.into()));
+                        }
+                        if let Some(call) = r["call"].as_str() {
+                            p.item("File effects", Some(Target::Effects(call.into())), None);
+                        }
+                    }
+                }
+                Target::Files => {
+                    if let Some(path) = file.filter(|p| files.insert(*p)) {
+                        p.item(path, Some(Target::File(path.into())), Some(id.into()));
+                    }
+                }
+                Target::File(name) if file == Some(name.as_str()) => {
+                    p.summary = name.clone();
+                    p.item(label, Some(Target::Lens(id.into())), Some(id.into()));
+                }
+                Target::Effects(call) if file.is_some() && r["call"] == *call => {
+                    let path = file.unwrap_or_default();
+                    p.item(path, Some(Target::File(path.into())), Some(id.into()));
+                }
+                Target::Recent => p.item(label, Some(Target::Lens(id.into())), Some(id.into())),
+                Target::Search(q)
+                    if !q.is_empty() && label.to_lowercase().contains(&q.to_lowercase()) =>
+                {
+                    p.item(label, Some(Target::Lens(id.into())), Some(id.into()))
+                }
+                Target::Git if r["kind"] == "git" => {
+                    p.item(label, Some(Target::Lens(id.into())), Some(id.into()))
+                }
+                _ => {}
+            }
+        }
+    }
+    p
+}

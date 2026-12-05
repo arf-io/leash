@@ -367,6 +367,14 @@ pub fn result_to_changes(
             name: entry_name,
             value: serialize_to_value(story)?,
         }),
+        QueryResult::Browse(v) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(v)?,
+        }),
+        QueryResult::Proof(v) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(v)?,
+        }),
         QueryResult::FileDiff(diff) => changes.push(Change::Single {
             name: entry_name,
             value: serialize_to_value(diff)?,
@@ -506,6 +514,14 @@ pub fn delta_to_changes(
         QueryDelta::FileStory(story) => changes.push(Change::Single {
             name: entry_name,
             value: serialize_to_value(story)?,
+        }),
+        QueryDelta::Browse(v) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(v)?,
+        }),
+        QueryDelta::Proof(v) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(v)?,
         }),
         QueryDelta::FileDiff(diff) => changes.push(Change::Single {
             name: entry_name,

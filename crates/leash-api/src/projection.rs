@@ -59,6 +59,8 @@ pub enum QueryResult {
     FileStory(GraphPage<FileVersion>),
     FileVersion(FileVersion),
     FileDiff(FileDiff),
+    Proof(RecordProof),
+    Browse(GraphPage<BrowseEntry>),
 }
 
 /// Collection deltas carry their updated counts. Single values are replaced whole.
@@ -81,6 +83,8 @@ pub enum QueryDelta {
     FileStory(GraphPage<FileVersion>),
     FileVersion(FileVersion),
     FileDiff(FileDiff),
+    Proof(RecordProof),
+    Browse(GraphPage<BrowseEntry>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -413,4 +417,20 @@ pub struct DiffLine {
     pub text: String,
     pub clipped: bool,
     pub newline: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordProof {
+    pub record: RecordSummary,
+    pub source: leash_model::Surface,
+    pub bytes: Option<u64>,
+    pub digest: Option<BlobId>,
+    pub sequence: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowseEntry {
+    pub record: RecordSummary,
+    pub label: Option<BoundedText>,
+    pub file: Option<FileId>,
 }

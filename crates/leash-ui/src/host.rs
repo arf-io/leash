@@ -442,6 +442,7 @@ struct GeometryProbe {
     single: Rc<RefCell<Option<ElementGeometry>>>,
     all: Rc<RefCell<Vec<ElementGeometry>>>,
     tree: Rc<RefCell<*mut raw::NtTree>>,
+    paint_node: Rc<RefCell<Option<raw::NtNodeId>>>,
 }
 
 /// Retained Nocturne scene host for one active screen.
@@ -564,6 +565,19 @@ impl SceneHost {
         let cmd = serde_json::json!({ "op": OP_GRAB_TREE }).to_string();
         self.scene.command(&cmd)?;
         Ok(*self.probe.tree.borrow())
+    }
+
+    /// The layout pass has already published the changed cells. Mark paint pending
+    /// so the POSIX adapter also presents them on its next differential update.
+    pub(crate) fn request_present(&self) -> Result<(), HostError> {
+        let node = self.probe.paint_node.borrow().ok_or_else(|| {
+            HostError::InvalidDocument("the terminal scene has no mounted element".into())
+        })?;
+        // The adapter and this handle borrow the same scene until the place closes.
+        let code = unsafe {
+            raw::nt_tree_invalidate(*self.probe.tree.borrow(), node, raw::NT_INVALIDATE_PAINT)
+        };
+        NativeError::from_code(code as u32).map_or(Ok(()), |e| Err(e.into()))
     }
 
     pub fn expand_pack(&mut self, request_json: &str) -> Result<String, HostError> {
@@ -906,14 +920,19 @@ fn create_registered_scene() -> Result<(Scene, GeometryProbe), HostError> {
     }
 
     let tree = Rc::new(RefCell::new(ptr::null_mut()));
+    let paint_node = Rc::new(RefCell::new(None));
     {
         let tree_out = Rc::clone(&tree);
+        let node_out = Rc::clone(&paint_node);
         let op = SceneOp::new(
             OP_GRAB_TREE,
             raw::NT_SCENE_OP_COMMAND,
             Vec::new(),
             move |ctx, _| {
                 *tree_out.borrow_mut() = ctx.tree_ptr();
+                *node_out.borrow_mut() = (0..ctx.element_count())
+                    .filter_map(|i| ctx.element_at(i))
+                    .find_map(|(id, _)| ctx.lookup(&id).ok());
                 Ok(())
             },
         )
@@ -921,7 +940,15 @@ fn create_registered_scene() -> Result<(Scene, GeometryProbe), HostError> {
         scene.register_op(op)?;
     }
 
-    Ok((scene, GeometryProbe { single, all, tree }))
+    Ok((
+        scene,
+        GeometryProbe {
+            single,
+            all,
+            tree,
+            paint_node,
+        },
+    ))
 }
 
 /// Probe report from Nocturne's POSIX terminal adapter.

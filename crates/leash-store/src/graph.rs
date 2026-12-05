@@ -142,6 +142,40 @@ impl Snapshot<'_> {
             .collect()
     }
 
+    pub fn browse_files(&mut self, through: Cursor, limit: u16) -> Result<Vec<Stored>, StoreError> {
+        let sql = format!(
+            "{SELECT} where id in (
+                select distinct on (e.dst) r.id from leash.ref e
+                join leash.record r on r.id=e.src
+                where e.kind='about' and left(e.dst,3)='fi_' and r.kind='fs.observation'
+                  and r.cursor <= $1
+                order by e.dst, r.at desc, r.id
+            ) order by at desc, id limit $2"
+        );
+        self.tx
+            .query(&sql, &[&through.0, &i64::from(limit)])?
+            .into_iter()
+            .map(stored)
+            .collect()
+    }
+
+    pub fn browse(
+        &mut self,
+        kind: Option<Kind>,
+        through: Cursor,
+        limit: u16,
+    ) -> Result<Vec<Stored>, StoreError> {
+        let sql=format!("{SELECT} where cursor<=$1 and ($2::text is null or kind=$2) order by at desc,id limit $3");
+        self.tx
+            .query(
+                &sql,
+                &[&through.0, &kind.map(Kind::name), &i64::from(limit)],
+            )?
+            .into_iter()
+            .map(stored)
+            .collect()
+    }
+
     pub fn strata(&mut self, through: Cursor, limit: u16) -> Result<Vec<StrataRow>, StoreError> {
         let wrapped=format!("select points.*,s.agent,a.ordinal from ({SELECT} where cursor<=$1 order by at desc, id limit $2) points
             left join leash.record r on r.id=points.id
