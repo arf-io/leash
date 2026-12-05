@@ -1,8 +1,8 @@
 //! Record fixtures for the Tidewatch world in `design/mock/world.py`.
 
 use leash_model::{
-    Draft, Grade, HostId, Kind, PackId, Plane, Producer, Record, SessionId, Subject, Surface,
-    Timestamp,
+    BlobId, Custody, Draft, Grade, HostId, Kind, PackId, Plane, Producer, Record, SessionId,
+    SourcePointer, Subject, Surface, Timestamp,
 };
 use serde_json::{json, Value};
 
@@ -181,8 +181,12 @@ const SCORE: &[(&str, &str, Kind, &str)] = &[
     ),
 ];
 
+/// Original synthetic journal bytes for the held file observation.
+pub const TIDEWATCH_JOURNAL: &str = "café\nappend.rs +18 −4\nend\n";
+const HELD_LINE: &str = "append.rs +18 −4";
+
 /// Generate a fixed, time-ordered set of sealed records for Tidewatch's sessions, Score, and usage.
-/// The fixture models observed events and assigns them the Observed evidence grade.
+/// The held row names an exact slice of the journal. A separate gap records missing attribution.
 pub fn tidewatch_records() -> Vec<Record> {
     let started = timestamp("14:28:44");
     let mut records = Vec::with_capacity(2 * AGENTS.len() + SCORE.len());
@@ -215,6 +219,11 @@ pub fn tidewatch_records() -> Vec<Record> {
             json!({ "text": text }),
         ));
     }
+    let rook = AGENTS.iter().find(|a| a.name == "rook").unwrap();
+    records.push(record(
+        rook, timestamp("14:32:11"), Kind::Gap,
+        json!({"reason": "the file scan did not identify a writer", "text": "writer unknown for append.rs"}),
+    ));
     for agent in AGENTS {
         records.push(record(
             agent,
@@ -246,6 +255,10 @@ fn record(agent: &Agent, at: Timestamp, kind: Kind, mut body: Value) -> Record {
     body["harness"] = json!(agent.harness);
     body["id"] = json!(agent.name);
     body["read_host"] = json!(agent.host.name);
+    let held = kind == Kind::FsObservation && body["text"] == HELD_LINE;
+    let offset = TIDEWATCH_JOURNAL
+        .find(HELD_LINE)
+        .expect("fixture contains the held line") as u64;
     Draft {
         kind,
         plane: kind.plane().unwrap_or(Plane::World),
@@ -260,9 +273,24 @@ fn record(agent: &Agent, at: Timestamp, kind: Kind, mut body: Value) -> Record {
         },
         refs: Vec::new(),
         body,
-        raw: None,
-        source: None,
-        grade: Grade::Observed,
+        raw: held.then(|| Custody {
+            blob: BlobId::of(TIDEWATCH_JOURNAL.as_bytes()),
+            offset,
+            length: HELD_LINE.len() as u64,
+            slice: BlobId::of(HELD_LINE.as_bytes()),
+        }),
+        source: held.then(|| SourcePointer {
+            path: "tidewatch-scan.log".into(),
+            inode: None,
+            offset,
+        }),
+        grade: if held {
+            Grade::Held
+        } else if kind == Kind::Gap {
+            Grade::Gap
+        } else {
+            Grade::Observed
+        },
         receipt: None,
     }
     .seal()

@@ -552,3 +552,37 @@ fn link_row(row: &Value, _: &View<'_>, columns: usize) -> Result<Vec<Line>, Stri
         Segment::ink(relation, ink(P.dim)),
     ]])
 }
+
+#[cfg(test)]
+mod tidewatch_tests {
+    use super::*;
+    use crate::bind::rich::rich;
+    use crate::store::Store;
+    use leash_testkit::sample::tidewatch_records;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn tidewatch_evidence_counts_draw_the_held_and_gap_marks() {
+        let mut counts = BTreeMap::new();
+        for record in tidewatch_records() {
+            if record.body["id"] == "rook" {
+                *counts.entry(record.grade.name()).or_insert(0) += 1;
+            }
+        }
+        let values = counts
+            .into_iter()
+            .map(|(grade, count)| {
+                Value::record([("grade", Value::text(grade)), ("count", Value::Int(count))])
+            })
+            .collect();
+        let store = Store::new();
+        let Formatted::Lines(lines) =
+            grade_counts(&Value::List(values), &View::of(&store)).unwrap()
+        else {
+            panic!("grade counts should render as lines");
+        };
+        let text = rich(&lines).text;
+        assert!(text.lines().next().unwrap().contains("▪ 1 held"));
+        assert!(text.lines().nth(1).unwrap().contains("? 1 gap"));
+    }
+}

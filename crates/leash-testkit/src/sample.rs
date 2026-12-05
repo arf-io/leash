@@ -7,7 +7,7 @@
 
 mod tidewatch;
 
-pub use tidewatch::tidewatch_records;
+pub use tidewatch::{tidewatch_records, TIDEWATCH_JOURNAL};
 
 /// Every string value in `json`, depth first, deduplicated. Keys are not values: a query
 /// named `holds` may share a word with a key line; its rows' contents may not.

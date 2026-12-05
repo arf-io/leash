@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use leash_model::*;
 use leash_store::{Anchor, Cursor, Store};
-use leash_testkit::sample::tidewatch_records;
+use leash_testkit::sample::{tidewatch_records, TIDEWATCH_JOURNAL};
 use postgres::Client;
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
@@ -145,6 +145,37 @@ fn tidewatch_records_seed_the_pack_and_agent_feeds() {
         .find(|session| session.own_id.as_deref() == Some("rook"))
         .unwrap();
     assert_eq!(rook.turns, 1);
+    let grades = snapshot.grades(&rook.id, first.high_water).unwrap();
+    assert!(grades.contains(&(Grade::Held, 1)));
+    assert!(grades.contains(&(Grade::Gap, 1)));
+    let held = records.iter().find(|r| r.grade == Grade::Held).unwrap();
+    let gap = records.iter().find(|r| r.grade == Grade::Gap).unwrap();
+    assert_eq!(gap.kind, Kind::Gap);
+    assert!(gap.raw.is_none());
+    let dir = tempfile::tempdir().unwrap();
+    let archive = leash_store::Archive::open(dir.path()).unwrap();
+    assert!(snapshot.detail(&archive, held.id()).is_err());
+    let source = held.source.as_ref().unwrap();
+    let kept = archive
+        .keep(&held.host, &source.path, TIDEWATCH_JOURNAL.as_bytes())
+        .unwrap();
+    assert_eq!(kept.blob, held.raw.as_ref().unwrap().blob);
+    let detail = snapshot.detail(&archive, held.id()).unwrap().unwrap();
+    assert_eq!(detail.raw.as_deref(), Some("append.rs +18 −4".as_bytes()));
+    let digest = kept.blob.as_str().strip_prefix(BlobId::PREFIX).unwrap();
+    let chunk = dir
+        .path()
+        .join("objects")
+        .join(&digest[..2])
+        .join(format!("{digest}.zst"));
+    std::fs::write(chunk, b"damaged fixture").unwrap();
+    assert!(snapshot.detail(&archive, held.id()).is_err());
+    assert!(snapshot
+        .detail(&archive, gap.id())
+        .unwrap()
+        .unwrap()
+        .raw
+        .is_none());
     let mind = snapshot
         .session_page(
             &rook.id,
