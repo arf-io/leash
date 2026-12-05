@@ -542,6 +542,7 @@ dependencies = [
  "leash-store",
  "postgres",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -562,7 +563,9 @@ name = "leash-cli"
 version = "0.1.0"
 dependencies = [
  "leash-api",
+ "leash-capture",
  "leash-model",
+ "leash-store",
  "leash-testkit",
  "leash-ui",
  "tempfile",

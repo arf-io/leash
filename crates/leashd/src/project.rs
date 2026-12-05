@@ -1,5 +1,8 @@
-use leash_api::{Query, QueryResult, RecordDetail, RecordText, Refusal, Surface};
-use leash_model::RecordId;
+use leash_api::{
+    FileObservation, FileVersion, GraphPage, Query, QueryResult, RecordDetail, RecordLink,
+    RecordLinks, RecordSummary, RecordText, Refusal, Surface,
+};
+use leash_model::{FileId, Grade, Kind, Record, RecordId, RefKind};
 use leash_store::{Archive, Cursor, Snapshot};
 use serde_json::Value;
 
@@ -29,9 +32,196 @@ pub fn project_view(
         Query::RecordDetail { record } => record_detail(snapshot, archive, record, through),
         Query::OpenHolds { .. } => not_recorded(Surface::OpenHolds),
         Query::LedgerHead { .. } => not_recorded(Surface::LedgerHead),
-        Query::FileEffects { .. } => not_recorded(Surface::FileEffects),
+        Query::FileEffects { call } => {
+            let rows = snapshot
+                .references_to(
+                    &call.clone().into(),
+                    Some(RefKind::EffectOf),
+                    Some(Kind::FsObservation),
+                    through,
+                    101,
+                )
+                .map_err(|_| Refusal::Unavailable)?;
+            Ok(QueryResult::FileEffects(page(
+                rows.into_iter().map(|row| {
+                    let record = row.record;
+                    let observation = summarize(archive, &record);
+                    let visibility = observation.grade != Grade::Failed;
+                    let text = |name| {
+                        visibility
+                            .then(|| display_text(&record, &[name]))
+                            .flatten()
+                            .map(str::to_owned)
+                    };
+                    FileObservation {
+                        observation,
+                        path: text("path"),
+                        source: text("source"),
+                    }
+                }),
+                100,
+            )))
+        }
         Query::Terminal { .. } => not_recorded(Surface::Terminal),
-        Query::Linked { .. } => not_recorded(Surface::Linked),
+        Query::Linked { record } => {
+            let id = record.clone().into();
+            let anchor = snapshot
+                .get(record)
+                .map_err(|_| Refusal::Unavailable)?
+                .filter(|row| row.cursor <= through)
+                .ok_or(Refusal::NotFound)?;
+            archive
+                .check(&anchor.record)
+                .map_err(|_| Refusal::Unavailable)?;
+            let rows = snapshot
+                .references_to(&id, None, None, through, 101)
+                .map_err(|_| Refusal::Unavailable)?;
+            let mut incoming = Vec::new();
+            for row in rows {
+                let from = summarize(archive, &row.record);
+                incoming.extend(
+                    row.record
+                        .refs
+                        .iter()
+                        .filter(|edge| edge.to == id)
+                        .map(|edge| RecordLink {
+                            from: from.clone(),
+                            kind: edge.kind,
+                        }),
+                );
+                if incoming.len() > 100 {
+                    break;
+                }
+            }
+            Ok(QueryResult::Linked(RecordLinks {
+                record: record.clone(),
+                outgoing: anchor.record.refs.clone(),
+                incoming: page(incoming.into_iter(), 100),
+            }))
+        }
+        Query::SearchText { term, limit } => {
+            if term.trim().is_empty()
+                || term.len() > 1024
+                || term.contains('\0')
+                || limit.get() > 100
+            {
+                return Err(Refusal::InvalidSearch);
+            }
+            let rows = snapshot
+                .search_text(term, through, limit.get() + 1)
+                .map_err(|_| Refusal::Unavailable)?;
+            Ok(QueryResult::SearchText(page(
+                rows.into_iter().map(|row| summarize(archive, &row.record)),
+                usize::from(limit.get()),
+            )))
+        }
+        Query::FileStory { file, limit } => {
+            if limit.get() > 100 {
+                return Err(Refusal::InvalidWindow);
+            }
+            let rows = snapshot
+                .references_to(
+                    &file.clone().into(),
+                    Some(RefKind::About),
+                    Some(Kind::FsObservation),
+                    through,
+                    limit.get() + 1,
+                )
+                .map_err(|_| Refusal::Unavailable)?;
+            Ok(QueryResult::FileStory(page(
+                rows.into_iter()
+                    .map(|row| file_version(archive, file.clone(), &row.record)),
+                usize::from(limit.get()),
+            )))
+        }
+        Query::FileVersion { observation } => {
+            let row = snapshot
+                .get(observation)
+                .map_err(|_| Refusal::Unavailable)?
+                .filter(|row| row.cursor <= through && row.record.kind == Kind::FsObservation)
+                .ok_or(Refusal::NotFound)?;
+            let file = row
+                .record
+                .refs
+                .iter()
+                .filter(|edge| edge.kind == RefKind::About)
+                .find_map(|edge| edge.to.as_str().parse::<FileId>().ok())
+                .ok_or(Refusal::NotRecordedYet {
+                    surface: Surface::FileVersion,
+                })?;
+            Ok(QueryResult::FileVersion(file_version(
+                archive,
+                file,
+                &row.record,
+            )))
+        }
+    }
+}
+
+fn file_version(archive: &Archive, file: FileId, record: &Record) -> FileVersion {
+    let observation = summarize(archive, record);
+    let visible = observation.grade != Grade::Failed
+        && record.body.get("secret").and_then(Value::as_bool) != Some(true);
+    let bytes = record
+        .raw
+        .as_ref()
+        .filter(|raw| {
+            visible
+                && raw.offset == 0
+                && raw.blob == raw.slice
+                && record.body.get("post").and_then(Value::as_str) == Some(raw.blob.as_str())
+        })
+        .cloned();
+    FileVersion {
+        file,
+        observation,
+        host: record.host.clone(),
+        path: visible
+            .then(|| display_text(record, &["path"]))
+            .flatten()
+            .map(str::to_owned),
+        session: record.subject.session.clone(),
+        call: record
+            .refs
+            .iter()
+            .filter(|edge| edge.kind == RefKind::EffectOf)
+            .find_map(|edge| edge.to.as_str().parse().ok()),
+        before: visible
+            .then(|| {
+                record
+                    .body
+                    .get("pre")
+                    .and_then(Value::as_str)
+                    .and_then(|blob| blob.parse().ok())
+            })
+            .flatten(),
+        bytes,
+    }
+}
+
+fn page<T>(items: impl Iterator<Item = T>, limit: usize) -> GraphPage<T> {
+    let mut items: Vec<_> = items.take(limit + 1).collect();
+    let truncated = items.len() > limit;
+    items.truncate(limit);
+    GraphPage { items, truncated }
+}
+
+// M1's graph can attest to held bytes. Signature and witness verification come later.
+fn summarize(archive: &Archive, record: &Record) -> RecordSummary {
+    let grade = if archive.check(record).is_err() {
+        Grade::Failed
+    } else {
+        match record.grade {
+            Grade::Signed | Grade::Witnessed | Grade::Held if record.raw.is_some() => Grade::Held,
+            Grade::Signed | Grade::Witnessed | Grade::Held => Grade::Observed,
+            captured => captured,
+        }
+    };
+    RecordSummary {
+        record: record.id().clone(),
+        at: record.at,
+        kind: record.kind,
+        grade,
     }
 }
 

@@ -202,6 +202,55 @@ fn leash_history_restores_what_leash_kept() {
     assert_eq!(fs::read(out.join("log.jsonl")).unwrap(), whole);
 }
 
+#[test]
+fn restore_keeps_replaced_bytes_and_export_preserves_existing_names() {
+    let work = tempfile::tempdir_in("/tmp").unwrap();
+    let archive = Archive::open(work.path().join("archive")).unwrap();
+    let version = archive
+        .keep(&host(), "notes.txt", &b"earlier version"[..])
+        .unwrap();
+    let destination = work.path().join("notes.txt");
+    fs::write(&destination, b"current version").unwrap();
+
+    assert!(archive.export(&version.whole(), &destination).is_err());
+    assert_eq!(fs::read(&destination).unwrap(), b"current version");
+    let export = work.path().join("export.txt");
+    archive.export(&version.whole(), &export).unwrap();
+    assert_eq!(fs::read(export).unwrap(), b"earlier version");
+
+    let replaced = archive
+        .restore(&host(), &version.whole(), &destination)
+        .unwrap();
+    assert_eq!(fs::read(&destination).unwrap(), b"earlier version");
+    assert_eq!(archive.read(&replaced.whole()).unwrap(), b"current version");
+    assert_eq!(replaced.blob, BlobId::of(b"current version"));
+}
+
+#[test]
+fn restore_refuses_missing_custody_and_symlink_destinations() {
+    use std::os::unix::fs::symlink;
+
+    let work = tempfile::tempdir_in("/tmp").unwrap();
+    let archive = Archive::open(work.path().join("archive")).unwrap();
+    let version = archive
+        .keep(&host(), "notes.txt", &b"held bytes"[..])
+        .unwrap();
+    let destination = work.path().join("notes.txt");
+    fs::write(&destination, b"keep this").unwrap();
+    let link = work.path().join("link.txt");
+    symlink(&destination, &link).unwrap();
+    assert!(archive.restore(&host(), &version.whole(), &link).is_err());
+    let missing = BlobId::of(b"missing");
+    let missing = leash_model::Custody {
+        blob: missing.clone(),
+        offset: 0,
+        length: 7,
+        slice: missing,
+    };
+    assert!(archive.restore(&host(), &missing, &destination).is_err());
+    assert_eq!(fs::read(destination).unwrap(), b"keep this");
+}
+
 /// Keeping the same bytes again mends an archive that was damaged, part by part, in any part.
 #[test]
 fn keeping_bytes_again_mends_what_was_damaged() {

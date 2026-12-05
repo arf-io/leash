@@ -61,6 +61,27 @@ and `LEASH_COLLECTOR_READ_HOST` to the original read-host name used for imports.
 `LEASH_COLLECTOR_OPTIONS` accepts a JSON object for collector options such as `harness`
 and `budget`. The daemon supplies the source positions from PostgreSQL.
 
+## Working with recorded history
+
+With the daemon running, `leash search WORDS` returns matching record IDs.
+Use `leash links RECORD` to follow the record's stored references in either
+direction. `leash file FILE_ID` lists observations and their held versions.
+
+To record versions of selected local files, set `LEASH_WATCH_FILES` to a
+colon-separated list of absolute file paths and set `LEASH_HOST_ID` to the
+host's Leash ID before starting `leashd`. The watcher records its observations
+and names the gap when it cannot identify the writer.
+
+Use `leash export RECORD DESTINATION` to write a held version to a new file.
+`leash restore RECORD DESTINATION` holds the current bytes before replacing the
+file. Both commands use the daemon's local `LEASH_CUSTODY_DIR`.
+
+Use `leash import-transcript codex FILE` or `leash import-transcript claude FILE`
+to import a native JSONL transcript into the configured database and archive.
+Set `LEASH_DATABASE_URL`, `LEASH_CUSTODY_DIR`, and `LEASH_HOST_ID` for the import.
+The source lines stay in custody. The body carries record metadata and marks
+unrecognized lines as gaps.
+
 ## Licence
 
 None yet. This is a prototype, published so that it can be built in the open. Until a

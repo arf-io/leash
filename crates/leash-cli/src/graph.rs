@@ -1,0 +1,165 @@
+use std::num::NonZeroU16;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use leash_api::{
+    check_runtime_dir, runtime_dir, ClientMessage, LocalClient, Query, QueryResult, RecordSummary,
+    RequestId, ServerMessage, LIVE_SOCKET_NAME,
+};
+use leash_store::Archive;
+
+const PAGE: NonZeroU16 = NonZeroU16::new(100).unwrap();
+
+pub fn is_command(command: &str) -> bool {
+    matches!(command, "search" | "links" | "file" | "export" | "restore")
+}
+
+pub fn run(args: Vec<String>) -> Result<(), String> {
+    match args.as_slice() {
+        [command, terms @ ..] if command == "search" && !terms.is_empty() => {
+            let QueryResult::SearchText(results) = query(Query::SearchText {
+                term: terms.join(" "),
+                limit: PAGE,
+            })?
+            else {
+                return Err("the daemon returned an unexpected search reply".into());
+            };
+            if results.items.is_empty() {
+                println!("No matching records.");
+            }
+            for hit in &results.items {
+                print_record(hit);
+            }
+            more(results.truncated);
+        }
+        [command, record] if command == "links" => {
+            let record = record
+                .parse()
+                .map_err(|error: leash_model::IdError| error.to_string())?;
+            let QueryResult::Linked(links) = query(Query::Linked { record })? else {
+                return Err("the daemon returned an unexpected links reply".into());
+            };
+            for edge in links.outgoing {
+                println!("→ {}  {}", edge.kind, edge.to);
+            }
+            for edge in links.incoming.items {
+                println!("← {}  {}  {}", edge.kind, edge.from.record, edge.from.grade);
+            }
+            more(links.incoming.truncated);
+        }
+        [command, file] if command == "file" => {
+            let file = file
+                .parse()
+                .map_err(|error: leash_model::IdError| error.to_string())?;
+            let QueryResult::FileStory(story) = query(Query::FileStory { file, limit: PAGE })?
+            else {
+                return Err("the daemon returned an unexpected file story reply".into());
+            };
+            for version in story.items {
+                print_record(&version.observation);
+                if let Some(path) = version.path {
+                    println!("  {}", path.escape_debug());
+                }
+                if let Some(bytes) = version.bytes {
+                    println!("  held {} bytes  {}", bytes.length, bytes.slice);
+                }
+            }
+            more(story.truncated);
+        }
+        [command, observation, destination] if matches!(command.as_str(), "export" | "restore") => {
+            let observation = observation
+                .parse()
+                .map_err(|error: leash_model::IdError| error.to_string())?;
+            let QueryResult::FileVersion(version) = query(Query::FileVersion { observation })?
+            else {
+                return Err("the daemon returned an unexpected file version reply".into());
+            };
+            let bytes = version
+                .bytes
+                .ok_or("that version has no verified and exportable file bytes")?;
+            let custody = std::env::var_os("LEASH_CUSTODY_DIR")
+                .filter(|path| !path.is_empty())
+                .ok_or("set LEASH_CUSTODY_DIR to the daemon's local custody directory")?;
+            let archive =
+                Archive::open(PathBuf::from(custody)).map_err(|error| error.to_string())?;
+            let destination = Path::new(destination);
+            if command == "export" {
+                archive
+                    .export(&bytes, destination)
+                    .map_err(|error| error.to_string())?;
+                println!("Exported {} bytes.", bytes.length);
+            } else {
+                #[cfg(any(target_os = "linux", target_vendor = "apple"))]
+                {
+                    let previous = archive
+                        .restore(&version.host, &bytes, destination)
+                        .map_err(|error| error.to_string())?;
+                    println!(
+                        "Restored the file. Previous bytes are held as {}.",
+                        previous.blob
+                    );
+                }
+                #[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
+                return Err(
+                    "in-place restore requires atomic file exchange on this platform".into(),
+                );
+            }
+        }
+        _ => {
+            return Err(
+                "see leash --help for search, links, file, export and restore arguments".into(),
+            )
+        }
+    }
+    Ok(())
+}
+
+fn query(query: Query) -> Result<QueryResult, String> {
+    let socket = if let Some(socket) =
+        std::env::var_os("LEASH_SOCKET").filter(|path| !path.is_empty())
+    {
+        PathBuf::from(socket)
+    } else {
+        let runtime = runtime_dir();
+        check_runtime_dir(&runtime).map_err(|error| format!("cannot discover leashd: {error}"))?;
+        runtime.join(LIVE_SOCKET_NAME)
+    };
+    let mut client = LocalClient::connect(&socket)
+        .map_err(|error| format!("cannot connect to leashd: {error}"))?;
+    client
+        .stream()
+        .set_read_timeout(Some(Duration::from_secs(30)))
+        .map_err(|error| error.to_string())?;
+    client
+        .send(&ClientMessage::Query {
+            request_id: RequestId(1),
+            query,
+        })
+        .map_err(|error| error.to_string())?;
+    match client.receive().map_err(|error| error.to_string())? {
+        Some(ServerMessage::QueryResult {
+            request_id: RequestId(1),
+            result,
+            ..
+        }) => Ok(result),
+        Some(ServerMessage::Refused {
+            request_id: RequestId(1),
+            error,
+            ..
+        }) => Err(format!("the daemon refused this query: {error:?}")),
+        _ => Err("the daemon closed or returned an unexpected reply".into()),
+    }
+}
+
+fn print_record(record: &RecordSummary) {
+    println!(
+        "{}  {}  {}  {}",
+        record.at, record.kind, record.grade, record.record
+    );
+}
+
+fn more(truncated: bool) {
+    if truncated {
+        println!("More records match than this page can show.");
+    }
+}

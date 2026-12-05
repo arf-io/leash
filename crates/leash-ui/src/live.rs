@@ -207,6 +207,7 @@ pub fn surface_name(surface: Surface) -> &'static str {
         Surface::Linked => "linked",
         Surface::Plan => "plan",
         Surface::RecordDetail => "record_detail",
+        Surface::FileVersion => "file_version",
     }
 }
 
@@ -344,6 +345,26 @@ pub fn result_to_changes(
                 value: serialize_to_value(detail)?,
             });
         }
+        QueryResult::Linked(links) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(links)?,
+        }),
+        QueryResult::FileEffects(effects) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(effects)?,
+        }),
+        QueryResult::SearchText(matches) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(matches)?,
+        }),
+        QueryResult::FileStory(story) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(story)?,
+        }),
+        QueryResult::FileVersion(version) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(version)?,
+        }),
     }
     changes.push(now_change(now));
     Ok(changes)
@@ -454,6 +475,26 @@ pub fn delta_to_changes(
                 value: serialize_to_value(detail)?,
             });
         }
+        QueryDelta::Linked(links) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(links)?,
+        }),
+        QueryDelta::FileEffects(effects) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(effects)?,
+        }),
+        QueryDelta::SearchText(matches) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(matches)?,
+        }),
+        QueryDelta::FileStory(story) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(story)?,
+        }),
+        QueryDelta::FileVersion(version) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(version)?,
+        }),
     }
     changes.push(now_change(now));
     Ok(changes)

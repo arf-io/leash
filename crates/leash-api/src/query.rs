@@ -1,6 +1,6 @@
 use std::num::{NonZeroU16, NonZeroU32};
 
-use leash_model::{AgentId, PackId, Plane, RecordId, SessionId, Timestamp, ToolCallId};
+use leash_model::{AgentId, FileId, PackId, Plane, RecordId, SessionId, Timestamp, ToolCallId};
 use serde::{Deserialize, Serialize};
 
 /// An ordering key provided by the server, unique within the collection.
@@ -104,6 +104,17 @@ pub enum Query {
     Linked {
         record: RecordId,
     },
+    SearchText {
+        term: String,
+        limit: NonZeroU16,
+    },
+    FileStory {
+        file: FileId,
+        limit: NonZeroU16,
+    },
+    FileVersion {
+        observation: RecordId,
+    },
 }
 
 /// A surface that can be requested even when the daemon does not record it.
@@ -117,4 +128,5 @@ pub enum Surface {
     Linked,
     Plan,
     RecordDetail,
+    FileVersion,
 }

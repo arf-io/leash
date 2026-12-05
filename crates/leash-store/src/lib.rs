@@ -8,7 +8,9 @@
 
 pub mod census;
 mod custody;
+mod graph;
 mod read;
+mod restore;
 mod store;
 mod views;
 
@@ -17,4 +19,5 @@ pub use postgres;
 pub use read::{
     AgentRecord, AgentRow, Anchor, DayRow, Moment, Page, ScoreCell, ScoreMark, SessionRow,
 };
+pub use restore::RestoreError;
 pub use store::{Appended, Batch, Cursor, Detail, Snapshot, Store, StoreError, Stored};

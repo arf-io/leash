@@ -1,5 +1,6 @@
 use leash_model::{
-    AgentId, CellId, Grade, HostId, Kind, RecordId, SessionId, Timestamp, ToolCallId, TurnId,
+    AgentId, BlobId, CellId, Custody, FileId, Grade, HostId, Kind, RecordId, Ref, RefKind,
+    SessionId, Timestamp, ToolCallId, TurnId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +51,11 @@ pub enum QueryResult {
     AgentSessions(WindowRows<SessionId, SessionOverview>),
     Feed(WindowRows<RecordId, FeedEntry>),
     RecordDetail(RecordDetail),
+    Linked(RecordLinks),
+    FileEffects(GraphPage<FileObservation>),
+    SearchText(GraphPage<RecordSummary>),
+    FileStory(GraphPage<FileVersion>),
+    FileVersion(FileVersion),
 }
 
 /// Collection deltas carry their updated counts. Single values are replaced whole.
@@ -64,6 +70,11 @@ pub enum QueryDelta {
     AgentSessions(WindowChanges<SessionId, SessionOverview>),
     Feed(WindowChanges<RecordId, FeedEntry>),
     RecordDetail(RecordDetail),
+    Linked(RecordLinks),
+    FileEffects(GraphPage<FileObservation>),
+    SearchText(GraphPage<RecordSummary>),
+    FileStory(GraphPage<FileVersion>),
+    FileVersion(FileVersion),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -294,6 +305,54 @@ pub struct RecordDetail {
     pub kind: Kind,
     pub grade: Grade,
     pub text: RecordText,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GraphPage<T> {
+    pub items: Vec<T>,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordSummary {
+    pub record: RecordId,
+    pub at: Timestamp,
+    pub kind: Kind,
+    pub grade: Grade,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordLink {
+    pub from: RecordSummary,
+    pub kind: RefKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordLinks {
+    pub record: RecordId,
+    pub outgoing: Vec<Ref>,
+    pub incoming: GraphPage<RecordLink>,
+}
+
+/// A file observation whose producer names the call as its owner.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileObservation {
+    pub observation: RecordSummary,
+    pub path: Option<String>,
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileVersion {
+    pub file: FileId,
+    pub observation: RecordSummary,
+    pub host: HostId,
+    pub path: Option<String>,
+    pub session: Option<SessionId>,
+    pub call: Option<ToolCallId>,
+    pub before: Option<BlobId>,
+    /// Only complete file bytes that were verified against this observation are restorable.
+    pub bytes: Option<Custody>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

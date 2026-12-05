@@ -219,6 +219,21 @@ impl WorkspaceId {
     }
 }
 
+impl FileId {
+    /// The same inode on the same host retains its identity when renamed.
+    pub fn inode(host: &HostId, device: u64, inode: u64) -> Self {
+        Self(derive(
+            Self::PREFIX,
+            &[
+                b"inode",
+                host.as_str().as_bytes(),
+                &device.to_be_bytes(),
+                &inode.to_be_bytes(),
+            ],
+        ))
+    }
+}
+
 impl SessionId {
     /// `own_id` is what the harness calls the session.
     pub fn of(harness: &str, own_id: &str, host: &HostId) -> Self {

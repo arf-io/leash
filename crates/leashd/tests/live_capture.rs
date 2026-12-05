@@ -4,10 +4,14 @@ use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::num::{NonZeroU16, NonZeroU32, NonZeroUsize};
-use std::os::unix::{fs::PermissionsExt, net::UnixStream};
+use std::os::unix::{
+    fs::{MetadataExt, PermissionsExt},
+    net::UnixStream,
+};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::time::{Duration, Instant, SystemTime};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 use leash_api::{
     AgentState, Anchor, Bucket, ClientMessage, Cursor, Feed, GradeCount, Query, QueryDelta,
@@ -18,7 +22,7 @@ use leash_capture::{
     checkpoint::CollectorStore,
     collector::{legacy_host_id, RunOutcome},
 };
-use leash_model::{Grade, Kind, PackId, Plane, SessionId, Timestamp};
+use leash_model::{FileId, Grade, HostId, Kind, PackId, Plane, SessionId, Timestamp};
 use leash_store::{
     postgres::{Client, NoTls},
     Archive, Store,
@@ -35,10 +39,8 @@ impl Database {
     fn new() -> Self {
         let server = env::var("LEASH_TEST_DATABASE_URL").expect("start the test PostgreSQL first");
         let mut admin = Client::connect(&server, NoTls).unwrap();
-        let instance = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap()
-            .as_micros();
+        static NEXT_DATABASE: AtomicU32 = AtomicU32::new(0);
+        let instance = NEXT_DATABASE.fetch_add(1, Ordering::Relaxed);
         let name = format!("leash_test_daemon_{}_{instance}", std::process::id());
         admin
             .batch_execute(&format!("create database {name}"))
@@ -132,8 +134,15 @@ impl CollectorFixture {
         fs::rename(staged, &self.input).unwrap();
     }
 
-    fn start_daemon(&self, database: &Database, runtime: &Path, custody: &Path) -> Daemon {
-        let mut process = Command::new(env!("CARGO_BIN_EXE_leashd"))
+    fn start_daemon(
+        &self,
+        database: &Database,
+        runtime: &Path,
+        custody: &Path,
+        watch: Option<(&HostId, &Path)>,
+    ) -> Daemon {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_leashd"));
+        command
             .env("LEASH_DATABASE_URL", &database.url)
             .env_remove("LEASH_RUNTIME_DIR")
             .env("XDG_RUNTIME_DIR", runtime)
@@ -143,8 +152,13 @@ impl CollectorFixture {
             .env("LEASH_COLLECTOR_OPTIONS", "{}")
             .env("LEASH_PACK_NAME", "tidewatch")
             .env("LEASH_FIXTURE_COLLECTOR_INPUT", &self.input)
-            .spawn()
-            .unwrap();
+            .env_remove("LEASH_WATCH_FILES")
+            .env_remove("LEASH_HOST_ID");
+        if let Some((host, path)) = watch {
+            command.env("LEASH_HOST_ID", host.as_str());
+            command.env("LEASH_WATCH_FILES", std::env::join_paths([path]).unwrap());
+        }
+        let mut process = command.spawn().unwrap();
         let deadline = Instant::now() + Duration::from_secs(30);
         let socket = runtime.join("leash/live.sock");
         loop {
@@ -220,7 +234,7 @@ fn collector_lines_reach_the_feed_and_replay_by_commit_after_restart() {
     });
     let done = json!({ "t": "done", "adapters": ["claude"] });
     fixture.write(&[session_line.clone(), done.clone()]);
-    let mut daemon = fixture.start_daemon(&db, &runtime, &custody);
+    let mut daemon = fixture.start_daemon(&db, &runtime, &custody, None);
 
     let host = legacy_host_id("fixture-read-host").unwrap();
     let session = SessionId::of("claude", "fixture", &host);
@@ -388,7 +402,7 @@ fn collector_lines_reach_the_feed_and_replay_by_commit_after_restart() {
         assert_eq!(outcome, RunOutcome::Complete);
     }
 
-    let mut daemon = fixture.start_daemon(&db, &runtime, &custody);
+    let mut daemon = fixture.start_daemon(&db, &runtime, &custody, None);
     daemon.subscribe(&query, Some(applied.clone()));
     assert!(
         matches!(daemon.receive(), ServerMessage::Subscribed { after, .. } if after == applied)
@@ -402,6 +416,16 @@ fn collector_lines_reach_the_feed_and_replay_by_commit_after_restart() {
     assert!(matches!(daemon.receive(), ServerMessage::QueryResult {
         request_id: RequestId(2), cursor, result: QueryResult::Feed(feed), ..
     } if cursor == replayed && feed.rows.len() == 4));
+    daemon.send(&ClientMessage::Query {
+        request_id: RequestId(10),
+        query: Query::SearchText {
+            term: "fourth line".to_owned(),
+            limit: NonZeroU16::new(10).unwrap(),
+        },
+    });
+    assert!(matches!(daemon.receive(), ServerMessage::QueryResult {
+        request_id: RequestId(10), result: QueryResult::SearchText(hits), ..
+    } if hits.items.len() == 1 && hits.items[0].kind == Kind::Prose));
     daemon.send(&ClientMessage::Query {
         request_id: RequestId(9),
         query: Query::Moment {
@@ -417,4 +441,69 @@ fn collector_lines_reach_the_feed_and_replay_by_commit_after_restart() {
     } if moment.rows.len() == 1 && moment.rows[0].summary.text == "second line"
         && moment.previous.as_ref().is_some_and(|entry| entry.summary.text == "first synthetic line")
         && moment.next.as_ref().is_some_and(|entry| entry.summary.text == "third line")));
+}
+
+#[test]
+fn a_watched_file_has_a_story_and_can_restore_an_earlier_version() {
+    let db = Database::new();
+    let data = tempfile::tempdir().unwrap();
+    let local = tempfile::tempdir_in("/tmp").unwrap();
+    let runtime = local.path().join("runtime");
+    let watched = local.path().join("fixture.txt");
+    let custody = data.path().join("custody");
+    let fixture = CollectorFixture::new(data.path());
+    fixture.write(&[json!({"t": "done", "adapters": []})]);
+    let host = legacy_host_id("fixture-read-host").unwrap();
+    fs::write(&watched, b"earlier fixture text").unwrap();
+    let metadata = fs::metadata(&watched).unwrap();
+    let file = FileId::inode(&host, metadata.dev(), metadata.ino());
+    let mut daemon = fixture.start_daemon(&db, &runtime, &custody, Some((&host, &watched)));
+
+    let mut story = |versions| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            daemon.send(&ClientMessage::Query {
+                request_id: RequestId(1),
+                query: Query::FileStory {
+                    file: file.clone(),
+                    limit: NonZeroU16::new(10).unwrap(),
+                },
+            });
+            let ServerMessage::QueryResult {
+                result: QueryResult::FileStory(story),
+                ..
+            } = daemon.receive()
+            else {
+                panic!("expected file story");
+            };
+            if story.items.len() >= versions {
+                return story;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "watcher did not capture the requested version"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let first = story(1).items.pop().unwrap();
+    fs::write(&watched, b"later fixture text").unwrap();
+    let mut versions = story(2).items.into_iter();
+    let latest = versions.next().unwrap();
+    assert_eq!(
+        latest.before.as_ref(),
+        first.bytes.as_ref().map(|bytes| &bytes.blob)
+    );
+    assert_eq!(latest.observation.grade, Grade::Held);
+    assert_eq!(versions.next().unwrap(), first);
+    drop(daemon);
+    let archive = Archive::open(&custody).unwrap();
+    let replaced = archive
+        .restore(&host, first.bytes.as_ref().unwrap(), &watched)
+        .unwrap();
+    assert_eq!(fs::read(watched).unwrap(), b"earlier fixture text");
+    assert_eq!(
+        archive.read(&replaced.whole()).unwrap(),
+        b"later fixture text"
+    );
 }

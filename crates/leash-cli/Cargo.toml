@@ -6,7 +6,9 @@ publish.workspace = true
 
 [dependencies]
 leash-api = { path = "../leash-api" }
+leash-capture = { path = "../leash-capture" }
 leash-model = { path = "../leash-model" }
+leash-store = { path = "../leash-store" }
 leash-ui = { path = "../leash-ui" }
 
 [dev-dependencies]

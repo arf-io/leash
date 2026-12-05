@@ -47,6 +47,19 @@ pub fn view_delta(
         (QueryResult::RecordDetail(_), QueryResult::RecordDetail(next)) => {
             QueryDelta::RecordDetail(next.clone())
         }
+        (QueryResult::Linked(_), QueryResult::Linked(next)) => QueryDelta::Linked(next.clone()),
+        (QueryResult::FileEffects(_), QueryResult::FileEffects(next)) => {
+            QueryDelta::FileEffects(next.clone())
+        }
+        (QueryResult::SearchText(_), QueryResult::SearchText(next)) => {
+            QueryDelta::SearchText(next.clone())
+        }
+        (QueryResult::FileStory(_), QueryResult::FileStory(next)) => {
+            QueryDelta::FileStory(next.clone())
+        }
+        (QueryResult::FileVersion(_), QueryResult::FileVersion(next)) => {
+            QueryDelta::FileVersion(next.clone())
+        }
         _ => return Err(ViewMismatch),
     };
     Ok(Some(change))

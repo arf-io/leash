@@ -2,6 +2,8 @@ use std::process::ExitCode;
 
 #[cfg(unix)]
 mod collector_worker;
+#[cfg(unix)]
+mod file_worker;
 
 #[cfg(unix)]
 use leashd::clock;
@@ -29,6 +31,13 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let watcher = match file_worker::FileWatcher::configured() {
+        Ok(watcher) => watcher,
+        Err(error) => {
+            eprintln!("leashd: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let Ok(archive) = Archive::open(custody) else {
         eprintln!("leashd: could not open custody");
         return ExitCode::FAILURE;
@@ -36,9 +45,14 @@ fn main() -> ExitCode {
     let archive = Arc::new(archive);
     let capture_database = database.clone();
     let capture_archive = Arc::clone(&archive);
-    let start_capture = move || match collector {
-        Some(collector) => collector.start(capture_database, capture_archive),
-        None => Ok(()),
+    let start_capture = move || {
+        if let Some(watcher) = watcher {
+            watcher.start(&capture_database, Arc::clone(&capture_archive))?;
+        }
+        if let Some(collector) = collector {
+            collector.start(capture_database, capture_archive)?;
+        }
+        Ok(())
     };
     let pack_name = env::var("LEASH_PACK_NAME")
         .ok()

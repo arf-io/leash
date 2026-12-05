@@ -11,6 +11,9 @@ use leash_api::{runtime_dir, LIVE_SOCKET_NAME};
 use leash_model::PackId;
 use leash_ui::terminal::{run, SampleFiles, ScreenFiles, Source};
 
+mod graph;
+mod transcript;
+
 const PACK_SCENE: &str = include_str!("../../../screens/pack/pack.scene.json");
 const PACK_PACK: &str = include_str!("../../../screens/pack/pack.pack.json");
 const PACK_MAP: &str = include_str!("../../../screens/pack/pack.bind.toml");
@@ -25,6 +28,12 @@ const USAGE: &str = "usage: leash [--sample | --socket PATH] [--pack pk_ID]
   leash                 finds the local daemon, or opens the labeled sample world.
   leash --socket PATH   connects to a particular daemon socket.
   leash --sample        the same screens from the embedded sample world
+  leash search TEXT     search the recorded history
+  leash links RECORD    show incoming and outgoing record links
+  leash file FILE_ID    show the observed versions of a file
+  leash export RECORD DESTINATION   copy a held file version to a new file
+  leash restore RECORD DESTINATION  replace a file after holding its current bytes
+  leash import-transcript {codex|claude} FILE   keep a native transcript
   keys: 1 pack · 2 agent · q quit
 
 Every other command is not available yet, and this says so rather than guessing.";
@@ -47,7 +56,26 @@ fn screens() -> Vec<ScreenFiles> {
 }
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "import-transcript") {
+        args.next();
+        return match transcript::run(args.collect()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("leash: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if args.peek().is_some_and(|arg| graph::is_command(arg)) {
+        return match graph::run(args.collect()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("leash: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let mut sample = false;
     let mut socket: Option<PathBuf> = None;
     let mut pack: Option<String> = None;

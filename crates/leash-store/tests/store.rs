@@ -58,6 +58,63 @@ fn record(n: i64) -> Record {
 }
 
 #[test]
+fn graph_and_search_follow_the_commit_cursor_and_hide_withheld_text() {
+    let db = Database::new();
+    let mut store = Store::open(&db.url()).unwrap();
+    let root = draft(json!({"text": "garden"})).seal().unwrap();
+    let before = store
+        .append(std::slice::from_ref(&root))
+        .unwrap()
+        .high_water;
+    let target = root.id().clone().into();
+    let mut linked = draft(json!({"text": "garden ledger"}));
+    linked.kind = Kind::FsObservation;
+    linked.plane = Plane::World;
+    linked.refs.push(Ref {
+        kind: RefKind::EffectOf,
+        to: target,
+    });
+    let linked = linked.seal().unwrap();
+    let withheld = draft(json!({"text": "garden confidentialfixture", "secret": true}))
+        .seal()
+        .unwrap();
+    let after = store
+        .append(&[linked.clone(), withheld])
+        .unwrap()
+        .high_water;
+    let target = root.id().clone().into();
+    let check = |store: &mut Store| {
+        let mut snapshot = store.snapshot().unwrap();
+        assert!(snapshot
+            .references_to(&target, None, None, before, 10)
+            .unwrap()
+            .is_empty());
+        let backlinks = snapshot
+            .references_to(
+                &target,
+                Some(RefKind::EffectOf),
+                Some(Kind::FsObservation),
+                after,
+                10,
+            )
+            .unwrap();
+        assert_eq!(backlinks.len(), 1);
+        assert_eq!(backlinks[0].record.id(), linked.id());
+        let hits = snapshot.search_text("garden", before, 10).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].record.id(), root.id());
+        assert_eq!(snapshot.search_text("garden", after, 10).unwrap().len(), 2);
+        assert!(snapshot
+            .search_text("confidentialfixture", after, 10)
+            .unwrap()
+            .is_empty());
+    };
+    check(&mut store);
+    store.rebuild().unwrap();
+    check(&mut store);
+}
+
+#[test]
 fn a_record_reads_back_exactly() {
     let db = Database::new();
     let mut store = Store::open(&db.url()).unwrap();
@@ -423,7 +480,12 @@ fn a_store_of_the_first_version_is_brought_up_to_date() {
     drop(store);
     db.client()
         .batch_execute(
-            "drop schema leash_view cascade; drop table leash.commit; update leash.store set version = 1",
+            "drop schema leash_view cascade;
+             drop index leash.record_text_search;
+             drop index leash.file_scan_tail;
+             drop function leash.search_document(text, jsonb);
+             drop table leash.commit;
+             update leash.store set version = 1",
         )
         .unwrap();
     let mut store = Store::open(&db.url()).unwrap();
