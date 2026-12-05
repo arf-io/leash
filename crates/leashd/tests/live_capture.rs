@@ -507,3 +507,69 @@ fn a_watched_file_has_a_story_and_can_restore_an_earlier_version() {
         b"later fixture text"
     );
 }
+
+#[test]
+fn native_capture_resumes_an_unfinished_line_once_after_restart() {
+    let db = Database::new();
+    let data = tempfile::tempdir().unwrap();
+    let runtime = tempfile::Builder::new()
+        .prefix("leash-native-")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let source = data.path().join("session.jsonl");
+    let custody = data.path().join("custody");
+    let host = legacy_host_id("native-example").unwrap();
+    fs::write(&source, b"{\"timestamp\":\"2026-01-10T12:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"sample\"}}\n{\"timestamp\":").unwrap();
+    let start = || {
+        Command::new(env!("CARGO_BIN_EXE_leashd"))
+            .env("LEASH_DATABASE_URL", &db.url)
+            .env("LEASH_RUNTIME_DIR", runtime.path())
+            .env("LEASH_CUSTODY_DIR", &custody)
+            .env("LEASH_HOST_ID", host.as_str())
+            .env(
+                "LEASH_TRANSCRIPTS",
+                json!([{"harness":"codex","path":source}]).to_string(),
+            )
+            .env_remove("LEASH_WATCH_FILES")
+            .env_remove("LEASH_COLLECTOR")
+            .spawn()
+            .unwrap()
+    };
+    let mut store = Store::open(&db.url).unwrap();
+    let mut wait_for = |expected| {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let rows = store
+                .snapshot()
+                .unwrap()
+                .records_after(leash_store::Cursor(0), 100)
+                .unwrap();
+            assert!(
+                rows.len() <= expected,
+                "a partial or replayed line entered the graph"
+            );
+            if rows.len() == expected {
+                break rows;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "native worker did not publish a completed line"
+            );
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    };
+    let mut child = start();
+    wait_for(1);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let mut child = start();
+    fs::OpenOptions::new().append(true).open(&source).unwrap().write_all(b"\"2026-01-10T12:00:01Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"function_call\",\"call_id\":\"demo\"}}\n").unwrap();
+    let rows = wait_for(2);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(rows.iter().any(|r| r.record.kind == Kind::ToolCall));
+    let archive = Archive::open(custody).unwrap();
+    for row in rows {
+        archive.check(&row.record).unwrap();
+    }
+}

@@ -49,6 +49,19 @@ pub enum ImportError {
 
 /// Append a transcript in bounded batches. Re-reading the same source yields the same IDs.
 pub fn import(
+    input: impl BufRead,
+    format: Format,
+    source: &str,
+    host: &HostId,
+    seen: Timestamp,
+    archive: &Archive,
+    store: &mut Store,
+) -> Result<ImportReport, ImportError> {
+    import_lines::<false>(input, format, source, host, seen, archive, store)
+}
+
+/// A running writer may have flushed only part of its last JSON line.
+pub(crate) fn import_lines<const FOLLOW: bool>(
     mut input: impl BufRead,
     format: Format,
     source: &str,
@@ -91,6 +104,9 @@ pub fn import(
         }
         if size > LINE_LIMIT {
             return Err(ImportError::Oversized(offset));
+        }
+        if FOLLOW && !line.ends_with(b"\n") {
+            break;
         }
         let parsed: Value = serde_json::from_slice(&line).unwrap_or(Value::Null);
         let native_id = match format {

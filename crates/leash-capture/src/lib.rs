@@ -15,4 +15,5 @@ pub mod native;
 mod native_parts;
 pub mod opencode;
 pub mod process;
+pub mod transcript;
 mod usage;

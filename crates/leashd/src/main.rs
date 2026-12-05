@@ -4,6 +4,8 @@ use std::process::ExitCode;
 mod collector_worker;
 #[cfg(unix)]
 mod file_worker;
+#[cfg(unix)]
+mod transcript_worker;
 
 #[cfg(unix)]
 use leashd::clock;
@@ -31,6 +33,13 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let native = match transcript_worker::NativeCapture::configured() {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("leashd: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let watcher = match file_worker::FileWatcher::configured() {
         Ok(watcher) => watcher,
         Err(error) => {
@@ -48,6 +57,9 @@ fn main() -> ExitCode {
     let start_capture = move || {
         if let Some(watcher) = watcher {
             watcher.start(&capture_database, Arc::clone(&capture_archive))?;
+        }
+        if let Some(native) = native {
+            native.start(capture_database.clone(), Arc::clone(&capture_archive))?;
         }
         if let Some(collector) = collector {
             collector.start(capture_database, capture_archive)?;

@@ -76,11 +76,22 @@ Use `leash export RECORD DESTINATION` to write a held version to a new file.
 `leash restore RECORD DESTINATION` holds the current bytes before replacing the
 file. Both commands use the daemon's local `LEASH_CUSTODY_DIR`.
 
-Use `leash import-transcript codex FILE` or `leash import-transcript claude FILE`
-to import a native JSONL transcript into the configured database and archive.
-Set `LEASH_DATABASE_URL`, `LEASH_CUSTODY_DIR`, and `LEASH_HOST_ID` for the import.
-The source lines stay in custody. The body carries record metadata and marks
-unrecognized lines as gaps.
+Use `leash import-transcript HARNESS SOURCE` to import a native transcript. For
+live capture, set `LEASH_TRANSCRIPTS` before starting `leashd`, for example
+`[{"harness":"hermes","path":"/data/hermes/state.db"}]`. Both modes use
+`LEASH_DATABASE_URL`, `LEASH_CUSTODY_DIR`, and `LEASH_HOST_ID`. The daemon
+checks configured sources for changes and retries failed reads. Restarting it
+reconciles the same sources against the records already in the database.
+
+| Harness | Source |
+| --- | --- |
+| `codex`, `claude` | Session JSONL file |
+| `hermes`, `opencode` | SQLite database |
+| `fx` | Directory containing `sessions` and `history.jsonl` |
+| `cline` | Session manifest alongside its `.messages.json` file |
+| `gemini` | Session JSON or JSONL file |
+| `aider` | Markdown chat history |
+| `agy` | Directory containing the conversation databases |
 
 ## Licence
 
