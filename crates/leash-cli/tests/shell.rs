@@ -9,13 +9,7 @@ use std::time::Duration;
 use leash_testkit::pty::PtySession;
 
 fn leash_binary() -> PathBuf {
-    // The test binary lives in target/<profile>/deps; the built binary beside it.
-    let mut path = std::env::current_exe().expect("the test knows itself");
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join("leash")
+    PathBuf::from(env!("CARGO_BIN_EXE_leash"))
 }
 
 #[test]
