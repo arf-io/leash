@@ -8,12 +8,16 @@
 #[cfg(unix)]
 mod client;
 mod framing;
+#[cfg(unix)]
+mod local;
 mod projection;
 mod query;
 
 #[cfg(unix)]
 pub use client::LocalClient;
 pub use framing::{read_request, write_reply, FrameError};
+#[cfg(unix)]
+pub use local::{check_runtime_dir, runtime_dir, LIVE_SOCKET_NAME};
 pub use projection::*;
 pub use query::*;
 

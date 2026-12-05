@@ -7,8 +7,9 @@ model, on any host. Built in the open, by agents, from a written design.
 - [The screens, moving](design/book/index.html), and `design/mock/play` to run them live.
 - [How it is being built](design/TRIAD.md), and [what is never published](design/PUBLIC.md).
 
-M0 opens the Pack and Agent screens in your terminal. Run `leash --sample` for the
-sample world, or run `leash` with the daemon configured for live records.
+M0 opens the Pack and Agent screens in your terminal. Run `leash` to connect to
+the local daemon or open the labeled sample world if the daemon is absent.
+Use `leash --sample` to choose the sample world explicitly.
 The milestones say what comes next, and in what order.
 
 ## Building
@@ -31,7 +32,7 @@ Use `brew install cmake llvm rust` on macOS or install `cmake`, `clang` and
 
 Run `./target/release/leash --sample` to open the sample world after a release build.
 If you set `CARGO_TARGET_DIR`, look under that directory for the binary.
-Press `1` for Pack, `2` for Agent and `Ctrl-Q` to quit. The screens adapt to
+Press `1` for Pack, `2` for Agent and `q` to quit. The screens adapt to
 the terminal's size and colour. `design/mock/play` opens the full set of
 designed screens.
 
@@ -48,10 +49,11 @@ scripts/nocturne-sdk.sh exec cargo build --release -j 16
 
 ## Local daemon
 
-Run `cargo run -p leashd` with `LEASH_DATABASE_URL` pointing to an existing PostgreSQL
-database, `LEASH_CUSTODY_DIR` pointing to the custody directory, and `LEASH_RUNTIME_DIR`
-pointing to a private directory on a local filesystem. The Live API socket is
-`live.sock` in the runtime directory. `LEASH_PACK_NAME` sets the name shown for the
+Run `./target/release/leashd` with `LEASH_DATABASE_URL` pointing to an existing
+PostgreSQL database and `LEASH_CUSTODY_DIR` pointing to the custody directory.
+Both programs find `live.sock` in `$XDG_RUNTIME_DIR/leash` or, when XDG is unset,
+in `/tmp/leash-<uid>`. Set `LEASH_RUNTIME_DIR` on both to use another private
+directory on a local filesystem. `LEASH_PACK_NAME` sets the name shown for the
 daemon's pack and defaults to `history`.
 
 To enable legacy capture, set `LEASH_COLLECTOR` to the installed collector executable

@@ -135,7 +135,8 @@ impl CollectorFixture {
     fn start_daemon(&self, database: &Database, runtime: &Path, custody: &Path) -> Daemon {
         let mut process = Command::new(env!("CARGO_BIN_EXE_leashd"))
             .env("LEASH_DATABASE_URL", &database.url)
-            .env("LEASH_RUNTIME_DIR", runtime)
+            .env_remove("LEASH_RUNTIME_DIR")
+            .env("XDG_RUNTIME_DIR", runtime)
             .env("LEASH_CUSTODY_DIR", custody)
             .env("LEASH_COLLECTOR", &self.executable)
             .env("LEASH_COLLECTOR_READ_HOST", "fixture-read-host")
@@ -145,7 +146,7 @@ impl CollectorFixture {
             .spawn()
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(30);
-        let socket = runtime.join("live.sock");
+        let socket = runtime.join("leash/live.sock");
         loop {
             if let Ok(stream) = UnixStream::connect(&socket) {
                 stream

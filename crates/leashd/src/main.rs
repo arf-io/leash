@@ -8,20 +8,20 @@ use leashd::clock;
 
 #[cfg(unix)]
 fn main() -> ExitCode {
-    use std::{env, path::Path, sync::Arc};
+    use std::{env, sync::Arc};
 
     use collector_worker::Collector;
     use leash_store::Archive;
     use leashd::{project_view, serve_store, ProjectView};
 
-    let (Ok(database), Some(runtime), Some(custody)) = (
+    let (Ok(database), Some(custody)) = (
         env::var("LEASH_DATABASE_URL"),
-        env::var_os("LEASH_RUNTIME_DIR").filter(|path| !path.is_empty()),
         env::var_os("LEASH_CUSTODY_DIR").filter(|path| !path.is_empty()),
     ) else {
-        eprintln!("leashd: set LEASH_DATABASE_URL, LEASH_RUNTIME_DIR and LEASH_CUSTODY_DIR");
+        eprintln!("leashd: set LEASH_DATABASE_URL and LEASH_CUSTODY_DIR");
         return ExitCode::FAILURE;
     };
+    let runtime = leash_api::runtime_dir();
     let collector = match Collector::configured() {
         Ok(collector) => collector,
         Err(error) => {
@@ -47,7 +47,7 @@ fn main() -> ExitCode {
     let project: Arc<ProjectView> = Arc::new(move |snapshot, query, through| {
         project_view(snapshot, &archive, query, through, &pack_name)
     });
-    if let Err(error) = serve_store(database, Path::new(&runtime), project, start_capture) {
+    if let Err(error) = serve_store(database, &runtime, project, start_capture) {
         eprintln!("leashd: {error}");
         return ExitCode::FAILURE;
     }

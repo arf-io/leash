@@ -7,8 +7,9 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use leash_api::{runtime_dir, LIVE_SOCKET_NAME};
 use leash_model::PackId;
-use leash_ui::terminal::{run, ScreenFiles, Source};
+use leash_ui::terminal::{run, SampleFiles, ScreenFiles, Source};
 
 const PACK_SCENE: &str = include_str!("../../../screens/pack/pack.scene.json");
 const PACK_PACK: &str = include_str!("../../../screens/pack/pack.pack.json");
@@ -21,13 +22,10 @@ const AGENT_SAMPLE: &str = include_str!("../../leash-testkit/sample/tidewatch/ag
 
 const USAGE: &str = "usage: leash [--sample | --socket PATH] [--pack pk_ID]
 
-  leash                 the Pack and Agent screens from a running leashd.
-                        The socket is --socket, or LEASH_SOCKET, or live.sock in
-                        LEASH_RUNTIME_DIR (where leashd puts it). The pack is
-                        --pack or LEASH_PACK, and defaults to the history pack -
-                        the one pack there is until packs are declared.
+  leash                 finds the local daemon, or opens the labeled sample world.
+  leash --socket PATH   connects to a particular daemon socket.
   leash --sample        the same screens from the embedded sample world
-  keys: 1 pack · 2 agent · ctrl-q quit
+  keys: 1 pack · 2 agent · q quit
 
 Every other command is not available yet, and this says so rather than guessing.";
 
@@ -56,8 +54,20 @@ fn main() -> ExitCode {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--sample" => sample = true,
-            "--socket" => socket = args.next().map(PathBuf::from),
-            "--pack" => pack = args.next(),
+            "--socket" => {
+                let Some(path) = args.next() else {
+                    eprintln!("leash: --socket requires a path");
+                    return ExitCode::FAILURE;
+                };
+                socket = Some(PathBuf::from(path));
+            }
+            "--pack" => {
+                let Some(id) = args.next() else {
+                    eprintln!("leash: --pack requires a pack ID");
+                    return ExitCode::FAILURE;
+                };
+                pack = Some(id);
+            }
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;
@@ -69,34 +79,22 @@ fn main() -> ExitCode {
         }
     }
 
+    let sample_files = SampleFiles {
+        pack_json: PACK_SAMPLE,
+        agent_json: AGENT_SAMPLE,
+    };
     let source = if sample {
-        Source::Sample {
-            pack_json: PACK_SAMPLE,
-            agent_json: AGENT_SAMPLE,
-        }
+        Source::Sample(sample_files)
     } else {
-        // The socket follows the daemon's own convention: live.sock in its runtime
-        // directory. Without any of the three ways to name one, the refusal says all
-        // three rather than guessing a path that is nobody's.
-        let socket = socket
-            .or_else(|| std::env::var_os("LEASH_SOCKET").map(PathBuf::from))
-            .or_else(|| {
-                std::env::var_os("LEASH_RUNTIME_DIR")
-                    .map(|dir| PathBuf::from(dir).join("live.sock"))
-            });
-        let Some(socket) = socket else {
-            eprintln!(
-                "leash: no daemon socket named. Give --socket PATH, or LEASH_SOCKET, or \
-                 set LEASH_RUNTIME_DIR as leashd does; or run --sample to see the sample \
-                 world.\n{USAGE}"
-            );
-            return ExitCode::FAILURE;
-        };
-        // Until packs are declared there is one pack, and it needs no naming.
-        let pack = match pack
-            .or_else(|| std::env::var("LEASH_PACK").ok())
-            .map(|id| id.parse::<PackId>())
-        {
+        let socket = socket.or_else(|| {
+            std::env::var_os("LEASH_SOCKET")
+                .filter(|path| !path.is_empty())
+                .map(PathBuf::from)
+        });
+        let pack = pack.or_else(|| std::env::var("LEASH_PACK").ok());
+        let auto_socket = socket.is_none();
+        let fallback = (auto_socket && pack.is_none()).then_some(sample_files);
+        let pack = match pack.map(|id| id.parse::<PackId>()) {
             Some(Ok(pack)) => pack,
             Some(Err(error)) => {
                 eprintln!("leash: the pack id does not parse: {error}");
@@ -104,7 +102,12 @@ fn main() -> ExitCode {
             }
             None => PackId::history(),
         };
-        Source::Live { socket, pack }
+        Source::Live {
+            socket: socket.unwrap_or_else(|| runtime_dir().join(LIVE_SOCKET_NAME)),
+            pack,
+            auto_socket,
+            fallback,
+        }
     };
 
     match run(screens(), source) {

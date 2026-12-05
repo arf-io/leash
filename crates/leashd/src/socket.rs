@@ -4,6 +4,8 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt,
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 
+use leash_api::{check_runtime_dir, LIVE_SOCKET_NAME};
+
 /// The daemon's 0600 Unix socket. Its lock serializes starts and stale-socket recovery.
 #[derive(Debug)]
 pub struct LocalListener {
@@ -25,13 +27,7 @@ impl LocalListener {
             .recursive(true)
             .create(directory)?;
         let directory = directory.canonicalize()?;
-        let metadata = fs::metadata(&directory)?;
-        if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 {
-            return Err(io::Error::new(
-                ErrorKind::PermissionDenied,
-                "the Live API runtime directory must be private",
-            ));
-        }
+        check_runtime_dir(&directory)?;
 
         let lock = File::options()
             .read(true)
@@ -45,7 +41,7 @@ impl LocalListener {
             TryLockError::Error(error) => error,
         })?;
 
-        let path = directory.join("live.sock");
+        let path = directory.join(LIVE_SOCKET_NAME);
         let listener = bind_socket(&path)?;
         let metadata = fs::symlink_metadata(&path)?;
         let endpoint = Self {

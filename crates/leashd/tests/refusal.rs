@@ -14,7 +14,7 @@ fn refuses_to_start_without_the_store_and_socket_configuration() {
     #[cfg(unix)]
     assert_eq!(
         result.stderr,
-        b"leashd: set LEASH_DATABASE_URL, LEASH_RUNTIME_DIR and LEASH_CUSTODY_DIR\n"
+        b"leashd: set LEASH_DATABASE_URL and LEASH_CUSTODY_DIR\n"
     );
     #[cfg(not(unix))]
     assert_eq!(

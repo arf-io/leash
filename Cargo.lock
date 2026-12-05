@@ -526,6 +526,7 @@ name = "leash-api"
 version = "0.1.0"
 dependencies = [
  "leash-model",
+ "libc",
  "serde",
  "serde_json",
  "thiserror",
@@ -564,6 +565,7 @@ dependencies = [
  "leash-model",
  "leash-testkit",
  "leash-ui",
+ "tempfile",
 ]
 
 [[package]]

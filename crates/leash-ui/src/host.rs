@@ -549,13 +549,8 @@ impl SceneHost {
         Ok(())
     }
 
-    /// Expand a component pack `place` request without applying it.
-    /// Seed the scene's birth on a shared timeline. The interactive shell runs every
-    /// screen and the one POSIX adapter on one clock, so a scene first drawn later must
-    /// not restart time at its own first frame: the adapter has already ticked its tree
-    /// further, and a tree ticked backward fails. Seeding at the shell's zero puts every
-    /// scene on the adapter's timeline; the cost is that a screen switched to late joins
-    /// with its authored entrance already run, which r26's semantics make well-defined.
+    /// Share a clock origin with an adapter that also ticks this tree. Both must
+    /// use that origin before their first tick so the tree's time stays monotonic.
     pub fn seed_born(&mut self, born_us: u64) {
         if self.born_us.is_none() {
             self.born_us = Some(born_us);

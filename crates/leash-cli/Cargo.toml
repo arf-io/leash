@@ -11,6 +11,7 @@ leash-ui = { path = "../leash-ui" }
 
 [dev-dependencies]
 leash-testkit = { path = "../leash-testkit" }
+tempfile = "3"
 
 [[bin]]
 name = "leash"

@@ -3,13 +3,11 @@
 //!
 //! The loop is the mock player's shape, in Rust, without the C app kit: pump what
 //! arrived, evaluate the bindings, let the POSIX host present differentially and batch
-//! input, read the intents and the reserved keys, sleep to the frame budget. One scene
-//! stays alive per screen; the one POSIX adapter the process may hold is reopened on the
-//! active screen's tree when the operator switches places.
+//! input, read the intents and the reserved keys, sleep to the frame budget. Each place
+//! keeps its store when the operator switches away. Its scene and POSIX adapter start a
+//! new timeline when it arrives.
 //!
-//! Two sources, both named, neither silent: `Source::Sample` draws the sample world the
-//! golden frames use; `Source::Live` subscribes over a `leashd` socket and refuses
-//! loudly when the socket is not there.
+//! The shell labels sample data and can discover a local daemon.
 
 use std::os::raw::c_void;
 use std::os::unix::io::AsRawFd;
@@ -26,7 +24,7 @@ use crate::host::{Clock, HostError, PosixHostHandle};
 use crate::live::{LiveSession, StepOutcome, SubscriptionSpec};
 use crate::runtime::{Runtime, RuntimeError};
 use crate::store::{Change, SortKey, Store, Value};
-use leash_api::{Anchor, LocalClient, Query, ScoreRange, Window};
+use leash_api::{check_runtime_dir, Anchor, LocalClient, Query, ScoreRange, Window};
 use leash_model::PackId;
 use std::sync::Arc;
 
@@ -42,12 +40,19 @@ pub struct ScreenFiles {
 /// Where the store's truth comes from.
 pub enum Source {
     /// The sample world the goldens use, embedded; each screen's sample fills the store.
-    Sample {
-        pack_json: &'static str,
-        agent_json: &'static str,
+    Sample(SampleFiles),
+    /// A running `leashd`, with an optional sample when discovery finds no daemon.
+    Live {
+        socket: PathBuf,
+        pack: PackId,
+        auto_socket: bool,
+        fallback: Option<SampleFiles>,
     },
-    /// A running `leashd`.
-    Live { socket: PathBuf, pack: PackId },
+}
+
+pub struct SampleFiles {
+    pub pack_json: &'static str,
+    pub agent_json: &'static str,
 }
 
 /// Why the shell could not run or stopped. Every case names itself.
@@ -138,20 +143,29 @@ unsafe extern "C" fn reserved_key(
     if key.state == raw::NT_KEY_RELEASE {
         return raw::NT_RESULT_OK;
     }
-    let ctrl = key.modifiers & raw::NT_MOD_CONTROL != 0;
-    if ctrl && (key.key == u32::from(b'q') || key.key == u32::from(b'c')) {
+    if (key.modifiers == 0 && key.key == u32::from(b'q'))
+        || (key.modifiers == raw::NT_MOD_CONTROL && key.key == u32::from(b'c'))
+    {
         keys.quit.store(true, Ordering::Relaxed);
-    } else if !ctrl && (u32::from(b'0')..=u32::from(b'9')).contains(&key.key) {
+    } else if key.modifiers == 0 && (u32::from(b'0')..=u32::from(b'9')).contains(&key.key) {
         keys.jump.store(key.key as u8, Ordering::Relaxed);
     }
     raw::NT_RESULT_OK
 }
 
-/// One screen, running: its runtime (scene alive), its own store, and its view defaults.
+/// A place keeps its data even when its scene is off screen.
 struct Place {
     name: &'static str,
-    runtime: Runtime,
+    screen: Screen,
     store: Store,
+}
+
+impl Place {
+    fn arrive(&self) -> Result<Runtime, RuntimeError> {
+        let mut runtime = Runtime::open(self.screen.clone(), format::all())?;
+        runtime.seed_born(0);
+        Ok(runtime)
+    }
 }
 
 fn name(text: &str) -> Arc<str> {
@@ -202,7 +216,13 @@ fn sample_store(sample: &str) -> Result<Store, ShellError> {
     }
     if let Some(view) = sample["view"].as_object() {
         for (variable, value) in view {
-            delta.push(single(&format!("${variable}"), Value::from_json(value)));
+            let mut value = Value::from_json(value);
+            if variable == "trail" {
+                if let Value::List(trail) = &mut value {
+                    trail.insert(0, Value::text("sample"));
+                }
+            }
+            delta.push(single(&format!("${variable}"), value));
         }
     }
     if let Some(score) = sample["queries"]["lanes"].get("score") {
@@ -233,11 +253,11 @@ struct LiveFeed {
 }
 
 impl LiveFeed {
-    fn connect(socket: &PathBuf, pack: &PackId, store: &mut Store) -> Result<Self, ShellError> {
-        let mut client = LocalClient::connect(socket).map_err(|error| ShellError::NoDaemon {
-            socket: socket.clone(),
-            error: error.to_string(),
-        })?;
+    fn attach(
+        mut client: LocalClient,
+        pack: &PackId,
+        store: &mut Store,
+    ) -> Result<Self, ShellError> {
         // The peek keeps an idle socket from ever blocking a frame; this timeout only
         // guards a daemon that stalls mid-message, so it is generous rather than tight -
         // a tight one would cut a large message in half and read as a dead session.
@@ -325,7 +345,7 @@ fn app_chords() -> Vec<raw::NtKeyChord> {
     let mut chords = vec![
         raw::NtKeyChord {
             key: u32::from(b'q'),
-            modifiers: raw::NT_MOD_CONTROL,
+            modifiers: 0,
         },
         raw::NtKeyChord {
             key: u32::from(b'c'),
@@ -414,7 +434,7 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
         capabilities.width.emoji = raw::NT_WIDTH_TWO;
     }
 
-    // Every place's scene is built and kept alive before the terminal is taken.
+    // Validate each screen before taking over the terminal.
     let mut places = Vec::with_capacity(screens.len());
     for files in &screens {
         let screen =
@@ -427,45 +447,68 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
                         .join("; "),
                 )
             })?;
-        let mut runtime = Runtime::open(screen, format::all())?;
-        // Every scene shares the shell's timeline with the one POSIX adapter (its trees
-        // are ticked by both); a scene born at its own first frame would run the
-        // adapter's clock backward when the operator switches to it.
-        runtime.seed_born(0);
         places.push(Place {
             name: files.place,
-            runtime,
+            screen,
             store: Store::new(),
         });
     }
 
     let mut live = None;
-    match &source {
-        Source::Sample {
-            pack_json,
-            agent_json,
+    let sample = match source {
+        Source::Sample(sample) => Some(sample),
+        Source::Live {
+            socket,
+            pack,
+            auto_socket,
+            fallback,
         } => {
-            for place in places.iter_mut() {
-                place.store = match place.name {
-                    "pack" => sample_store(pack_json)?,
-                    "agent" => sample_store(agent_json)?,
-                    other => {
-                        return Err(ShellError::Screen(format!(
-                            "no sample is embedded for the place `{other}`"
-                        )))
-                    }
-                };
+            let client = if auto_socket {
+                check_runtime_dir(socket.parent().expect("default socket has a parent"))
+                    .and_then(|()| LocalClient::connect(&socket))
+            } else {
+                LocalClient::connect(&socket)
+            };
+            match client {
+                Ok(client) => {
+                    let place = places
+                        .iter_mut()
+                        .find(|place| place.name == "pack")
+                        .ok_or_else(|| {
+                            ShellError::Screen("the shell needs the pack place".into())
+                        })?;
+                    live = Some(LiveFeed::attach(client, &pack, &mut place.store)?);
+                    None
+                }
+                Err(error)
+                    if fallback.is_some()
+                        && matches!(
+                            error.kind(),
+                            std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+                        ) =>
+                {
+                    fallback
+                }
+                Err(error) => {
+                    return Err(ShellError::NoDaemon {
+                        socket,
+                        error: error.to_string(),
+                    })
+                }
             }
         }
-        Source::Live { socket, pack } => {
-            let feed = {
-                let place = places
-                    .iter_mut()
-                    .find(|place| place.name == "pack")
-                    .ok_or_else(|| ShellError::Screen("the shell needs the pack place".into()))?;
-                LiveFeed::connect(socket, pack, &mut place.store)?
+    };
+    if let Some(sample) = sample {
+        for place in &mut places {
+            place.store = match place.name {
+                "pack" => sample_store(sample.pack_json)?,
+                "agent" => sample_store(sample.agent_json)?,
+                other => {
+                    return Err(ShellError::Screen(format!(
+                        "no sample is embedded for the place `{other}`"
+                    )))
+                }
             };
-            live = Some(feed);
         }
     }
 
@@ -474,10 +517,11 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
         jump: AtomicU8::new(0),
     });
 
-    let clock = SystemClock::new();
     let mut active = 0usize;
+    let mut runtime = places[active].arrive()?;
+    let mut clock = SystemClock::new();
     let mut size = (report_size().0, report_size().1);
-    let mut adapter = open_adapter(&mut places[active], &clock, &keys, capabilities)?;
+    let mut adapter = open_adapter(&mut runtime, &clock, &keys, capabilities)?;
 
     let budget = Duration::from_millis(33);
     loop {
@@ -488,17 +532,11 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
             feed.pump(&mut place.store)?;
         }
 
-        {
-            let place = &mut places[active];
-            place
-                .runtime
-                .frame(&place.store, &clock, size)
-                .map_err(ShellError::Runtime)?;
-            for fault in place.runtime.faults() {
-                // A fault fails its own cell on screen; the shell reports it where the
-                // operator can read it later without disturbing the frame.
-                eprintln!("leash: {fault}");
-            }
+        runtime.frame(&places[active].store, &clock, size)?;
+        for fault in runtime.faults() {
+            // A fault fails its own cell on screen; the shell reports it where the
+            // operator can read it later without disturbing the frame.
+            eprintln!("leash: {fault}");
         }
 
         let step = adapter.handle.step(clock.now_us(), true, &app_chords())?;
@@ -509,7 +547,7 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
             size = (step.size.columns as u16, step.size.rows as u16);
         }
 
-        let _ = places[active].runtime.host().drain_intents();
+        let _ = runtime.host().drain_intents();
 
         if keys.quit.swap(false, Ordering::Relaxed) {
             break;
@@ -523,11 +561,15 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
             };
             if let Some(want) = want {
                 if want != active && want < places.len() {
-                    // One POSIX adapter per process: close it, switch scenes, reopen.
+                    let next_runtime = places[want].arrive()?;
+                    // Close the adapter before dropping its tree. The new tree and
+                    // adapter start the authored entrance on the same clock.
                     adapter.handle.close()?;
                     drop(adapter);
                     active = want;
-                    adapter = open_adapter(&mut places[active], &clock, &keys, capabilities)?;
+                    runtime = next_runtime;
+                    clock = SystemClock::new();
+                    adapter = open_adapter(&mut runtime, &clock, &keys, capabilities)?;
                 }
             }
         }
@@ -557,7 +599,7 @@ struct Adapter {
 }
 
 fn open_adapter(
-    place: &mut Place,
+    runtime: &mut Runtime,
     clock: &SystemClock,
     keys: &AppKeys,
     capabilities: raw::NtTerminalCapabilities,
@@ -590,7 +632,7 @@ fn open_adapter(
     } else {
         None
     };
-    let tree = place.runtime.host().tree_ptr()?;
+    let tree = runtime.host().tree_ptr()?;
     let handle = unsafe { PosixHostHandle::open(tree, clock.now_us(), &options) }?;
     Ok(Adapter {
         handle,

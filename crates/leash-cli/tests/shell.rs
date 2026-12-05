@@ -1,21 +1,24 @@
 //! m0-33, end to end: the `leash` binary on a real pseudo-terminal, drawing the sample
-//! world, switching places on the digit keys, and quitting on ctrl-q; and its refusals,
-//! which are named, never silent.
+//! world, switching places on the digit keys, and quitting on q.
 
+use std::fs::Permissions;
+use std::io::BufReader;
+use std::num::NonZeroUsize;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixListener;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use leash_api::{read_request, ClientMessage, Query};
 use leash_testkit::pty::PtySession;
 
 #[test]
 fn the_sample_world_draws_switches_places_and_quits() {
+    let runtime = tempfile::tempdir_in("/tmp").unwrap();
     let mut session = PtySession::start(
         env!("CARGO_BIN_EXE_leash"),
-        &["--sample"],
-        &[(
-            "LEASH_BUILD_ROOT",
-            std::env::var("LEASH_BUILD_ROOT").unwrap_or_default(),
-        )],
+        &[] as &[&str],
+        &[("XDG_RUNTIME_DIR", runtime.path())],
         (160, 48),
     )
     .expect("leash starts in a terminal");
@@ -30,21 +33,40 @@ fn the_sample_world_draws_switches_places_and_quits() {
     session
         .wait_for_text(Duration::from_secs(5), "git.no-force-push")
         .expect("the hold strip names its rule");
+    session
+        .wait_for_text(Duration::from_secs(5), "sample")
+        .expect("fallback identifies the sample data");
+    session
+        .wait_for_text(Duration::from_secs(5), "L E A S H")
+        .expect("the starting animation settles");
 
     // Place key 2: the Agent screen, with its session strip.
     session.send(b"2").expect("the place key is typed");
     session
-        .wait_for_text(Duration::from_secs(10), "SESSIONS")
-        .expect("the agent screen's strip arrives");
+        .wait_for(Duration::from_secs(5), |frame| {
+            let rows = frame.text();
+            rows.iter().any(|row| row.contains("SESSIONS"))
+                && !rows.iter().any(|row| row.contains("L E A S H"))
+        })
+        .expect("the Agent screen first draws during its entrance");
+    session
+        .wait_for_text(Duration::from_secs(5), "L E A S H")
+        .expect("the Agent animation settles");
 
     // Place key 1: back to the Pack.
     session.send(b"1").expect("the place key is typed");
     session
-        .wait_for_text(Duration::from_secs(10), "SCORE")
-        .expect("the pack screen returns");
+        .wait_for(Duration::from_secs(5), |frame| {
+            let rows = frame.text();
+            rows.iter().any(|row| row.contains("SCORE"))
+                && !rows.iter().any(|row| row.contains("L E A S H"))
+        })
+        .expect("the Pack entrance plays again on return");
+    session
+        .wait_for_text(Duration::from_secs(5), "L E A S H")
+        .expect("the Pack animation settles again");
 
-    // Ctrl-q leaves cleanly and restores the terminal.
-    session.send(&[0x11]).expect("ctrl-q is typed");
+    session.send(b"q").expect("q is typed");
     let (status, _last) = session
         .finish(Duration::from_secs(10))
         .expect("leash exits");
@@ -52,7 +74,7 @@ fn the_sample_world_draws_switches_places_and_quits() {
 }
 
 #[test]
-fn without_a_terminal_or_a_pack_the_refusals_are_named() {
+fn without_a_terminal_and_for_unknown_verbs_the_refusals_are_named() {
     // No TTY: the shell refuses by name instead of drawing into a pipe.
     let out = Command::new(env!("CARGO_BIN_EXE_leash"))
         .arg("--sample")
@@ -63,20 +85,6 @@ fn without_a_terminal_or_a_pack_the_refusals_are_named() {
     assert!(
         err.contains("must be the terminal"),
         "the refusal names the terminal: {err}"
-    );
-
-    // Live mode with nothing configured: the pack defaults to the history pack, so
-    // the socket is what is missing, and the refusal says every way to give one.
-    let out = Command::new(env!("CARGO_BIN_EXE_leash"))
-        .env_remove("LEASH_SOCKET")
-        .env_remove("LEASH_RUNTIME_DIR")
-        .output()
-        .expect("leash runs");
-    assert!(!out.status.success());
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        err.contains("no daemon socket named") && err.contains("--sample"),
-        "the refusal names the missing socket and the sample alternative: {err}"
     );
 
     // An unknown verb is not available yet, and says so (INV-26's spirit).
@@ -90,6 +98,55 @@ fn without_a_terminal_or_a_pack_the_refusals_are_named() {
         err.contains("not available yet"),
         "the refusal is honest: {err}"
     );
+}
+
+#[test]
+fn no_arguments_connects_to_the_local_daemon() {
+    let runtime = tempfile::tempdir_in("/tmp").unwrap();
+    let private = runtime.path().join("leash");
+    std::fs::create_dir(&private).unwrap();
+    std::fs::set_permissions(&private, Permissions::from_mode(0o700)).unwrap();
+    let listener = UnixListener::bind(private.join("live.sock")).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let mut session = PtySession::start(
+        env!("CARGO_BIN_EXE_leash"),
+        &[] as &[&str],
+        &[("XDG_RUNTIME_DIR", runtime.path())],
+        (120, 30),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let stream = loop {
+        match listener.accept() {
+            Ok((stream, _)) => break stream,
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                assert!(
+                    Instant::now() < deadline,
+                    "leash did not discover the daemon"
+                );
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            Err(error) => panic!("accept: {error}"),
+        }
+    };
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let request = read_request(
+        &mut BufReader::new(&stream),
+        NonZeroUsize::new(4096).unwrap(),
+    )
+    .unwrap();
+    assert!(matches!(
+        request,
+        Some(ClientMessage::Subscribe {
+            query: Query::PackOverview { .. },
+            ..
+        })
+    ));
+    session.send(b"q").unwrap();
+    let (status, _) = session.finish(Duration::from_secs(5)).unwrap();
+    assert!(status.success());
 }
 
 #[test]
