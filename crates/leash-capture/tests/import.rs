@@ -158,7 +158,12 @@ fn a_payload_that_will_not_decode_becomes_a_gap_and_the_next_row_is_read() {
     let report = import(&old, &mut store, &archive, 0, NOW.parse().unwrap()).unwrap();
     // Two sessions and both events were read: the blob row did not abort the import.
     assert_eq!(report.read, 4);
-    assert_eq!(report.gaps.values().sum::<u64>(), 1, "the blob row is one gap: {:?}", report.gaps);
+    assert_eq!(
+        report.gaps.values().sum::<u64>(),
+        1,
+        "the blob row is one gap: {:?}",
+        report.gaps
+    );
     let records = all(&mut store);
     assert_eq!(
         records.iter().filter(|r| r.kind == Kind::Gap).count(),
@@ -166,7 +171,11 @@ fn a_payload_that_will_not_decode_becomes_a_gap_and_the_next_row_is_read() {
         "the blob row became exactly one gap"
     );
     // Three session records (a: seen+ended, b: seen), one gap, and one record for the valid event.
-    assert_eq!(records.len(), 5, "the valid event after the blob row was read and stored");
+    assert_eq!(
+        records.len(),
+        5,
+        "the valid event after the blob row was read and stored"
+    );
 }
 
 /// A session history larger than one page is imported whole: the session scan pages by rowid and
