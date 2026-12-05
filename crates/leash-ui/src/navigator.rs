@@ -3,7 +3,7 @@ use leash_api::{
     ClientMessage, FileDiff, LocalClient, Query, QueryResult, RecordSummary, RecordText, RequestId,
     ServerMessage,
 };
-use leash_model::{Kind, RecordId};
+use leash_model::{Kind, Plane, RecordId, SessionId};
 use serde_json::{json, Value};
 use std::{
     num::NonZeroU16,
@@ -25,6 +25,13 @@ pub(crate) enum Target {
     Git,
     Search(String),
     Recent,
+    Feed {
+        session: Option<SessionId>,
+        plane: Plane,
+        kind: Option<Kind>,
+        summary: bool,
+    },
+    Text(String),
     Diff(String, String),
 }
 impl Target {
@@ -38,6 +45,8 @@ impl Target {
             Self::Git => "Git",
             Self::Search(_) => "Search",
             Self::Recent => "Records",
+            Self::Feed { .. } => "Feed",
+            Self::Text(_) => "Record text",
             Self::Diff(..) => "Version diff",
         }
     }
@@ -53,6 +62,7 @@ struct Item {
     label: String,
     target: Option<Target>,
     record: Option<String>,
+    kind: Option<Kind>,
 }
 impl Page {
     fn item(&mut self, label: impl Into<String>, target: Option<Target>, record: Option<String>) {
@@ -60,6 +70,7 @@ impl Page {
             label: label.into(),
             target,
             record,
+            kind: None,
         });
     }
     fn record(&mut self, r: &RecordSummary, text: &str) {
@@ -69,6 +80,35 @@ impl Page {
             Some(Target::Lens(id.clone())),
             Some(id),
         );
+    }
+    fn feed_row(&mut self, id: String, kind: Kind, at: &str, title: &str, text: Option<&str>) {
+        let label = match text.filter(|s| !s.is_empty()) {
+            Some(text) => format!("{at}   {kind}   {title}   {text}"),
+            None => format!("{at}   {kind}   {title}"),
+        };
+        self.rows.push(Item {
+            label,
+            target: Some(Target::Lens(id.clone())),
+            record: Some(id),
+            kind: Some(kind),
+        });
+    }
+    fn text(&mut self, id: &str, text: &str) {
+        self.summary = id.into();
+        // The shortest supported screen can show one chunk without horizontal scrolling.
+        for line in text.split('\n') {
+            let mut chars = line.chars().peekable();
+            loop {
+                self.item(
+                    chars.by_ref().take(64).collect::<String>(),
+                    None,
+                    Some(id.into()),
+                );
+                if chars.peek().is_none() {
+                    break;
+                }
+            }
+        }
     }
 }
 fn target(id: &str) -> Option<Target> {
@@ -164,6 +204,58 @@ impl Reader {
         let mut p = Page::default();
         let bad = |_| "The stored identifier is invalid.".to_string();
         match t {
+            Target::Text(id) => {
+                let QueryResult::RecordDetail(detail) = self.get(Query::RecordDetail {
+                    record: id.parse().map_err(bad)?,
+                })?
+                else {
+                    return Err("Unexpected record detail reply".into());
+                };
+                match detail.text {
+                    RecordText::Available { text } => p.text(id, &text),
+                    RecordText::Withheld { bytes } => p.summary = format!("{bytes} bytes withheld"),
+                }
+            }
+            Target::Feed {
+                session,
+                plane,
+                kind,
+                summary,
+            } => {
+                let session = session
+                    .clone()
+                    .ok_or("Select an agent session to read its feed.")?;
+                let feed = match kind {
+                    Some(kind) => leash_api::Feed::Filtered {
+                        plane: *plane,
+                        kind: *kind,
+                    },
+                    None => leash_api::Feed::Plane { plane: *plane },
+                };
+                let result = self.get(Query::Feed {
+                    session,
+                    feed,
+                    window: leash_api::Window {
+                        anchor: leash_api::Anchor::End,
+                        before: LIMIT.get(),
+                        after: 0,
+                    },
+                })?;
+                let QueryResult::Feed(feed) = result else {
+                    return Err("Unexpected feed reply".into());
+                };
+                p.more = feed.position.total > feed.rows.len() as u64;
+                for row in feed.rows.into_iter().rev() {
+                    let entry = row.item;
+                    p.feed_row(
+                        row.key.to_string(),
+                        entry.kind,
+                        &entry.at.to_string(),
+                        entry.title.as_ref().map_or("", |t| t.text.as_str()),
+                        summary.then_some(entry.summary.text.as_str()),
+                    );
+                }
+            }
             Target::Lens(r) | Target::Proof(r) => self.inspect(
                 &r.parse().map_err(bad)?,
                 matches!(t, Target::Proof(_)),
@@ -508,6 +600,28 @@ impl Navigator {
                     self.open(Target::Proof(id));
                 }
             }
+            k if k == u32::from(b'x') => {
+                let id = match &pos.target {
+                    Target::Lens(id) | Target::Proof(id) => Some(id.clone()),
+                    _ => item.and_then(|r| r.record.clone()),
+                };
+                if let Some(id) = id {
+                    self.open(Target::Text(id));
+                }
+            }
+            k if k == u32::from(b'f') || k == u32::from(b'd') => {
+                if let Target::Feed { kind, summary, .. } = &mut pos.target {
+                    if k == u32::from(b'd') {
+                        *summary = !*summary;
+                    } else if kind.is_some() {
+                        *kind = None;
+                    } else {
+                        *kind = item.and_then(|r| r.kind);
+                    }
+                    self.remember();
+                    self.fetch();
+                }
+            }
             k if k == u32::from(b'r') => {
                 self.remember();
                 self.fetch()
@@ -544,6 +658,12 @@ impl Navigator {
         }
         self.dirty = false;
         self.size = size;
+        let trail = self
+            .trail
+            .iter()
+            .map(|p| p.target.title())
+            .collect::<Vec<_>>()
+            .join("  ›  ");
         let pos = self.trail.last_mut()?;
         if !self.loading {
             pos.selected = pos.selected.min(self.page.rows.len().saturating_sub(1));
@@ -573,6 +693,22 @@ impl Navigator {
         let title = pos.target.title();
         let summary = if self.editing {
             format!("Find  {}▏", self.term)
+        } else if let Target::Feed {
+            plane,
+            kind,
+            summary,
+            ..
+        } = &pos.target
+        {
+            if self.page.summary.is_empty() {
+                format!(
+                    "{plane}  ·  {}  ·  {}",
+                    kind.map_or("all kinds", |k| k.name()),
+                    if *summary { "summary" } else { "one line" }
+                )
+            } else {
+                self.page.summary.clone()
+            }
         } else {
             self.page
                 .summary
@@ -598,12 +734,6 @@ impl Navigator {
                 }
             )
         };
-        let trail = self
-            .trail
-            .iter()
-            .map(|p| p.target.title())
-            .collect::<Vec<_>>()
-            .join("  ›  ");
         let fields = [
             (
                 "trail",
@@ -617,6 +747,10 @@ impl Navigator {
                 "keys",
                 if self.editing {
                     "Enter  search     Esc  cancel"
+                } else if matches!(pos.target, Target::Feed { .. }) {
+                    "f  filter kind    d  depth    x  full text    j/k  select    Enter  lens    b  back"
+                } else if matches!(pos.target, Target::Lens(_)) {
+                    "x  full text    j/k  select    Enter  pivot    6  proof    b  back"
                 } else {
                     "j/k  select    Enter  pivot    6  proof    /  search    b  back    r  refresh"
                 }
@@ -652,6 +786,27 @@ fn sample_page(sample: Option<&Value>, t: &Target) -> Page {
                 r["summary"]["text"].as_str().unwrap_or("")
             );
             match t {
+                Target::Text(key) if key == id => {
+                    p.text(id, r["summary"]["text"].as_str().unwrap_or(""))
+                }
+                Target::Feed {
+                    plane,
+                    kind,
+                    summary,
+                    ..
+                } if plane.name() == feed => {
+                    if let Some(row_kind) = r["kind"].as_str().and_then(|s| s.parse().ok()) {
+                        if kind.is_none() || *kind == Some(row_kind) {
+                            p.feed_row(
+                                id.into(),
+                                row_kind,
+                                r["at"].as_str().unwrap_or(""),
+                                r["title"]["text"].as_str().unwrap_or(""),
+                                r["summary"]["text"].as_str().filter(|_| *summary),
+                            );
+                        }
+                    }
+                }
                 Target::Lens(key) | Target::Proof(key) if key == id => {
                     p.summary = format!("{label}\n{id}");
                     if matches!(t, Target::Lens(_)) {
@@ -688,6 +843,9 @@ fn sample_page(sample: Option<&Value>, t: &Target) -> Page {
                 _ => {}
             }
         }
+    }
+    if matches!(t, Target::Feed { .. }) {
+        p.rows.reverse();
     }
     p
 }

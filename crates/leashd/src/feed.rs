@@ -19,7 +19,9 @@ pub fn read_feed(
 ) -> Result<QueryResult, Refusal> {
     let (planes, kinds): (&[Plane], &[Kind]) = match feed {
         Feed::Plane { plane } => (std::slice::from_ref(plane), &[]),
+        Feed::Filtered { plane, kind } => (std::slice::from_ref(plane), std::slice::from_ref(kind)),
         Feed::Plan => (&[], &[Kind::Plan]),
+        Feed::Terminal => (&[], &[Kind::Terminal]),
     };
     let anchor = match &window.anchor {
         Anchor::Start => PageAnchor::Start,

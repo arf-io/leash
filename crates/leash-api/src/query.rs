@@ -40,8 +40,15 @@ pub enum ScoreRange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "feed", rename_all = "snake_case")]
 pub enum Feed {
-    Plane { plane: Plane },
+    Plane {
+        plane: Plane,
+    },
+    Filtered {
+        plane: Plane,
+        kind: leash_model::Kind,
+    },
     Plan,
+    Terminal,
 }
 
 /// A bucket identified by absolute index since the Unix epoch. Boundaries are

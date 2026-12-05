@@ -161,7 +161,7 @@ unsafe extern "C" fn reserved_key(
             }
         } else if ch == Some(b'q') {
             keys.quit.store(true, Ordering::Relaxed);
-        } else if let Some(k) = ch.filter(|k| b"0123456789/ ".contains(k)) {
+        } else if let Some(k) = ch.filter(|k| b"0123456789/f ".contains(k)) {
             keys.jump.store(k, Ordering::Relaxed);
         } else if let Some(k) = ch.filter(|k| b"jk[]".contains(k)) {
             keys.graph_key.store(k, Ordering::Relaxed);
@@ -595,7 +595,7 @@ fn app_chords(browse: bool) -> Vec<raw::NtKeyChord> {
     let mut ascii: Vec<_> = if browse {
         (32..=126).collect()
     } else {
-        b"0123456789/jk[] ".to_vec()
+        b"0123456789/fjk[] ".to_vec()
     };
     ascii.retain(|k| *k != b'q');
     for key in ascii {
@@ -960,6 +960,16 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
                 match jump {
                     b'1' => Some(0),
                     b'2' => Some(1),
+                    b'f' if places[active].name == "agent" => {
+                        origin = active;
+                        navigator.start(Target::Feed {
+                            session: agent_target.as_ref().map(|(_, s)| s.clone()),
+                            plane: [Plane::Mind, Plane::Hands, Plane::World][plane],
+                            kind: None,
+                            summary: true,
+                        });
+                        places.iter().position(|p| p.name == "graph")
+                    }
                     b'0' => places.iter().position(|p| p.name == "strata"),
                     b'3' | b'4' | b'6' | b'/' | b' ' => {
                         if !browsing {

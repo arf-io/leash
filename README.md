@@ -84,6 +84,11 @@ session. The Agent screen subscribes to its Mind, Hands and World feeds. Use
 `[` and `]` to change feeds and `j` and `k` to select a record. The Linked shelf
 shows the selected record's incoming and outgoing references.
 
+Press `f` on Agent to open the active feed. Inside the feed, `f` toggles a
+filter for the selected record's kind, `d` switches between a one-line entry and
+its summary, and `x` opens the record's displayable text. Protected content
+shows its withheld byte count. The Terminal shelf shows recorded terminal events.
+
 Press Space on a selected record to open its Lens, or `6` to inspect its proof.
 Use `3` to browse files, `4` to browse recorded Git events, and `/` to search
 recorded text. In these views `j` and `k` select a row, Enter follows its link,

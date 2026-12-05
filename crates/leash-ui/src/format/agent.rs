@@ -511,14 +511,44 @@ fn mind_row(row: &Value, view: &View<'_>, columns: usize) -> Result<Vec<Line>, S
 
 /// One line of the agent's own terminal, as it stands.
 fn terminal_line(row: &Value, _: &View<'_>, columns: usize) -> Result<Vec<Line>, String> {
+    let recorded = bounded(row, "summary");
+    let line = recorded
+        .map(|s| {
+            if s.is_empty() {
+                "Terminal text unavailable"
+            } else {
+                s
+            }
+        })
+        .or_else(|| {
+            row.at(&["text"]).and_then(|v| {
+                if let Value::Text(s) = v {
+                    Some(s.as_ref())
+                } else {
+                    None
+                }
+            })
+        })
+        .ok_or_else(|| "terminal row has no text".to_owned())?;
     Ok(vec![vec![Segment::ink(
-        fit(text(row, "text")?, columns).trim_end(),
+        fit(line, columns).trim_end(),
         ink(P.text),
     )]])
 }
 
 /// One step of the agent's plan: done, in hand, or still to do.
 fn plan_row(row: &Value, _: &View<'_>, columns: usize) -> Result<Vec<Line>, String> {
+    if let Some(summary) = bounded(row, "summary") {
+        let summary = if summary.is_empty() {
+            "Plan text unavailable"
+        } else {
+            summary
+        };
+        return Ok(vec![vec![Segment::ink(
+            fit(summary, columns).trim_end(),
+            ink(P.text),
+        )]]);
+    }
     let (mark, colour) = match text(row, "state")? {
         "done" => ("✓", P.good),
         "doing" => ("▸", P.bright),

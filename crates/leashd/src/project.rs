@@ -58,7 +58,17 @@ pub fn project_view(
             }
             Ok(QueryResult::FileEffects(page(effects.into_iter(), 100)))
         }
-        Query::Terminal { .. } => not_recorded(Surface::Terminal),
+        Query::Terminal { session } => read_feed(
+            snapshot,
+            session,
+            &leash_api::Feed::Terminal,
+            &leash_api::Window {
+                anchor: leash_api::Anchor::End,
+                before: 80,
+                after: 0,
+            },
+            through,
+        ),
         Query::Linked { record } => {
             let id = record.clone().into();
             let anchor = snapshot

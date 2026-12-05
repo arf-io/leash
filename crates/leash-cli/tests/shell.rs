@@ -34,6 +34,42 @@ fn typing_a_search_repaints_without_resizing_the_terminal() {
 }
 
 #[test]
+fn the_agent_feed_preserves_the_selected_record_across_filter_and_depth_changes() {
+    let mut terminal = PtySession::start(
+        env!("CARGO_BIN_EXE_leash"),
+        &["--sample"],
+        &[] as &[(&str, &str)],
+        (160, 48),
+    )
+    .unwrap();
+    let timeout = Duration::from_secs(10);
+    terminal.wait_for_text(timeout, "tidewatch").unwrap();
+    terminal.send(b"2").unwrap();
+    terminal.wait_for_text(timeout, "SESSIONS").unwrap();
+    terminal.send(b"f").unwrap();
+    terminal.wait_for_text(timeout, "1 of 6").unwrap();
+    terminal.send(b"f").unwrap();
+    terminal.wait_for_text(timeout, "1 of 2").unwrap();
+    terminal
+        .wait_for_text(timeout, "prose  ·  summary")
+        .unwrap();
+    terminal.send(b"d").unwrap();
+    terminal
+        .wait_for_text(timeout, "prose  ·  one line")
+        .unwrap();
+    terminal.send(b"x").unwrap();
+    terminal
+        .wait_for_text(timeout, "Agreed. Keeping the proof")
+        .unwrap();
+    terminal.send(b"b").unwrap();
+    terminal
+        .wait_for_text(timeout, "prose  ·  one line")
+        .unwrap();
+    terminal.send(b"q").unwrap();
+    assert!(terminal.finish(timeout).unwrap().0.success());
+}
+
+#[test]
 fn the_sample_world_draws_switches_places_and_quits() {
     let runtime = tempfile::tempdir_in("/tmp").unwrap();
     let mut session = PtySession::start(
