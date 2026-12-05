@@ -137,6 +137,9 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
             };
             for version in story.items {
                 print_record(&version.observation);
+                if let Some(harness) = version.harness {
+                    println!("  writer harness {}", harness.escape_debug());
+                }
                 if let Some(path) = version.path {
                     println!("  {}", path.escape_debug());
                 }
@@ -253,6 +256,7 @@ fn print_owner(owner: &leash_model::FileOwner) {
         Reported => "reported by source",
         ProcessSession => "audit session and tool window",
         CorroboratedAudit => "held version linked to an audited write",
+        CorroboratedSession => "held version linked to one audited session",
         NamedPath => "named path and tool window",
         Ambiguous => "ambiguous",
         Session => "session only",

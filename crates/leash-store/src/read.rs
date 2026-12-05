@@ -180,6 +180,20 @@ impl Snapshot<'_> {
         self.as_of("session", "id", through)
     }
 
+    /// Fetch one session's harness as known at the requested cursor.
+    pub fn session_harness(
+        &mut self,
+        id: &SessionId,
+        through: Cursor,
+    ) -> Result<Option<String>, StoreError> {
+        let row = self.tx.query_opt("select case when c.cursor is null then s.harness else c.before->>'harness' end
+            from leash_view.session s left join lateral (
+                select cursor, before from leash_view.change where collection='session' and key=s.id and cursor>$2
+                order by cursor,seq limit 1
+            ) c on true where s.id=$1", &[&id.as_str(), &through.0])?;
+        Ok(row.and_then(|r| r.get(0)))
+    }
+
     /// Every agent there was at `through`, in order of appearance.
     pub fn agents(&mut self, through: Cursor) -> Result<Vec<AgentRow>, StoreError> {
         let mut rows: Vec<AgentRow> = self.as_of("agent", "id", through)?;

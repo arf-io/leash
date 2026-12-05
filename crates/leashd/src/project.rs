@@ -238,7 +238,14 @@ pub fn project_view(
                 let owner = snapshot
                     .file_owner(row.record.id(), through)
                     .map_err(|_| Refusal::Unavailable)?;
-                versions.push(file_version(archive, file.clone(), &row.record, owner));
+                versions.push(file_version(
+                    snapshot,
+                    archive,
+                    file.clone(),
+                    &row.record,
+                    owner,
+                    through,
+                )?);
             }
             Ok(QueryResult::FileStory(page(
                 versions.into_iter(),
@@ -293,15 +300,17 @@ fn version_at(
     let owner = snapshot
         .file_owner(observation, through)
         .map_err(|_| Refusal::Unavailable)?;
-    Ok(file_version(archive, file, &row.record, owner))
+    file_version(snapshot, archive, file, &row.record, owner, through)
 }
 
 fn file_version(
+    snapshot: &mut Snapshot<'_>,
     archive: &Archive,
     file: FileId,
     record: &Record,
     owner: leash_model::FileOwner,
-) -> FileVersion {
+    through: Cursor,
+) -> Result<FileVersion, Refusal> {
     let observation = summarize(archive, record);
     let visible = observation.grade != Grade::Failed
         && record.body.get("secret").and_then(Value::as_bool) != Some(true);
@@ -321,8 +330,15 @@ fn file_version(
             }
         })
         .cloned();
-    FileVersion {
+    let harness = match &owner.session {
+        Some(id) => snapshot
+            .session_harness(id, through)
+            .map_err(|_| Refusal::Unavailable)?,
+        None => None,
+    };
+    Ok(FileVersion {
         file,
+        harness,
         observation,
         host: record.host.clone(),
         path: visible
@@ -342,7 +358,7 @@ fn file_version(
             })
             .flatten(),
         bytes,
-    }
+    })
 }
 
 fn page<T>(items: impl Iterator<Item = T>, limit: usize) -> GraphPage<T> {

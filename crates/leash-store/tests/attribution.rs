@@ -203,4 +203,45 @@ fn owner_uses_observed_ancestry_and_closed_windows_without_guessing_between_writ
         view.file_owner(later.id(), cursor).unwrap().basis,
         Basis::CorroboratedAudit
     );
+    drop(view);
+    let session_write = Draft {
+        refs: file_ref(),
+        ..draft(25)
+    }
+    .seal()
+    .unwrap();
+    let final_scan = scan(30, "write");
+    let water = store
+        .append(&[session_write.clone(), final_scan.clone()])
+        .unwrap()
+        .high_water;
+    let owner = store
+        .snapshot()
+        .unwrap()
+        .file_owner(final_scan.id(), water)
+        .unwrap();
+    assert_eq!(owner.basis, Basis::CorroboratedSession);
+    assert_eq!(owner.session.as_ref(), Some(&session));
+    assert!(owner.call.is_none() && owner.evidence.contains(session_write.id()));
+    let other_session = SessionId::of("other", "second", &host);
+    let second_writer = Draft {
+        subject: Subject {
+            session: Some(other_session),
+            ..Subject::default()
+        },
+        refs: file_ref(),
+        ..draft(26)
+    }
+    .seal()
+    .unwrap();
+    let mixed = store.append(&[second_writer]).unwrap().high_water;
+    assert_eq!(
+        store
+            .snapshot()
+            .unwrap()
+            .file_owner(final_scan.id(), mixed)
+            .unwrap()
+            .basis,
+        Basis::Ambiguous
+    );
 }

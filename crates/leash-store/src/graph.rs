@@ -75,6 +75,7 @@ impl Snapshot<'_> {
                 "reported" => AttributionBasis::Reported,
                 "process_session" => AttributionBasis::ProcessSession,
                 "corroborated_audit" => AttributionBasis::CorroboratedAudit,
+                "corroborated_session" => AttributionBasis::CorroboratedSession,
                 "named_path" => AttributionBasis::NamedPath,
                 "ambiguous" => AttributionBasis::Ambiguous,
                 "session" => AttributionBasis::Session,

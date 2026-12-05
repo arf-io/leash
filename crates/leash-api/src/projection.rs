@@ -362,6 +362,8 @@ pub struct FileVersion {
     pub observation: RecordSummary,
     pub host: HostId,
     pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     pub session: Option<SessionId>,
     pub call: Option<ToolCallId>,
     pub before: Option<BlobId>,

@@ -112,6 +112,11 @@ colon-separated list of absolute file paths and set `LEASH_HOST_ID` to the
 host's Leash ID before starting `leashd`. The watcher records its observations
 and names the gap when it cannot identify the writer.
 
+In File story, a held version names its harness when the matching write has
+session evidence. Select the writer to open its feed. When the audit also
+identifies a specific tool call, select “Files changed by this tool call” to
+see its other writes, including paths absent from the tool arguments.
+
 Use `leash export RECORD DESTINATION` to write a held version to a new file.
 `leash restore RECORD DESTINATION` holds the current bytes before replacing the
 file. Both commands use the daemon's local `LEASH_CUSTODY_DIR`.

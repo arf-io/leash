@@ -228,6 +228,8 @@ pub enum AttributionBasis {
     Reported,
     ProcessSession,
     CorroboratedAudit,
+    /// Independent writes identify one harness session without singling out a call.
+    CorroboratedSession,
     NamedPath,
     Ambiguous,
     Session,

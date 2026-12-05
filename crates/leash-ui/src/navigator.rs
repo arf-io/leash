@@ -142,6 +142,10 @@ impl Reader {
                 "{}  ·  {}  ·  {}\n{} · {} source",
                 p.record.kind, p.record.grade, p.record.at, id, p.source
             );
+            if p.record.grade == leash_model::Grade::Failed {
+                page.summary.push_str("\nCustody verification failed.");
+                return Ok(());
+            }
             if proof {
                 if let Some(n) = p.bytes {
                     page.item(format!("{n} captured bytes"), None, None);
@@ -330,12 +334,11 @@ impl Reader {
                         .unwrap_or_else(|| id.clone());
                     let held: Vec<_> = story.items.iter().filter(|v| v.bytes.is_some()).collect();
                     for (n, v) in story.items.iter().enumerate() {
-                        let who = v
-                            .attribution
-                            .as_ref()
-                            .and_then(|o| o.session.as_ref())
-                            .map(|s| s.as_str())
-                            .unwrap_or("writer unknown");
+                        let who = match (&v.session, &v.harness) {
+                            (Some(id), Some(harness)) => format!("{harness} · {id}"),
+                            (Some(id), None) => id.to_string(),
+                            _ => "writer unknown".into(),
+                        };
                         let label = format!(
                             "{}  {}   {who}   {}",
                             v.observation.at,
@@ -350,6 +353,28 @@ impl Reader {
                             Some(Target::Lens(record.clone())),
                             Some(record.clone()),
                         );
+                        if let Some(call) = &v.call {
+                            p.item(
+                                "   Files changed by this tool call",
+                                Some(Target::Effects(call.to_string())),
+                                Some(record.clone()),
+                            );
+                        }
+                        if let Some(session) = &v.session {
+                            p.item(
+                                format!(
+                                    "   Open writer session · {}",
+                                    v.harness.as_deref().unwrap_or("unknown harness")
+                                ),
+                                Some(Target::Feed {
+                                    session: Some(session.clone()),
+                                    plane: Plane::Hands,
+                                    kind: None,
+                                    summary: true,
+                                }),
+                                None,
+                            );
+                        }
                         if v.bytes.is_some() {
                             if let Some(old) =
                                 held.iter().find(|x| x.observation.at < v.observation.at)
