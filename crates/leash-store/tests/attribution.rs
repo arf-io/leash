@@ -244,4 +244,65 @@ fn owner_uses_observed_ancestry_and_closed_windows_without_guessing_between_writ
             .basis,
         Basis::Ambiguous
     );
+
+    // Another call merely names the path while the scanner reads it. The
+    // audited write happened earlier and has a session but no call.
+    let hinted = ToolCallId::of(&session, "hint");
+    let mut opening = event(&hinted, 37, false).into_draft();
+    opening.body = json!({"path":"/tree/unnamed"});
+    let held_again = scan(40, "write");
+    let audited_again = Draft {
+        refs: file_ref(),
+        ..draft(35)
+    }
+    .seal()
+    .unwrap();
+    let mark = store
+        .append(&[
+            audited_again,
+            opening.seal().unwrap(),
+            event(&hinted, 41, true),
+            held_again.clone(),
+        ])
+        .unwrap()
+        .high_water;
+    let owner = store
+        .snapshot()
+        .unwrap()
+        .file_owner(held_again.id(), mark)
+        .unwrap();
+    assert_eq!(owner.basis, Basis::CorroboratedSession);
+    assert!(
+        owner.call.is_none(),
+        "a path hint attributed a session-only write to a later call"
+    );
+    for (start, end, when) in [(50, 60, 50), (70, 80, 80)] {
+        let latest = scan(end, "write");
+        let evidence = Draft {
+            refs: file_ref(),
+            ..draft(start + 2)
+        }
+        .seal()
+        .unwrap();
+        let mark = store
+            .append(&[scan(start, "write"), evidence, latest.clone()])
+            .unwrap()
+            .high_water;
+        let tied = Draft {
+            refs: file_ref(),
+            ..draft(when)
+        }
+        .seal()
+        .unwrap();
+        let tied_cursor = store.append(&[tied]).unwrap().high_water;
+        let mut view = store.snapshot().unwrap();
+        assert_eq!(
+            view.file_owner(latest.id(), tied_cursor).unwrap().basis,
+            Basis::Ambiguous
+        );
+        assert_eq!(
+            view.file_owner(latest.id(), mark).unwrap().basis,
+            Basis::CorroboratedSession
+        );
+    }
 }
