@@ -353,6 +353,10 @@ pub fn result_to_changes(
             name: entry_name,
             value: serialize_to_value(effects)?,
         }),
+        QueryResult::Strata(points) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(points)?,
+        }),
         QueryResult::SearchText(matches) | QueryResult::SearchVector(matches) => {
             changes.push(Change::Single {
                 name: entry_name,
@@ -484,6 +488,10 @@ pub fn delta_to_changes(
         QueryDelta::FileEffects(effects) => changes.push(Change::Single {
             name: entry_name,
             value: serialize_to_value(effects)?,
+        }),
+        QueryDelta::Strata(points) => changes.push(Change::Single {
+            name: entry_name,
+            value: serialize_to_value(points)?,
         }),
         QueryDelta::SearchText(matches) | QueryDelta::SearchVector(matches) => {
             changes.push(Change::Single {

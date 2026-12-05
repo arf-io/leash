@@ -51,6 +51,7 @@ pub fn view_delta(
         (QueryResult::FileEffects(_), QueryResult::FileEffects(next)) => {
             QueryDelta::FileEffects(next.clone())
         }
+        (QueryResult::Strata(_), QueryResult::Strata(next)) => QueryDelta::Strata(next.clone()),
         (QueryResult::SearchVector(_), QueryResult::SearchVector(next)) => {
             QueryDelta::SearchVector(next.clone())
         }

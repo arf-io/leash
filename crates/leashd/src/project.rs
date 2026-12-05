@@ -95,6 +95,34 @@ pub fn project_view(
                 incoming: page(incoming.into_iter(), 100),
             }))
         }
+        Query::Strata { pack, limit } => {
+            if *pack != leash_model::PackId::history() {
+                return Err(Refusal::NotFound);
+            }
+            if limit.get() > 256 {
+                return Err(Refusal::InvalidWindow);
+            }
+            let rows = snapshot
+                .strata(through, limit.get() + 1)
+                .map_err(|_| Refusal::Unavailable)?;
+            Ok(QueryResult::Strata(page(
+                rows.into_iter().map(|(row, agent, ordinal)| {
+                    let r = row.record;
+                    leash_api::StrataPoint {
+                        record: r.id().clone(),
+                        at: r.at,
+                        kind: r.kind,
+                        plane: r.plane,
+                        captured_grade: r.grade,
+                        agent: r.subject.agent.clone().or(agent),
+                        ordinal,
+                        session: r.subject.session.clone(),
+                        refs: r.refs.iter().take(64).cloned().collect(),
+                    }
+                }),
+                usize::from(limit.get()),
+            )))
+        }
         Query::SearchVector {
             model,
             vector,

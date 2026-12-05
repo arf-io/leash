@@ -124,6 +124,7 @@ impl Clock for SystemClock {
 struct AppKeys {
     quit: AtomicBool,
     jump: AtomicU8,
+    graph_key: AtomicU8,
 }
 
 unsafe extern "C" fn reserved_key(
@@ -149,6 +150,8 @@ unsafe extern "C" fn reserved_key(
         keys.quit.store(true, Ordering::Relaxed);
     } else if key.modifiers == 0 && (u32::from(b'0')..=u32::from(b'9')).contains(&key.key) {
         keys.jump.store(key.key as u8, Ordering::Relaxed);
+    } else if key.modifiers == 0 && u8::try_from(key.key).is_ok_and(|k| b"jk[]".contains(&k)) {
+        keys.graph_key.store(key.key as u8, Ordering::Relaxed);
     }
     raw::NT_RESULT_OK
 }
@@ -341,7 +344,7 @@ impl LiveFeed {
 
 /// The keys the shell keeps for itself: quit, and the places on the digits. Everything
 /// else goes to the scene.
-fn app_chords() -> Vec<raw::NtKeyChord> {
+fn app_chords(graph: bool) -> Vec<raw::NtKeyChord> {
     let mut chords = vec![
         raw::NtKeyChord {
             key: u32::from(b'q'),
@@ -352,6 +355,14 @@ fn app_chords() -> Vec<raw::NtKeyChord> {
             modifiers: raw::NT_MOD_CONTROL,
         },
     ];
+    if graph {
+        for key in b"jk[]" {
+            chords.push(raw::NtKeyChord {
+                key: u32::from(*key),
+                modifiers: 0,
+            });
+        }
+    }
     for digit in b'0'..=b'9' {
         chords.push(raw::NtKeyChord {
             key: u32::from(digit),
@@ -498,11 +509,21 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
             }
         }
     };
+    let is_sample = sample.is_some();
     if let Some(sample) = sample {
         for place in &mut places {
             place.store = match place.name {
                 "pack" => sample_store(sample.pack_json)?,
                 "agent" => sample_store(sample.agent_json)?,
+                "strata" => {
+                    let mut store = Store::new();
+                    let points = crate::strata::sample(sample.agent_json)
+                        .map_err(|e| ShellError::Screen(e.to_string()))?;
+                    store
+                        .apply(&[single("strata", points)])
+                        .map_err(|e| ShellError::Screen(e.to_string()))?;
+                    store
+                }
                 other => {
                     return Err(ShellError::Screen(format!(
                         "no sample is embedded for the place `{other}`"
@@ -515,8 +536,11 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
     let keys = Box::new(AppKeys {
         quit: AtomicBool::new(false),
         jump: AtomicU8::new(0),
+        graph_key: AtomicU8::new(0),
     });
 
+    let mut strata = crate::strata::Strata::default();
+    let mut graph_subscribed = false;
     let mut active = 0usize;
     let mut runtime = places[active].arrive()?;
     let mut clock = SystemClock::new();
@@ -532,6 +556,44 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
             feed.pump(&mut place.store)?;
         }
 
+        let graph = places[active].name == "strata";
+        if graph {
+            if let Some(feed) = live.as_mut().filter(|_| !graph_subscribed) {
+                feed.session
+                    .subscribe(
+                        &mut feed.client,
+                        SubscriptionSpec::new(
+                            "strata",
+                            Query::Strata {
+                                pack: PackId::history(),
+                                limit: std::num::NonZeroU16::new(160).unwrap(),
+                            },
+                        ),
+                    )
+                    .map_err(|e| ShellError::Live(format!("{e:?}")))?;
+                graph_subscribed = true;
+            }
+            let template = places[active]
+                .screen
+                .steps
+                .iter()
+                .find(|v| v["id"] == "strata")
+                .ok_or_else(|| ShellError::Screen("Strata scene has no model view".into()))?;
+            let store = if is_sample {
+                &places[active].store
+            } else {
+                &places[0].store
+            };
+            if let Some(commands) = strata.commands(
+                store,
+                template,
+                size,
+                keys.graph_key.swap(0, Ordering::Relaxed),
+                is_sample,
+            ) {
+                runtime.host().apply_commands(&commands.to_string())?;
+            }
+        }
         runtime.frame(&places[active].store, &clock, size)?;
         for fault in runtime.faults() {
             // A fault fails its own cell on screen; the shell reports it where the
@@ -539,7 +601,9 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
             eprintln!("leash: {fault}");
         }
 
-        let step = adapter.handle.step(clock.now_us(), true, &app_chords())?;
+        let step = adapter
+            .handle
+            .step(clock.now_us(), true, &app_chords(graph))?;
         if step.signal_number != 0 {
             break;
         }
@@ -557,6 +621,7 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
             let want = match jump {
                 b'1' => Some(0usize),
                 b'2' => Some(1usize),
+                b'0' => places.iter().position(|p| p.name == "strata"),
                 _ => None,
             };
             if let Some(want) = want {
@@ -567,6 +632,7 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
                     adapter.handle.close()?;
                     drop(adapter);
                     active = want;
+                    strata.enter();
                     runtime = next_runtime;
                     clock = SystemClock::new();
                     adapter = open_adapter(&mut runtime, &clock, &keys, capabilities)?;

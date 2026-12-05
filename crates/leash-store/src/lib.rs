@@ -11,6 +11,7 @@ mod custody;
 mod embedding;
 mod graph;
 pub use embedding::EmbeddingModel;
+pub use graph::StrataRow;
 mod read;
 mod restore;
 mod store;

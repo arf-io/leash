@@ -55,6 +55,7 @@ pub enum QueryResult {
     FileEffects(GraphPage<FileObservation>),
     SearchText(GraphPage<RecordSummary>),
     SearchVector(GraphPage<RecordSummary>),
+    Strata(GraphPage<StrataPoint>),
     FileStory(GraphPage<FileVersion>),
     FileVersion(FileVersion),
 }
@@ -75,6 +76,7 @@ pub enum QueryDelta {
     FileEffects(GraphPage<FileObservation>),
     SearchText(GraphPage<RecordSummary>),
     SearchVector(GraphPage<RecordSummary>),
+    Strata(GraphPage<StrataPoint>),
     FileStory(GraphPage<FileVersion>),
     FileVersion(FileVersion),
 }
@@ -366,4 +368,19 @@ pub struct FileVersion {
 pub enum RecordText {
     Available { text: String },
     Withheld { bytes: u64 },
+}
+
+/// A record in the pack's time, agent and plane coordinates. A point's grade is
+/// its recorded capture grade; opening its proof checks custody again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StrataPoint {
+    pub record: RecordId,
+    pub at: Timestamp,
+    pub kind: Kind,
+    pub plane: leash_model::Plane,
+    pub captured_grade: Grade,
+    pub agent: Option<AgentId>,
+    pub ordinal: Option<u32>,
+    pub session: Option<SessionId>,
+    pub refs: Vec<Ref>,
 }

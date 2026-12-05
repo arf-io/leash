@@ -104,6 +104,10 @@ pub enum Query {
     Linked {
         record: RecordId,
     },
+    Strata {
+        pack: PackId,
+        limit: NonZeroU16,
+    },
     SearchVector {
         model: leash_model::BlobId,
         vector: Vec<i16>,

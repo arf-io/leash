@@ -97,6 +97,12 @@ fn owner_uses_observed_ancestry_and_closed_windows_without_guessing_between_writ
         .unwrap()
         .high_water;
     let mut view = store.snapshot().unwrap();
+    let strata = view.strata(one, 20).unwrap();
+    assert_eq!(strata.len(), 5);
+    assert!(strata
+        .windows(2)
+        .all(|p| p[0].0.record.at >= p[1].0.record.at));
+    assert!(strata.iter().all(|row| row.0.cursor <= one));
     assert_eq!(
         view.file_owner(audited.id(), before).unwrap().basis,
         Basis::Session

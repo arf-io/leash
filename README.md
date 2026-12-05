@@ -79,6 +79,11 @@ eligible records by cosine similarity. Leash averages the model's word vectors
 locally. A digest identifies the model, so results from different vocabularies
 stay separate. Withheld records and raw bytes stay out of the vector index.
 
+Press `0` in the terminal to open Strata. Time runs left to right, agent lanes
+front to back, and the five planes top to bottom. Use `j` and `k` to select a
+record and `[` and `]` to filter by plane. Below 100 columns or 30 rows the
+same records appear as a flat feed. Press `1` to return to the Pack.
+
 To record versions of selected local files, set `LEASH_WATCH_FILES` to a
 colon-separated list of absolute file paths and set `LEASH_HOST_ID` to the
 host's Leash ID before starting `leashd`. The watcher records its observations

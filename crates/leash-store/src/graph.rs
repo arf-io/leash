@@ -5,6 +5,8 @@ use postgres::Transaction;
 
 use crate::store::{stored, Batch, Cursor, Snapshot, StoreError, Stored, SELECT};
 
+pub type StrataRow = (Stored, Option<leash_model::AgentId>, Option<u32>);
+
 impl Snapshot<'_> {
     pub fn latest_file_scan(
         &mut self,
@@ -129,6 +131,30 @@ impl Snapshot<'_> {
             .collect()
     }
 
+    pub fn strata(&mut self, through: Cursor, limit: u16) -> Result<Vec<StrataRow>, StoreError> {
+        let wrapped=format!("select points.*,s.agent,a.ordinal from ({SELECT} where cursor<=$1 order by at desc, id limit $2) points
+            left join leash.record r on r.id=points.id
+            left join leash_view.session s on s.id=r.subject->>'session' and s.known_at<=$1
+            left join leash_view.agent a on a.id=s.agent order by r.at desc,points.id");
+        self.tx
+            .query(&wrapped, &[&through.0, &i64::from(limit)])?
+            .into_iter()
+            .map(|row| {
+                let agent = row
+                    .get::<_, Option<&str>>(16)
+                    .map(str::parse)
+                    .transpose()
+                    .map_err(|_| StoreError::View {
+                        collection: "strata".into(),
+                        why: "invalid agent identity".into(),
+                    })?;
+                let ordinal = row
+                    .get::<_, Option<i32>>(17)
+                    .and_then(|v| v.try_into().ok());
+                Ok((stored(row)?, agent, ordinal))
+            })
+            .collect()
+    }
     /// Ranked text matches from every recorded kind at this committed cursor.
     pub fn search_text(
         &mut self,

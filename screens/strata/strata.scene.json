@@ -1,0 +1,197 @@
+{
+  "size": [
+    160,
+    48
+  ],
+  "steps": [
+    {
+      "op": "panel",
+      "id": "screen",
+      "fill": "#0a0d14"
+    },
+    {
+      "op": "box",
+      "id": "page",
+      "parent": "screen",
+      "kind": "column",
+      "padding": {
+        "left": 2,
+        "right": 2,
+        "top": 1
+      },
+      "items": [
+        {
+          "rows": {
+            "min": 1,
+            "max": 1,
+            "bounded": true
+          },
+          "growColumns": true
+        },
+        {
+          "rows": {
+            "min": 1,
+            "max": 1,
+            "bounded": true
+          },
+          "growColumns": true
+        },
+        {
+          "growRows": true,
+          "growColumns": true
+        },
+        {
+          "rows": {
+            "min": 2,
+            "max": 2,
+            "bounded": true
+          },
+          "growColumns": true
+        },
+        {
+          "rows": {
+            "min": 1,
+            "max": 1,
+            "bounded": true
+          },
+          "growColumns": true
+        }
+      ]
+    },
+    {
+      "op": "label",
+      "id": "strata-title",
+      "parent": "page",
+      "text": "L E A S H    /    Strata",
+      "foreground": "#eef2fb"
+    },
+    {
+      "op": "label",
+      "id": "strata-axes",
+      "parent": "page",
+      "text": "TIME \u2192      LANES \u00b7 agents      PLANES \u00b7 intent, mind, hands, world, proof",
+      "foreground": "#86b3bf"
+    },
+    {
+      "op": "box",
+      "id": "view",
+      "parent": "page",
+      "kind": "stack",
+      "item": {
+        "growColumns": true,
+        "growRows": true
+      }
+    },
+    {
+      "op": "mesh",
+      "id": "now-wall",
+      "vertices": [
+        {
+          "position": [
+            11.0,
+            -10.2,
+            -4.2
+          ]
+        },
+        {
+          "position": [
+            11.0,
+            10.2,
+            -4.2
+          ]
+        },
+        {
+          "position": [
+            11.0,
+            10.2,
+            4.2
+          ]
+        },
+        {
+          "position": [
+            11.0,
+            -10.2,
+            4.2
+          ]
+        }
+      ],
+      "faces": [
+        {
+          "indices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "indices": [
+            0,
+            2,
+            3
+          ]
+        }
+      ],
+      "faceColors": [
+        "#0d2620",
+        "#0d2620"
+      ]
+    },
+    {
+      "op": "model-view",
+      "id": "strata",
+      "parent": "view",
+      "mesh": "now-wall",
+      "draw": "faces",
+      "customCamera": true,
+      "camera": {
+        "position": [
+          -15.0,
+          9.5,
+          30.0
+        ],
+        "target": [
+          -2.0,
+          0.0,
+          0.0
+        ]
+      },
+      "projection": {
+        "kind": "orthographic",
+        "halfWidth": 16.2,
+        "halfHeight": 12.4,
+        "near": 0.1,
+        "far": 300
+      },
+      "sample": {
+        "mode": "braille",
+        "average": "linear"
+      },
+      "lines": [],
+      "points": [],
+      "frameUs": 50000,
+      "hitTestable": true
+    },
+    {
+      "op": "label",
+      "id": "flat",
+      "parent": "view",
+      "text": "",
+      "foreground": "#b4bfd6",
+      "hitTestable": false
+    },
+    {
+      "op": "label",
+      "id": "strata-selection",
+      "parent": "page",
+      "text": "Waiting for records\u2026",
+      "foreground": "#d7dff1"
+    },
+    {
+      "op": "label",
+      "id": "strata-keys",
+      "parent": "page",
+      "text": "j / k  record     [ / ]  plane     1  pack     2  agent     q  quit",
+      "foreground": "#94a0bc"
+    }
+  ]
+}
