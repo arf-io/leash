@@ -2,6 +2,7 @@
 
 pub mod agy;
 pub mod aider;
+pub mod backups;
 pub mod bridge;
 pub mod checkpoint;
 pub mod cline;

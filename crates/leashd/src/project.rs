@@ -166,10 +166,16 @@ fn file_version(archive: &Archive, file: FileId, record: &Record) -> FileVersion
         .raw
         .as_ref()
         .filter(|raw| {
-            visible
-                && raw.offset == 0
-                && raw.blob == raw.slice
-                && record.body.get("post").and_then(Value::as_str) == Some(raw.blob.as_str())
+            visible && raw.offset == 0 && raw.blob == raw.slice && {
+                let field = if record.body["source"] == "harness_backup"
+                    && record.body["op"] == "preimage"
+                {
+                    "pre"
+                } else {
+                    "post"
+                };
+                record.body.get(field).and_then(Value::as_str) == Some(raw.blob.as_str())
+            }
         })
         .cloned();
     FileVersion {

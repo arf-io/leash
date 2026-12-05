@@ -93,6 +93,11 @@ reconciles the same sources against the records already in the database.
 | `aider` | Markdown chat history |
 | `agy` | Directory containing the conversation databases |
 
+Use `leash import-backups TRANSCRIPT FILE_HISTORY_ROOT` to import Claude's
+before-edit file versions. Each backup stays linked to its session. The backup
+name resolves within that session's directory, and an absent file before
+creation is recorded separately from a missing backup.
+
 Use `leash import-vault ROOT` to read a previous vault's SQLite version history
 and chunk directory. Set the same three variables as for a transcript import.
 Leash checks each reconstructed version against the original whole-file digest.

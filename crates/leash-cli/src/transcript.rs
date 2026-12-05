@@ -89,3 +89,24 @@ pub fn archive(args: Vec<String>) -> Result<(), String> {
     }
     Ok(())
 }
+
+pub fn backups(args: Vec<String>) -> Result<(), String> {
+    let [source, root] = args.as_slice() else {
+        return Err("usage: leash import-backups TRANSCRIPT FILE_HISTORY_ROOT".into());
+    };
+    let (host, seen, archive, mut store) = destination()?;
+    let report = leash_capture::backups::import::<false>(
+        source.as_ref(),
+        root.as_ref(),
+        &host,
+        seen,
+        &archive,
+        &mut store,
+    )
+    .map_err(|e| e.to_string())?;
+    println!(
+        "Imported {} new backup records. {} backups were unavailable.",
+        report.new_records, report.gaps
+    );
+    Ok(())
+}
