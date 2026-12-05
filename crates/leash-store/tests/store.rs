@@ -482,6 +482,7 @@ fn a_store_of_the_first_version_is_brought_up_to_date() {
         .batch_execute(
             "drop schema leash_view cascade;
              drop function leash.file_owner(text, bigint);
+             drop function leash.observation_owner(text, bigint);
              drop function leash.call_windows(text, bigint);
              drop index leash.file_change_time;
              drop index leash.record_text_search;

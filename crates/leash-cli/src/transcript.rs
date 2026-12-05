@@ -110,3 +110,25 @@ pub fn backups(args: Vec<String>) -> Result<(), String> {
     );
     Ok(())
 }
+
+pub fn audit(args: Vec<String>) -> Result<(), String> {
+    let [path] = args.as_slice() else {
+        return Err("usage: leash import-audit JOURNAL.jsonl".into());
+    };
+    let (host, seen, archive, mut store) = destination()?;
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let result = leash_capture::audit::import(
+        std::io::BufReader::new(file),
+        path,
+        &host,
+        seen,
+        &archive,
+        &mut store,
+    )
+    .map_err(|e| e.to_string())?;
+    println!(
+        "Imported {} new audit records. {} unrecognized operations.",
+        result.new_records, result.gaps
+    );
+    Ok(())
+}

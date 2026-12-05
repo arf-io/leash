@@ -229,6 +229,7 @@ fn print_owner(owner: &leash_model::FileOwner) {
     let basis = match owner.basis {
         Reported => "reported by source",
         ProcessSession => "audit session and tool window",
+        CorroboratedAudit => "held version linked to an audited write",
         NamedPath => "named path and tool window",
         Ambiguous => "ambiguous",
         Session => "session only",

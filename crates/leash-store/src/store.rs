@@ -10,12 +10,13 @@ use crate::views;
 
 const SCHEMA: &str = include_str!("schema.sql");
 /// What takes a store from each version to the next. A new store takes the same steps.
-const UPGRADES: [(i32, &str); 3] = [
+const UPGRADES: [(i32, &str); 4] = [
     (1, include_str!("schema_2.sql")),
     (2, include_str!("schema_3.sql")),
     (3, include_str!("schema_4.sql")),
+    (4, include_str!("schema_5.sql")),
 ];
-const VERSION: i32 = 4;
+const VERSION: i32 = 5;
 /// Held by whoever appends, until it commits. An identity column is numbered at insert, so without
 /// this a slow transaction could commit a cursor below one a subscriber has already passed.
 const APPEND_LOCK: i64 = 0x6c65_6173_685f_6170;

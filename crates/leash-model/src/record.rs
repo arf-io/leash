@@ -227,6 +227,7 @@ pub struct FileOwner {
 pub enum AttributionBasis {
     Reported,
     ProcessSession,
+    CorroboratedAudit,
     NamedPath,
     Ambiguous,
     Session,

@@ -110,6 +110,11 @@ reconciles the same sources against the records already in the database.
 | `aider` | Markdown chat history |
 | `agy` | Directory containing the conversation databases |
 
+Use `leash import-audit JOURNAL.jsonl` to import normalized OS audit records.
+The journal supplies the operation, event time, process and session information.
+Records with both a device and inode link to that file's identity. The journal
+line remains in custody as evidence of the operation.
+
 Use `leash import-backups TRANSCRIPT FILE_HISTORY_ROOT` to import Claude's
 before-edit file versions. Each backup stays linked to its session. The backup
 name resolves within that session's directory, and an absent file before

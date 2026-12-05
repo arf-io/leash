@@ -74,6 +74,7 @@ impl Snapshot<'_> {
             basis: match row.get::<_, &str>(2) {
                 "reported" => AttributionBasis::Reported,
                 "process_session" => AttributionBasis::ProcessSession,
+                "corroborated_audit" => AttributionBasis::CorroboratedAudit,
                 "named_path" => AttributionBasis::NamedPath,
                 "ambiguous" => AttributionBasis::Ambiguous,
                 "session" => AttributionBasis::Session,
@@ -95,18 +96,28 @@ impl Snapshot<'_> {
         through: Cursor,
         limit: u16,
     ) -> Result<Vec<Stored>, StoreError> {
-        // An inferred observation must lie in this call's execution window.
-        // Restrict the expensive ownership comparison to those candidates.
-        let sql = format!("{SELECT} where id in (
-            select l.src from leash.ref l where l.dst=$1 and l.kind='effect_of'
-            union
-            select f.id from leash.ref e join leash.record t on t.id=e.src
+        // Only the next scan after an audited write can hold that interval's bytes.
+        let sql = format!("with candidates as materialized (
+            select f.id,f.host,f.at,f.surface,f.body from leash.ref e join leash.record t on t.id=e.src
             join leash.record f on f.host=t.host and f.kind='fs.observation' and f.at>=t.at
             where e.dst=$1 and e.kind='about' and t.kind in ('shell','tool.call') and t.cursor<=$2 and f.cursor<=$2
               and exists(select from leash.ref z join leash.record r on r.id=z.src
                          where z.dst=$1 and z.kind='effect_of' and r.at>=f.at and r.cursor<=$2
                          and (r.kind='tool.result' or (r.kind='fs.observation' and r.body->>'source'='tool_result')))
-        ) and kind='fs.observation' and cursor<=$2 and (select call_id from leash.file_owner(id,$2))=$1
+            union
+            select f.id,f.host,f.at,f.surface,f.body from leash.ref e join leash.record f on f.id=e.src
+            where e.dst=$1 and e.kind='effect_of' and f.kind='fs.observation' and f.cursor<=$2
+        ) {SELECT} where id in (
+            select c.id from candidates c
+            union
+            select scan.id from candidates c join leash.ref file on file.src=c.id and file.kind='about' and left(file.dst,3)='fi_'
+            cross join lateral (
+                select s.id from leash.ref f join leash.record s on s.id=f.src
+                where f.dst=file.dst and f.kind='about' and s.host=c.host and s.kind='fs.observation'
+                  and s.body->>'source'='scan' and s.at>=c.at and s.cursor<=$2
+                order by s.at,s.id limit 1
+            ) scan where c.surface='audit'
+        ) and (select call_id from leash.file_owner(id,$2))=$1
         order by at desc,id limit $3");
         self.tx
             .query(&sql, &[&call.as_str(), &through.0, &i64::from(limit)])?

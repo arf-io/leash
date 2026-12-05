@@ -64,7 +64,33 @@ fn owner_uses_observed_ancestry_and_closed_windows_without_guessing_between_writ
         .seal()
         .unwrap()
     };
-    let audited = draft(3).seal().unwrap();
+    let identity = leash_model::FileId::inode(&host, 11, 29);
+    let file_ref = || {
+        vec![Ref {
+            kind: RefKind::About,
+            to: identity.clone().into(),
+        }]
+    };
+    let scan = |t, op| {
+        Draft {
+            body: json!({"op":op,"path":"/tree/unnamed","source":"scan"}),
+            subject: Subject::default(),
+            producer: Producer {
+                surface: Surface::Files,
+                key: None,
+            },
+            refs: file_ref(),
+            ..draft(t)
+        }
+        .seal()
+        .unwrap()
+    };
+    let audited = Draft {
+        refs: file_ref(),
+        ..draft(3)
+    }
+    .seal()
+    .unwrap();
     let path_only = Draft {
         body: json!({"op":"write","path":"/tree/named"}),
         subject: Subject::default(),
@@ -126,4 +152,55 @@ fn owner_uses_observed_ancestry_and_closed_windows_without_guessing_between_writ
         assert!(ambiguity.call.is_none());
     }
     assert!(view.effects_for_call(&call, two, 20).unwrap().is_empty());
+    drop(view);
+    let first = scan(0, "create");
+    let held = scan(8, "write");
+    let held_cursor = store.append(&[first, held.clone()]).unwrap().high_water;
+    let mut view = store.snapshot().unwrap();
+    assert_eq!(
+        view.file_owner(held.id(), held_cursor).unwrap().basis,
+        Basis::Ambiguous
+    );
+    drop(view);
+    let next = ToolCallId::of(&session, "next");
+    let write = Draft {
+        refs: file_ref(),
+        ..draft(10)
+    }
+    .seal()
+    .unwrap();
+    let later = scan(20, "write");
+    let cursor = store
+        .append(&[
+            event(&next, 9, false),
+            write.clone(),
+            event(&next, 11, true),
+            later.clone(),
+        ])
+        .unwrap()
+        .high_water;
+    let mut view = store.snapshot().unwrap();
+    let owner = view.file_owner(later.id(), cursor).unwrap();
+    assert_eq!(owner.basis, Basis::CorroboratedAudit);
+    assert_eq!(owner.call.as_ref(), Some(&next));
+    assert!(owner.evidence.contains(write.id()));
+    assert_eq!(view.effects_for_call(&next, cursor, 20).unwrap().len(), 2);
+    drop(view);
+    let unresolved = Draft {
+        subject: Subject::default(),
+        refs: vec![],
+        ..draft(12)
+    }
+    .seal()
+    .unwrap();
+    let ambiguous = store.append(&[unresolved]).unwrap().high_water;
+    let mut view = store.snapshot().unwrap();
+    assert_eq!(
+        view.file_owner(later.id(), ambiguous).unwrap().basis,
+        Basis::Ambiguous
+    );
+    assert_eq!(
+        view.file_owner(later.id(), cursor).unwrap().basis,
+        Basis::CorroboratedAudit
+    );
 }
