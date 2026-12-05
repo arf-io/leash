@@ -27,10 +27,12 @@ pub struct ImportReport {
 pub enum ImportError {
     #[error("invalid Hermes session timestamp")]
     SessionTime,
-    #[error("invalid Hermes usage counters")]
+    #[error("invalid native session usage counters")]
     Usage,
     #[error("invalid timestamp in transcript row {0}")]
     Timestamp(i64),
+    #[error("invalid native transcript: {0}")]
+    Format(&'static str),
     #[error("reading transcript database: {0}")]
     Sqlite(#[from] rusqlite::Error),
     #[error("reading transcript: {0}")]

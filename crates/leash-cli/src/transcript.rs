@@ -7,15 +7,22 @@ use leash_capture::native::{import, Format};
 use leash_model::Timestamp;
 use leash_store::{Archive, Store};
 
+enum Reader {
+    Lines(Format),
+    Hermes,
+    Fx,
+}
+
 pub fn run(args: Vec<String>) -> Result<(), String> {
     let [format, source] = args.as_slice() else {
-        return Err("usage: leash import-transcript {codex|claude|hermes} FILE".into());
+        return Err("usage: leash import-transcript {codex|claude|hermes|fx} FILE".into());
     };
-    let line_format = match format.as_str() {
-        "codex" => Some(Format::Codex),
-        "claude" => Some(Format::ClaudeCode),
-        "hermes" => None,
-        _ => return Err("the native reader accepts codex, claude and hermes".into()),
+    let reader = match format.as_str() {
+        "codex" => Reader::Lines(Format::Codex),
+        "claude" => Reader::Lines(Format::ClaudeCode),
+        "hermes" => Reader::Hermes,
+        "fx" => Reader::Fx,
+        _ => return Err("the native reader accepts codex, claude, hermes and fx".into()),
     };
     let host = std::env::var("LEASH_HOST_ID")
         .ok()
@@ -35,15 +42,18 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
     let mut store =
         Store::open(&url).map_err(|_| "could not open the transcript import database")?;
     let archive = Archive::open(PathBuf::from(root)).map_err(|error| error.to_string())?;
-    let report = match line_format {
-        None => leash_capture::hermes::import_messages(
+    let report = match reader {
+        Reader::Fx => {
+            leash_capture::fx::import(Path::new(source), &host, seen, &archive, &mut store)
+        }
+        Reader::Hermes => leash_capture::hermes::import_messages(
             Path::new(source),
             &host,
             seen,
             &archive,
             &mut store,
         ),
-        Some(reader) => {
+        Reader::Lines(reader) => {
             let input =
                 File::open(source).map_err(|error| format!("cannot open transcript: {error}"))?;
             import(

@@ -354,70 +354,13 @@ fn import_sessions(
         }
         let cost: Option<f64> = row.get(11)?;
         let mut batch = store.batch()?;
-        // Compare under the same append lock as the eventual commit. Two imports
-        // observing the same advancing session must charge its growth once.
-        let prev = batch
-            .transaction()
-            .query_opt(
-                "SELECT body->>'totals', body->>'reported_cost', body->>'source_micros'
-             FROM leash.record WHERE subject->>'session' = $1 AND kind = 'usage'
-                 AND body ? 'totals' AND body->>'harness' = 'hermes'
-             ORDER BY cursor DESC LIMIT 1",
-                &[&session.as_str()],
-            )
-            .map_err(leash_store::StoreError::from)?;
-        let mut old = [0i64; 4];
-        let mut old_cost = 0.0;
-        let mut latest = i64::MIN;
-        if let Some(prev) = prev {
-            let totals: String = prev.get(0);
-            old = serde_json::from_str(&totals).map_err(|_| ImportError::Usage)?;
-            old_cost = prev
-                .get::<_, String>(1)
-                .parse()
-                .map_err(|_| ImportError::Usage)?;
-            latest = prev
-                .get::<_, String>(2)
-                .parse()
-                .map_err(|_| ImportError::Usage)?;
-        }
-        let cost = cost.unwrap_or(old_cost);
-        if counters.iter().any(|n| *n < 0) || cost < 0.0 || !cost.is_finite() {
-            return Err(ImportError::Usage);
-        }
-        if at.unix_micros() >= latest && (counters != old || cost != old_cost) {
-            if counters.iter().zip(old).any(|(n, o)| *n < o) {
-                old = [0; 4];
-            }
-            let mut body = json!({"harness":"hermes","totals":counters,"reported_cost":cost,"source_micros":at.unix_micros()});
-            for (i, key) in ["tin", "tout", "tcr", "tcw"].iter().enumerate() {
-                body[*key] = json!(counters[i] - old[i]);
-            }
-            let usage = Draft {
-                kind: Kind::Usage,
-                plane: Plane::Mind,
-                at,
-                body,
-                refs: Vec::new(),
-                ..base
-            };
-            if counters != old || cost == old_cost {
-                records.push(usage.clone().seal()?);
-            }
-            if cost != old_cost {
-                let mut charge = usage;
-                for field in ["tin", "tout", "tcr", "tcw"] {
-                    charge.body.as_object_mut().unwrap().remove(field);
-                }
-                charge.body["cost"] = json!(if cost < old_cost {
-                    cost
-                } else {
-                    cost - old_cost
-                });
-                charge.body["cost_kind"] = json!("reported");
-                records.push(charge.seal()?);
-            }
-        }
+        crate::usage::append_usage(
+            &mut batch,
+            &mut records,
+            Draft { at, ..base },
+            counters,
+            cost,
+        )?;
         batch.append(&records)?;
         total += batch.commit()?.new;
     }
