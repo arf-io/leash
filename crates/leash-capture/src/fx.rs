@@ -32,7 +32,7 @@ struct Prompt {
     text: String,
 }
 
-fn millis(value: i64) -> Result<Timestamp, ImportError> {
+pub(crate) fn millis(value: i64) -> Result<Timestamp, ImportError> {
     value
         .checked_mul(1000)
         .and_then(|v| Timestamp::from_unix_micros(v).ok())
@@ -55,6 +55,16 @@ pub fn import(
     archive: &Archive,
     store: &mut Store,
 ) -> Result<ImportReport, ImportError> {
+    import_root::<false>(root, host, seen, archive, store)
+}
+
+pub(crate) fn import_root<const FOLLOW: bool>(
+    root: &Path,
+    host: &HostId,
+    seen: Timestamp,
+    archive: &Archive,
+    store: &mut Store,
+) -> Result<ImportReport, ImportError> {
     let mut report = ImportReport::default();
     let mut workspaces: BTreeMap<String, Vec<(i64, String)>> = BTreeMap::new();
     let sessions = root.join("sessions");
@@ -69,6 +79,24 @@ pub fn import(
             continue;
         }
         let folder = entry.path();
+        if entry.file_name() == "v2" {
+            for session in fs::read_dir(&folder)? {
+                let session = session?;
+                if !session.file_type()?.is_dir()
+                    || session.file_name().to_string_lossy().starts_with('.')
+                {
+                    continue;
+                }
+                let journal = session.path().join("log.jsonl");
+                if journal.try_exists()? {
+                    let added =
+                        crate::fx_journal::import::<FOLLOW>(&journal, host, seen, archive, store)?;
+                    report.new_records += added.new_records;
+                    report.gaps += added.gaps;
+                }
+            }
+            continue;
+        }
         let file = match File::open(folder.join("session.json")) {
             Ok(file) => file,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,

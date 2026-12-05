@@ -136,6 +136,16 @@ fn signature(source: &Transcript) -> io::Result<Vec<(PathBuf, Stamp)>> {
             paths.push(path.join("history.jsonl"));
             for entry in children(&path.join("sessions"))? {
                 if entry.file_type()?.is_dir() {
+                    if entry.file_name() == "v2" {
+                        for child in children(&entry.path())? {
+                            if child.file_type()?.is_dir()
+                                && !child.file_name().to_string_lossy().starts_with('.')
+                            {
+                                paths.push(child.path().join("log.jsonl"));
+                            }
+                        }
+                        continue;
+                    }
                     paths.push(entry.path().join("session.json"));
                     paths.push(entry.path().join("usage-v2.json"));
                 }

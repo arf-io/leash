@@ -71,7 +71,7 @@ impl Transcript {
             Harness::Cline => crate::cline::import,
             Harness::Opencode => crate::opencode::import,
             Harness::Agy => crate::agy::import,
-            Harness::Fx => crate::fx::import,
+            Harness::Fx => crate::fx::import_root::<FOLLOW>,
             Harness::Gemini => crate::gemini::import,
             Harness::Aider => crate::aider::import,
         };

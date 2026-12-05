@@ -10,6 +10,7 @@ pub mod cline;
 pub mod collector;
 pub mod file;
 pub mod fx;
+mod fx_journal;
 pub mod gemini;
 pub mod hermes;
 pub mod import;
