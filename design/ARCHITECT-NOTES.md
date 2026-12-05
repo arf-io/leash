@@ -39,58 +39,140 @@ you write code where the design is not yet settled. You do not go quiet between 
 
 A scene document is a static tree. Leash's screens are mostly lists that change. The
 binding engine is the layer between, and its design decides whether "screens are
-documents" holds. A starting design:
+documents" holds. A screen is four files:
+
+```
+screens/pack/pack.scene.json     the document: layout, look, reactive rules
+screens/pack/pack.pack.json      its templates, as a Nocturne component pack
+screens/pack/pack.bind.toml      the map: which queries, and what reads them
+screens/pack/pack.golden/        its accepted frames
+```
 
 ```toml
 # screens/pack/pack.bind.toml
+[query.overview]                 # the Live API queries this screen depends on, by name
+ask = "PackOverview"
+
+[query.lanes]
+ask    = "PackLanes"
+window = "$view.lanes"           # a view variable: the lane list's window
+
 [[bind]]                         # a scalar: one store path to one element field
 element = "mast-ledger-seq"
 field   = "text"
-from    = "ledger.head.seq | thousands"
+from    = "overview.ledger.seq | thousands"
 arrive  = "departure-board"      # the motion vocabulary, by meaning (SPEC 5.5)
 
-[[repeat]]                       # a list: one template subtree a row
-template = "lane"                # elements in the document carrying role "template:lane"
-over     = "pack.agents"         # a keyed list in the store
-key      = "id"
-into     = ["lane-bars", "lane-ids", "lane-tracks", "lane-toks"]
+[[repeat]]                       # a list: one template a slot
+template = "lane"                # a component of pack.pack.json
+into     = "lanes"               # the box whose children are the slots
+over     = "lanes"               # a keyed, ordered collection in the store
+  [[repeat.bind]]
+  part  = "who"                  # the template's element "$id-who"
+  field = "text"
+  from  = ". | lane_ident"       # the row itself, through a named formatter
 
 [[text]]                         # a block of coloured lines, virtualized
 element = "hands-list"
-from    = "agent.$selected.feed.hands"
+from    = "hands"
 rows    = "visible"              # send only what fits; scroll moves the window
-format  = "feed_row"             # a named formatter in Rust: record -> coloured segments
+format  = "feed_row"             # a named formatter in Rust: row -> coloured segments
 ```
 
 Rules to hold to:
 
 1. **The document owns layout and look; the map owns data; Rust owns formatting.** No
-   colour, glyph or width in Rust outside the token module and the formatters.
-2. **Repeats reconcile by key.** A new key instantiates the template with ids suffixed by
-   the key; a gone key removes its elements; an unchanged key sends only changed fields.
-   Never rebuild a list to change one row: an element that is re-created loses its motion.
-3. **A formatter is pure**: record in, segments out. That makes it a unit test and makes
-   frames deterministic (INV-23).
-4. **Text blocks are virtualized by the engine** until the table and timeline components
+   colour, glyph or width in Rust outside the design tokens and the formatters.
+2. **A repeat fills slots; it does not make an element a key.** The template is placed once
+   a slot (`lane-0`, `lane-1`, …) and each slot shows the row at that position of the
+   window. Only the fields that differ from what the slot last showed are sent, so a row
+   that stays put sends nothing and a list is never rebuilt to change one row. A repeat
+   lies down when the document makes the slots' box a row — the Agent screen's session
+   strip — and capacity then counts slot widths; the direction is the document's, never
+   the map's (rule 1).
+3. **Arrival is state, not history.** When a row arrived is kept by key in the store's view
+   state and written as the effect's start time. A row that only changed slot is written
+   settled. The frame is then a function of store state and scene time (INV-23), and a
+   golden taken in mid-arrival is reproducible.
+4. **A formatter is pure**: row in, segments out. That makes it a unit test and makes
+   frames deterministic.
+5. **Text blocks are virtualized by the engine** until the table and timeline components
    exist (contributions C2 and C4). Send the visible window; keep the selection's row
    stable across updates.
-5. **The store never blocks a frame.** Deltas queue; a frame applies what has arrived.
-6. Everything the engine sends is a scene command, so a recording of commands replays a
-   session exactly. Golden frames and bug reports both use that.
+6. **The store never blocks a frame.** Deltas queue; a frame applies the whole deltas that
+   have arrived, each all or nothing.
+7. Everything the engine sends is a plain scene command (a template is expanded to its
+   commands, not placed), so a recording of commands replays a session exactly. Golden
+   frames and bug reports both use that.
+8. **The scene's own value store carries view state only**: `/view/columns`, `/view/rows`,
+   `/view/motion`, written by the host. Data goes in as element commands.
+9. **Selection and scroll live in the store's view state**, never in the scene, so a
+   reloaded document is rebuilt from (document, store, view, time).
+10. **What the daemon does not record yet is shown as that.** The store holds "not
+    recorded" as its own kind of entry, and a panel bound to one says so; it is never
+    drawn as empty. Where several text bindings read one unrecorded query, one carries
+    the phrase and the rest are marked `gap = "quiet"`, so it stands once a query; the
+    loader refuses a map that leaves a query with no voice at all.
+11. **A formatter reads its value and the view, and nothing else.** The view is the single
+    values the front end keeps in the store under names that begin with `$` (what is
+    selected, where the cursor stands, the window a list was asked for), and how many rows
+    each list shows. Whatever is formatted is formatted again when the view changes, which
+    is as rare as the operator's keys. Through the view a formatter may also read one row
+    of another collection by its key — the lane an agent id names, for a hold or a Moment
+    entry — and a binding whose formatter does so lists that collection in `reads`, scalar
+    bindings and text blocks alike, so it is formatted again when that collection changes.
+12. **A row formatter is told the width of its block.** The width of a panel is layout,
+    which the document owns; without it a formatter can neither wrap prose nor fit a path,
+    and the text is cut mid-word at the panel's edge. A width is cells by the SDK's own
+    measure, never a count of characters: an ideograph is two cells, a combining mark none
+    of its own, and a cluster of many scalars one glyph (`host::text_cells`).
+13. **A path that leads nowhere is an error, not a blank.** A value that has arrived has
+    every field its row type has; one that is absent is null. So a `from` that finds
+    nothing in it is a mistake in the map, and drawing it blank would hide the mistake.
+14. **A frame settles in passes.** How many slots a list has depends on the layout, and the
+    layout on what the list holds. The runtime lays out, evaluates, sends, and lays out
+    again at one moment of scene time until a pass sends nothing; only that last pass is
+    the frame. A screen that does not settle is an error with a name, not a flicker.
+15. **A list shows whole rows, and says when it shows fewer than there are.** A slot is
+    made only if it fits; the title of a list that is cut says how many of how many.
 
-Open questions to settle in the first week, by `triad escalate design` if the seats
-disagree: whether `repeat` templates live in the scene document (the Studio can edit
-them) or beside it; how selection and scroll state survive a document reload; the path
-language for `from`.
+### Why it is this way: what the SDK does
+
+Measured against the pinned SDK through the Rust crate, before any of the engine was
+written. Each line becomes a test in `leash-ui` once the host exists.
+
+| Observed | So |
+| --- | --- |
+| A command for an existing element that names only some fields keeps the others | "Send only what changed" is a plain element command |
+| A box's children are in creation order; nothing reorders them; an element removed and made again goes last | A repeat cannot be one element a key and stay ordered: hence slots (rule 2). An ordering op would be a contribution, and is not needed |
+| A text effect's reveal is a function of its fields and scene time: a text-only update in mid-reveal does not restart it | No motion state lives in an element, so a row changing slot loses nothing (rule 3) |
+| A text set before an element's authored reveal has begun replays the entrance from that frame; one set after the window draws settled at once | Live content landing early makes its authored entrance and landing late is whole on the next frame; replaying commands at their times reproduces the frames, so rule 3 and the goldens hold |
+| A pack component takes parameters of any JSON type, its parts are updated by id, a style rule that selects by `role` restyles every instance, and `expand` returns its commands | Templates are pack components: the Studio edits them, their parameter defaults are their sample content, and rule 7 holds |
+| The SDK's motion policy is full or reduced, and reduced draws an arriving text settled at once | Leash's *still* is the SDK's reduced. Leash's *reduced* (arrivals, no ambient motion) is the SDK's full with `/view/motion` guarding the ambient materials in the document |
+| The scene's description of an element gives its authored and resolved fields, not its rectangle | The host reads an element's rectangle from the tree after a render, and the number of slots a repeat makes is how many of the template's rows fit the container |
+
+The path language for `from` is deliberately small: a query's name, then field names (or
+`.` for the row a repeat is on), `$name` for a view variable, and at most one
+`| formatter`. No expressions and no arithmetic: anything more is a formatter, in Rust,
+with a test.
 
 ## 4. Golden frames
 
-- Compare **cell dumps**, not pictures: `x y scalar fg bg` a cell. A PNG is for people.
-- A golden is `(screen, sample-world state, size, scene time, motion setting)`. Sizes:
+- Compare **cells**, not pictures: a glyph, its ink and its ground. A picture is for people.
+- A frame has two text forms, both in `leash-testkit`. The SDK's dump (`x y scalar fg bg` a
+  cell) is read so a Leash frame can be held against a reference frame from the scene
+  runner. The golden form is what the repository keeps: the screen's text as rows, then
+  ink and ground as runs. It is an eighth the size of a dump, and a change to it reads as
+  a change to the screen in review. One frame has exactly one golden text.
+- A golden is `(screen, sample-world state, size, scene time, motion setting)`, at
+  `screens/<place>/<name>.golden/<world>.<columns>x<rows>.t<ms>.<motion>.frame`. Sizes:
   84 × 26, 124 × 38, 160 × 48, 200 × 56. Times: 0, one mid-arrival, settled. Motion: full
-  and still.
-- A difference fails CI and writes both frames and a picture of each. Accepting a new
-  golden is a reviewed change with the picture in the change request.
+  and still; a still golden keeps one time, t0, because stillness means t0 equals settled
+  and the INV-24 test holds that — three copies of one frame would say nothing more.
+- A difference fails CI and leaves both frames, a picture of each and the new frame with
+  the changed cells boxed. Accepting a new golden is a reviewed change with the picture in
+  the change request. A golden that no run checks is reported, and so is any other file
+  in a golden folder.
 - The first golden is the Pack screen from `design/mock`, produced by `leash-ui` from the
   sample world through the binding engine, cell for cell equal to the mock's settled
   frame. That is task T0.5 and the proof that the shell works.
@@ -128,7 +210,9 @@ The Python that writes the mocks does not carry over.
   there; keep the reactive rules in the document.
 - **Reveal timing**: a reveal of n glyphs at s microseconds each takes n × s. Long feeds
   with slow staggers are still arriving seconds later. Arrival should finish within about
-  a second; stagger by line, not by glyph, for long blocks.
+  a second; stagger by line, not by glyph, for long blocks. The Pack lens and Moment
+  staggers were tightened to hold this once their content was bound (their mock values
+  were tuned to sample text, not to a live panel's entrance).
 
 ## 7. First tasks for track C, in order
 

@@ -1,0 +1,777 @@
+{
+ "world": "tidewatch",
+ "about": "The sample world as the Pack screen's queries return it. Every name, time and number is invented.",
+ "now_s": 1796135531,
+ "queries": {
+  "overview": {
+   "single": {
+    "name": "tidewatch",
+    "agents": 7,
+    "live_agents": 5,
+    "spend_today": {
+     "usd_micros": 35070000,
+     "kind": "reported"
+    }
+   }
+  },
+  "lanes": {
+   "rows": [
+    {
+     "key": "ag_marlowe",
+     "sort": "0000",
+     "row": {
+      "agent": "ag_marlowe",
+      "ordinal": null,
+      "name": "marlowe",
+      "role": "chief of staff",
+      "state": "listening",
+      "control": "owned",
+      "harness": "claude",
+      "model": "opus-5.5",
+      "host": "studio",
+      "cell": "host",
+      "tokens_total": 41000,
+      "activity": [
+       1,
+       1,
+       2,
+       1,
+       1,
+       3,
+       1,
+       1,
+       2,
+       1,
+       1,
+       2,
+       4,
+       1,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "bucket": 449033831,
+        "kind": "message"
+       },
+       {
+        "bucket": 449033848,
+        "kind": "prose"
+       },
+       {
+        "bucket": 449033857,
+        "kind": "memory.item"
+       },
+       {
+        "bucket": 449033871,
+        "kind": "message"
+       },
+       {
+        "bucket": 449033880,
+        "kind": "prose"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_rook",
+     "sort": "0001",
+     "row": {
+      "agent": "ag_rook",
+      "ordinal": 0,
+      "name": "rook",
+      "role": "implementer",
+      "state": "working",
+      "control": "owned",
+      "harness": "claude",
+      "model": "opus-5.5",
+      "host": "studio",
+      "cell": "worktree",
+      "tokens_total": 182000,
+      "activity": [
+       2,
+       4,
+       3,
+       6,
+       8,
+       5,
+       7,
+       9,
+       6,
+       8,
+       9,
+       7,
+       8,
+       9,
+       6,
+       8
+      ],
+      "marks": [
+       {
+        "bucket": 449033833,
+        "kind": "prompt"
+       },
+       {
+        "bucket": 449033835,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033837,
+        "kind": "thinking"
+       },
+       {
+        "bucket": 449033840,
+        "kind": "tool.call"
+       },
+       {
+        "bucket": 449033843,
+        "kind": "tool.call"
+       },
+       {
+        "bucket": 449033846,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033850,
+        "kind": "thinking"
+       },
+       {
+        "bucket": 449033853,
+        "kind": "tool.call"
+       },
+       {
+        "bucket": 449033857,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033861,
+        "kind": "thinking"
+       },
+       {
+        "bucket": 449033865,
+        "kind": "fs.observation"
+       },
+       {
+        "bucket": 449033868,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033870,
+        "kind": "tool.result"
+       },
+       {
+        "bucket": 449033873,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033876,
+        "kind": "fs.observation"
+       },
+       {
+        "bucket": 449033878,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033880,
+        "kind": "exchange.request"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_vesper",
+     "sort": "0002",
+     "row": {
+      "agent": "ag_vesper",
+      "ordinal": 1,
+      "name": "vesper",
+      "role": "implementer",
+      "state": "held",
+      "control": "wrapped",
+      "harness": "codex",
+      "model": "gpt-6.2-sol",
+      "host": "forge",
+      "cell": "cell",
+      "tokens_total": 96000,
+      "activity": [
+       3,
+       5,
+       7,
+       6,
+       8,
+       9,
+       7,
+       8,
+       6,
+       4,
+       2,
+       1,
+       0,
+       0,
+       0,
+       0
+      ],
+      "marks": [
+       {
+        "bucket": 449033831,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033832,
+        "kind": "tool.call"
+       },
+       {
+        "bucket": 449033836,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033841,
+        "kind": "tool.result"
+       },
+       {
+        "bucket": 449033844,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033847,
+        "kind": "tool.call"
+       },
+       {
+        "bucket": 449033851,
+        "kind": "thinking"
+       },
+       {
+        "bucket": 449033855,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033860,
+        "kind": "tool.call"
+       },
+       {
+        "bucket": 449033865,
+        "kind": "fs.observation"
+       },
+       {
+        "bucket": 449033869,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033872,
+        "kind": "tool.result"
+       },
+       {
+        "bucket": 449033875,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033879,
+        "kind": "hold.opened"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_kepler",
+     "sort": "0003",
+     "row": {
+      "agent": "ag_kepler",
+      "ordinal": 2,
+      "name": "kepler",
+      "role": "reviewer",
+      "state": "working",
+      "control": "wrapped",
+      "harness": "agy",
+      "model": "gemini-4-neon",
+      "host": "studio",
+      "cell": "worktree",
+      "tokens_total": 74000,
+      "activity": [
+       0,
+       1,
+       1,
+       3,
+       2,
+       4,
+       5,
+       3,
+       6,
+       5,
+       7,
+       6,
+       5,
+       7,
+       8,
+       6
+      ],
+      "marks": [
+       {
+        "bucket": 449033838,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033840,
+        "kind": "tool.call"
+       },
+       {
+        "bucket": 449033845,
+        "kind": "tool.call"
+       },
+       {
+        "bucket": 449033849,
+        "kind": "thinking"
+       },
+       {
+        "bucket": 449033854,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033858,
+        "kind": "prose"
+       },
+       {
+        "bucket": 449033863,
+        "kind": "tool.call"
+       },
+       {
+        "bucket": 449033867,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033874,
+        "kind": "prose"
+       },
+       {
+        "bucket": 449033877,
+        "kind": "message"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_juno",
+     "sort": "0004",
+     "row": {
+      "agent": "ag_juno",
+      "ordinal": 3,
+      "name": "juno",
+      "role": "tests",
+      "state": "waiting",
+      "control": "owned",
+      "harness": "claude",
+      "model": "sonnet-5.5",
+      "host": "studio",
+      "cell": "worktree",
+      "tokens_total": 23000,
+      "activity": [
+       0,
+       0,
+       2,
+       5,
+       7,
+       6,
+       3,
+       1,
+       0,
+       0,
+       1,
+       4,
+       6,
+       2,
+       0,
+       0
+      ],
+      "marks": [
+       {
+        "bucket": 449033842,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033845,
+        "kind": "fs.observation"
+       },
+       {
+        "bucket": 449033849,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033852,
+        "kind": "tool.result"
+       },
+       {
+        "bucket": 449033866,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033869,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033880,
+        "kind": "tool.result"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_moss",
+     "sort": "0005",
+     "row": {
+      "agent": "ag_moss",
+      "ordinal": 4,
+      "name": "moss",
+      "role": "docs",
+      "state": "idle",
+      "control": "owned",
+      "harness": "codex",
+      "model": "gpt-6-luna",
+      "host": "forge",
+      "cell": "cell",
+      "tokens_total": 8000,
+      "activity": [
+       1,
+       2,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "marks": [
+       {
+        "bucket": 449033831,
+        "kind": "exchange.request"
+       },
+       {
+        "bucket": 449033832,
+        "kind": "fs.observation"
+       },
+       {
+        "bucket": 449033836,
+        "kind": "prose"
+       }
+      ]
+     }
+    },
+    {
+     "key": "ag_wren",
+     "sort": "0006",
+     "row": {
+      "agent": "ag_wren",
+      "ordinal": 5,
+      "name": "wren",
+      "role": "bench",
+      "state": "working",
+      "control": "observed",
+      "harness": "opencode",
+      "model": "ollama/qwen3-coder",
+      "host": "harbor",
+      "cell": "host",
+      "tokens_total": 55000,
+      "activity": [
+       4,
+       4,
+       5,
+       4,
+       6,
+       5,
+       5,
+       6,
+       4,
+       5,
+       6,
+       5,
+       4,
+       6,
+       5,
+       5
+      ],
+      "marks": [
+       {
+        "bucket": 449033831,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033834,
+        "kind": "tool.result"
+       },
+       {
+        "bucket": 449033839,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033846,
+        "kind": "tool.result"
+       },
+       {
+        "bucket": 449033851,
+        "kind": "net"
+       },
+       {
+        "bucket": 449033856,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033862,
+        "kind": "tool.result"
+       },
+       {
+        "bucket": 449033868,
+        "kind": "shell"
+       },
+       {
+        "bucket": 449033874,
+        "kind": "tool.result"
+       },
+       {
+        "bucket": 449033879,
+        "kind": "shell"
+       }
+      ]
+     }
+    }
+   ],
+   "total": 7,
+   "before": 0,
+   "score": {
+    "bucket_s": 4,
+    "first_bucket": 449033831,
+    "buckets": 50
+   }
+  },
+  "holds": {
+   "total": 1,
+   "before": 0,
+   "rows": [
+    {
+     "key": "hd_01",
+     "sort": "0000",
+     "row": {
+      "agent": "ag_vesper",
+      "action": "git push --force origin feat/witness-mirror",
+      "rule": "git.no-force-push",
+      "expires_s": 1796135815
+     }
+    }
+   ]
+  },
+  "moment": {
+   "single": {
+    "bucket": {
+     "index": 449033865,
+     "width_ms": 4000
+    },
+    "previous": {
+     "agent": "ag_kepler",
+     "record": "rc_084411",
+     "at": "2026-12-01T14:30:33.000000Z",
+     "kind": "prose",
+     "grade": "held",
+     "summary": {
+      "text": "retain() drops the proof on retry",
+      "more": false
+     },
+     "target": null,
+     "lines": null
+    },
+    "rows": [
+     {
+      "agent": "ag_rook",
+      "record": "rc_084415",
+      "at": "2026-12-01T14:31:01.000000Z",
+      "kind": "fs.observation",
+      "grade": "signed",
+      "summary": {
+       "text": "Edit",
+       "more": false
+      },
+      "target": {
+       "text": "crates/ledger/src/append.rs",
+       "more": false
+      },
+      "lines": {
+       "added": 18,
+       "removed": 4
+      }
+     },
+     {
+      "agent": "ag_vesper",
+      "record": "rc_084416",
+      "at": "2026-12-01T14:31:03.000000Z",
+      "kind": "fs.observation",
+      "grade": "signed",
+      "summary": {
+       "text": "apply_patch",
+       "more": false
+      },
+      "target": {
+       "text": "crates/ledger/src/witness.rs",
+       "more": false
+      },
+      "lines": {
+       "added": 9,
+       "removed": 2
+      }
+     }
+    ],
+    "next": {
+     "agent": "ag_juno",
+     "record": "rc_084420",
+     "at": "2026-12-01T14:31:26.000000Z",
+     "kind": "shell",
+     "grade": "held",
+     "summary": {
+      "text": "cargo test append_e2e",
+      "more": false
+     },
+     "target": null,
+     "lines": null
+    }
+   }
+  },
+  "ledger": {
+   "single": {
+    "seq": 48211,
+    "state": "signed",
+    "grade": "witnessed",
+    "witness": "forge"
+   }
+  },
+  "detail": {
+   "single": {
+    "kind": "tool.call",
+    "grade": "signed",
+    "tool": "Edit",
+    "agent": {
+     "name": "rook",
+     "ordinal": 0,
+     "role": "implementer"
+    },
+    "at": "2026-12-01T14:31:07.000000Z",
+    "duration_ms": 412,
+    "exit": "ok",
+    "target": "crates/ledger/src/append.rs",
+    "added": 18,
+    "removed": 4,
+    "version_before": 41,
+    "version_after": 42
+   }
+  },
+  "effects": {
+   "single": {
+    "count": 3,
+    "files": [
+     {
+      "path": "append.rs",
+      "did": "modify",
+      "added": 18,
+      "removed": 4,
+      "note": "v41 → v42 · tool · fs",
+      "grade": "signed",
+      "named": true
+     },
+     {
+      "path": "append.rs.orig",
+      "did": "made, removed",
+      "note": "6.1 kB kept · fs only",
+      "grade": "held"
+     },
+     {
+      "path": "target/…/dep",
+      "did": "rebuilt",
+      "ignored": true
+     }
+    ],
+    "procs": [
+     {
+      "cmd": "rustfmt",
+      "args": "--edition 2024 append.rs"
+     },
+     {
+      "cmd": "git",
+      "args": "status --porcelain"
+     }
+    ],
+    "connections": 0
+   }
+  },
+  "linked": {
+   "single": {
+    "cause": [
+     {
+      "kind": "message",
+      "who": "marlowe",
+      "text": "witness retention first"
+     },
+     {
+      "kind": "prompt",
+      "text": "make the witness retain exact…"
+     },
+     {
+      "kind": "exchange.request",
+      "who": "x_000805",
+      "text": "opus-5.5  2.8k→377"
+     },
+     {
+      "kind": "tool.call",
+      "who": "Edit",
+      "text": "this call"
+     }
+    ],
+    "proof": [
+     {
+      "of": "transcript line",
+      "grade": "signed",
+      "note": "sha 9c41…e07a"
+     },
+     {
+      "of": "wire bytes",
+      "grade": "signed",
+      "note": "sha 51d0…a2bc"
+     },
+     {
+      "of": "fs pre/post image",
+      "grade": "signed",
+      "note": "sha 77e2…0c19"
+     },
+     {
+      "of": "ledger §48,207",
+      "grade": "witnessed",
+      "note": "forge co-signed"
+     },
+     {
+      "of": "append.rs.orig",
+      "grade": "gap",
+      "note": "no tool call owns it"
+     }
+    ]
+   }
+  }
+ },
+ "view": {
+  "place": "pack",
+  "selected": "ag_rook",
+  "cursor_bucket": 449033865,
+  "utc_offset_s": 0,
+  "composer_to": {
+   "name": "rook",
+   "ordinal": 0,
+   "role": "implementer"
+  },
+  "composer_draft": "line 212: keep the proof when you retry",
+  "trail": [
+   "tidewatch",
+   "pack"
+  ],
+  "now": 1796135531000000
+ }
+}

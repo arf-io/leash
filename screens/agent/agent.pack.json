@@ -1,0 +1,9 @@
+{"format":"nocturne.pack.v1","name":"agent","title":"Agent screen","version":"1","description":"The templates of the Agent screen: what its lists are made of, one instance a slot.","components":[
+{"name":"sess","title":"Session cell","description":"One session of the strip: its state's mark, when it started, how many turns it ran.","size":[22,1],"params":{
+"slot":{"default":0,"help":"The session's position in the strip, from zero."},
+"cell-text":{"default":"▪ 08:12 · 142 turns","help":"One session: its state's mark, when it started, how many turns."},
+"cell-spans":{"default":[{"begin":0,"end":3,"foreground":"#68748f"},{"begin":4,"end":9,"foreground":"#b4bfd6"},{"begin":9,"end":22,"foreground":"#68748f"}],"help":"The cell's inks: the mark in the state's ink, the clock in text, the rest dim."}
+},"commands":[
+{"op":"text-effect","id":"$id","role":"sess","text":"$(cell-text)","spans":"$(cell-spans)","foreground":"#b4bfd6","layout":{"wrap":"none"},"preferred":{"columns":22,"rows":1},"hitTestable":false}
+]}
+]}

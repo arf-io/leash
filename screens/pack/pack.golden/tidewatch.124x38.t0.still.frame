@@ -1,0 +1,119 @@
+leash-frame 1
+size 124 38
+text
+|                                                                                                                            |
+|  L E A S H  tidewatch  ›  pack         7 agents  5 live  ⚑ 1   $35.07 today     § 48,211 signed ✓✓ forge         14:32:11  |
+|  ──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·──────╌·  |
+|  PLACES       ╭ SCORE · 7 lanes · 4 s a mark ──────────────────────────────────────────────────────────────────────────╮   |
+|   1  pack     │                                                                                                        │   |
+|               │                                 14:28:44           14:30     14:31▾            now tokens              │   |
+|   2  agent    │                                                                                                        │   |
+|               │   ★ marlowe  listening owned    »················¶········⊛·············»········¶   41k               │   |
+|   3  files    │     claude·opus-5.5             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠤⠤⠤⢄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡠⠤⠤⢄⣀⣀⣀⣀⣀⣀⣀⣀ studio              │   |
+|               │  ▎◆ rook     working   owned    ··❯·⇄·∴··ƒ··ƒ··⇄···∴··ƒ···⇄···∴···±··$·↳··⇄··±·$·⇄  182k               │   |
+|   4  git      │  ▎  claude·opus-5.5             ⣀⡠⠤⠤⠤⠤⠤⠤⠔⠒⠒⠊⠉⠉⠉⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠒⠒⠒⠉⠉ studio              │   |
+|               │   ● vesper   held      wrapped  ⇄ƒ···$····↳··⇄··ƒ···∴···⇄····ƒ····±···$··↳··⇄···⚑·   96k               │   |
+|   5  wire     │     codex·gpt-6.2-sol           ⠤⠔⠒⠒⠒⠉⠉⠉⠑⠒⠒⠊⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠒⠒⠒⠢⠤⠤⢄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ forge               │   |
+|               │   ▲ kepler   working   wrapped  ·······⇄·ƒ····ƒ···∴····⇄···¶····ƒ···⇄······¶··»···   74k               │   |
+|   6  proof    │     agy·gemini-4-neon           ⣀⣀⣀⣀⣀⣀⣀⣀⡠⠤⠤⢄⣀⣀⣀⠤⠤⠤⠔⠒⠒⠢⠤⠤⠤⠒⠒⠒⠒⠒⠒⠊⠉⠉⠉⠒⠒⠒⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠒⠒ studio              │   |
+|               │   ■ juno     waiting   owned    ···········⇄··±···$··↳·············⇄··$··········↳   23k               │   |
+|   7  rules    │     claude·sonnet-5.5           ⣀⣀⣀⣀⣀⣀⣀⡠⠤⠔⠒⠊⠉⠉⠉⠒⠒⠒⠢⠤⠤⢄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠤⠤⠤⠔⠒⠒⠤⢄⣀⣀⣀⣀⣀⣀⣀ studio              │   |
+|               │   ⬢ moss     idle      owned    ⇄±···¶············································    8k               │   |
+|   8  chief    │     codex·gpt-6-luna            ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ forge               │   |
+|               │   ◈ wren     working   observed $··↳····$······↳····⌁····$·····↳·····$·····↳····$·   55k               │   |
+|   9  memory   │     opencode·ollama/qwen3-co…   ⠤⠤⠤⠤⠤⠒⠒⠒⠢⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠤⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒⠒⠢⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒ harbor              │   |
+|               │                                                                                                        │   |
+|   0  strata   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯   |
+|               ╭ MOMENT 14:31:00 · 2 agents acted ──────────────────────────────────────────────────────────────────────╮   |
+|               │  ◆ rook    ± Edit         crates/ledger/src/append.rs       +18 −4   ✓                                 │   |
+|               │  ● vesper  ± apply_patch  crates/ledger/src/witness.rs      +9 −2    ✓                                 │   |
+|               │                                                                                                        │   |
+|               │    before  ▲ kepler ¶ retain() drops the proof on retry          −27 s                                 │   |
+|               │    after   ■ juno   $ cargo test append_e2e                      +26 s                                 │   |
+|               │                                                                                                        │   |
+|               ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯   |
+|               ╭ ⚑ HOLD · yours to decide · h open · a allow once · d deny ─────────────────────────────────────────────╮   |
+|               │  ● vesper wants git push --force origin feat/witness-mirror   rule git.no-force-push   4:44 left       │   |
+|               ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯   |
+|  ╭ SAY ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮  |
+|  │ ❯ @rook line 212: keep the proof when you retry▏                            steer · queue · interrupt   tab mode     │  |
+|  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  |
+|  j/k agent   ←/→ moment   enter open   space lens   h hold   n new agent   / search   : command   ? help                   |
+ink
+0: 124x000000
+1: 2x000000 9xeef2fb 2x000000 9xb4bfd6 5x394258 4xeef2fb 9x000000 1xeef2fb 9x68748f 1x7fe0c0 7x68748f 3xe88a9a 3x000000 1x68748f 5xeef2fb 6x68748f 5x000000 1x7fd1a6 1x000000 6xeef2fb 8x68748f 2x7fe0c0 6x68748f 9x000000 8xb4bfd6 2x000000
+2: 2x000000 120x252c3d 2x000000
+3: 2x000000 6x394258 7x000000 1x252c3d 30x68748f 75x252c3d 3x000000
+4: 2x000000 3x0a0d14 8xeef2fb 2x000000 1x252c3d 104x000000 1x252c3d 3x000000
+5: 15x000000 1x252c3d 33x000000 8x394258 11xb4bfd6 5x394258 5xb4bfd6 5x68748f 1x7fe0c0 12xb4bfd6 10x394258 14x000000 1x252c3d 3x000000
+6: 2x000000 11x68748f 2x000000 1x252c3d 104x000000 1x252c3d 3x000000
+7: 15x000000 1x252c3d 2x000000 3xeef2fb 9xb4bfd6 10xeef2fb 8x394258 1x000000 1xeef2fb 16x252c3d 1xeef2fb 8x252c3d 1xeef2fb 13x252c3d 1xeef2fb 8x252c3d 1xeef2fb 6xb4bfd6 15x000000 1x252c3d 3x000000
+8: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 1xeef2fb 27x68748f 3x000000 50x68748f 8x394258 13x000000 1x252c3d 3x000000
+9: 15x000000 1x252c3d 2x000000 3x6ed5ab 9xeef2fb 10x7fe0c0 8x394258 1x000000 2x252c3d 1x6ed5ab 1x252c3d 1x6ed5ab 1x252c3d 1x6ed5ab 2x252c3d 1x6ed5ab 2x252c3d 1x6ed5ab 2x252c3d 1x6ed5ab 3x252c3d 1x6ed5ab 2x252c3d 1x6ed5ab 3x252c3d 1x6ed5ab 3x252c3d 1x6ed5ab 3x252c3d 1xeef2fb 2x252c3d 1x6ed5ab 1x252c3d 1x6ed5ab 2x252c3d 1x6ed5ab 2x252c3d 1x6ed5ab 1x252c3d 1x6ed5ab 1x252c3d 1x6ed5ab 6xb4bfd6 15x000000 1x252c3d 3x000000
+10: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 1x6ed5ab 27x68748f 3x000000 50x3a775e 8x394258 13x000000 1x252c3d 3x000000
+11: 15x000000 1x252c3d 2x000000 3xe9b364 9xb4bfd6 10xe88a9a 8x394258 1x000000 2xe9b364 3x252c3d 1xe9b364 4x252c3d 1xe9b364 2x252c3d 1xe9b364 2x252c3d 1xe9b364 3x252c3d 1xe9b364 3x252c3d 1xe9b364 4x252c3d 1xe9b364 4x252c3d 1xeef2fb 3x252c3d 1xe9b364 2x252c3d 1xe9b364 2x252c3d 1xe9b364 3x252c3d 1xe88a9a 1x252c3d 6xb4bfd6 15x000000 1x252c3d 3x000000
+12: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 1xe9b364 27x68748f 3x000000 50x826235 8x394258 13x000000 1x252c3d 3x000000
+13: 15x000000 1x252c3d 2x000000 3x6cc9fd 9xb4bfd6 10x7fe0c0 8x394258 1x000000 7x252c3d 1x6cc9fd 1x252c3d 1x6cc9fd 4x252c3d 1x6cc9fd 3x252c3d 1x6cc9fd 4x252c3d 1x6cc9fd 3x252c3d 1x6cc9fd 4x252c3d 1x6cc9fd 3x252c3d 1x6cc9fd 6x252c3d 1x6cc9fd 2x252c3d 1x6cc9fd 3x252c3d 6xb4bfd6 15x000000 1x252c3d 3x000000
+14: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 1x6cc9fd 27x68748f 3x000000 50x39708e 8x394258 13x000000 1x252c3d 3x000000
+15: 15x000000 1x252c3d 2x000000 3xdfa5ec 9xb4bfd6 10xe8b86d 8x394258 1x000000 11x252c3d 1xdfa5ec 2x252c3d 1xdfa5ec 3x252c3d 1xdfa5ec 2x252c3d 1xdfa5ec 13x252c3d 1xdfa5ec 2x252c3d 1xdfa5ec 10x252c3d 1xdfa5ec 6xb4bfd6 15x000000 1x252c3d 3x000000
+16: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 1xdfa5ec 27x68748f 3x000000 50x7c5b84 8x394258 13x000000 1x252c3d 3x000000
+17: 15x000000 1x252c3d 2x000000 3xffa098 9xb4bfd6 10x68748f 8x394258 1x000000 2xffa098 3x252c3d 1xffa098 44x252c3d 6xb4bfd6 15x000000 1x252c3d 3x000000
+18: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 1xffa098 27x68748f 3x000000 50x8f5753 8x394258 13x000000 1x252c3d 3x000000
+19: 15x000000 1x252c3d 2x000000 3xa5cd7c 9xb4bfd6 10x7fe0c0 8x394258 1x000000 1xa5cd7c 2x252c3d 1xa5cd7c 4x252c3d 1xa5cd7c 6x252c3d 1xa5cd7c 4x252c3d 1xa5cd7c 4x252c3d 1xa5cd7c 5x252c3d 1xa5cd7c 5x252c3d 1xa5cd7c 5x252c3d 1xa5cd7c 4x252c3d 1xa5cd7c 1x252c3d 6xb4bfd6 15x000000 1x252c3d 3x000000
+20: 2x000000 11x68748f 2x000000 1x252c3d 2x000000 1xa5cd7c 27x68748f 3x000000 50x5b7243 8x394258 13x000000 1x252c3d 3x000000
+21: 15x000000 1x252c3d 104x000000 1x252c3d 3x000000
+22: 2x000000 11x68748f 2x000000 106x252c3d 3x000000
+23: 15x000000 1x252c3d 34x68748f 71x252c3d 3x000000
+24: 15x000000 1x252c3d 2x000000 10x6ed5ab 15x7fe0c0 34xeef2fb 9xb4bfd6 1x7fd1a6 33x000000 1x252c3d 3x000000
+25: 15x000000 1x252c3d 2x000000 10xe9b364 15x7fe0c0 43xb4bfd6 1x7fd1a6 33x000000 1x252c3d 3x000000
+26: 15x000000 1x252c3d 104x000000 1x252c3d 3x000000
+27: 15x000000 1x252c3d 2x000000 10x394258 9x39708e 44x68748f 1xb4bfd6 5x394258 33x000000 1x252c3d 3x000000
+28: 15x000000 1x252c3d 2x000000 10x394258 9x7c5b84 44x68748f 1xb4bfd6 5x394258 33x000000 1x252c3d 3x000000
+29: 15x000000 1x252c3d 104x000000 1x252c3d 3x000000
+30: 15x000000 106x252c3d 3x000000
+31: 15x000000 106xe88a9a 3x000000
+32: 15x000000 1xe88a9a 2x000000 9xe9b364 6x68748f 43xeef2fb 8x68748f 17xe88a9a 12xe8b86d 7x000000 1xe88a9a 3x000000
+33: 15x000000 106xe88a9a 3x000000
+34: 2x000000 1x252c3d 5x68748f 114x252c3d 2x000000
+35: 2x000000 1x252c3d 1x000000 2x68748f 5x6ed5ab 1x000000 39xeef2fb 1x0a0d14 28x000000 5x7fe0c0 23x394258 3x68748f 5x394258 5x000000 1x252c3d 2x000000
+36: 2x000000 120x252c3d 2x000000
+37: 2x000000 3xb4bfd6 9x394258 3xb4bfd6 10x394258 5xb4bfd6 8x394258 5xb4bfd6 8x394258 1xb4bfd6 8x394258 1xb4bfd6 13x394258 1xb4bfd6 10x394258 1xb4bfd6 11x394258 1xb4bfd6 8x394258 16x000000
+ground
+0: 124x0a0d14
+1: 124x0a0d14
+2: 124x0a0d14
+3: 15x0a0d14 106x0d111a 3x0a0d14
+4: 2x0a0d14 3x7fe0c0 10x0a0d14 106x0d111a 3x0a0d14
+5: 15x0a0d14 106x0d111a 3x0a0d14
+6: 15x0a0d14 106x0d111a 3x0a0d14
+7: 15x0a0d14 68x0d111a 1x1b2233 37x0d111a 3x0a0d14
+8: 15x0a0d14 106x0d111a 3x0a0d14
+9: 15x0a0d14 68x0d111a 1x1b2233 37x0d111a 3x0a0d14
+10: 15x0a0d14 106x0d111a 3x0a0d14
+11: 15x0a0d14 68x0d111a 1x1b2233 37x0d111a 3x0a0d14
+12: 15x0a0d14 106x0d111a 3x0a0d14
+13: 15x0a0d14 68x0d111a 1x1b2233 37x0d111a 3x0a0d14
+14: 15x0a0d14 106x0d111a 3x0a0d14
+15: 15x0a0d14 68x0d111a 1x1b2233 37x0d111a 3x0a0d14
+16: 15x0a0d14 106x0d111a 3x0a0d14
+17: 15x0a0d14 68x0d111a 1x1b2233 37x0d111a 3x0a0d14
+18: 15x0a0d14 106x0d111a 3x0a0d14
+19: 15x0a0d14 68x0d111a 1x1b2233 37x0d111a 3x0a0d14
+20: 15x0a0d14 106x0d111a 3x0a0d14
+21: 15x0a0d14 106x0d111a 3x0a0d14
+22: 15x0a0d14 106x0d111a 3x0a0d14
+23: 15x0a0d14 106x0d111a 3x0a0d14
+24: 15x0a0d14 106x0d111a 3x0a0d14
+25: 15x0a0d14 106x0d111a 3x0a0d14
+26: 15x0a0d14 106x0d111a 3x0a0d14
+27: 15x0a0d14 106x0d111a 3x0a0d14
+28: 15x0a0d14 106x0d111a 3x0a0d14
+29: 15x0a0d14 106x0d111a 3x0a0d14
+30: 15x0a0d14 106x0d111a 3x0a0d14
+31: 15x0a0d14 106x2a1820 3x0a0d14
+32: 15x0a0d14 106x2a1820 3x0a0d14
+33: 15x0a0d14 106x2a1820 3x0a0d14
+34: 2x0a0d14 120x0d111a 2x0a0d14
+35: 2x0a0d14 49x0d111a 1x6ed5ab 70x0d111a 2x0a0d14
+36: 2x0a0d14 120x0d111a 2x0a0d14
+37: 124x0a0d14

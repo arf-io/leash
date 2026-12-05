@@ -1,0 +1,213 @@
+# The Agent screen's binding map: one agent's firehose, split into feeds.
+# The document (agent.scene.json) owns layout and look; this file owns data; the formatters
+# named after a `|` or as `format` are pure Rust functions in leash-ui.
+# See design/ARCHITECT-NOTES.md, section 3.
+
+[query.overview]
+ask = "PackOverview"
+
+# Open holds. The masthead's flag counts them; a daemon that does not record holds yet is
+# shown as a gap.
+[query.holds]
+ask = "OpenHolds"
+
+[query.agent]
+ask = "AgentOverview"
+
+# The ledger's head. M0's daemon does not record it; the masthead says so once.
+[query.ledger]
+ask = "LedgerHead"
+
+# The agent's sessions, oldest first, the live one at the right of the strip.
+[query.sessions]
+ask = "AgentSessions"
+window = "$sessions_window"
+
+# Three feeds side by side, each a window on one plane of the agent's records.
+[query.mind]
+ask = "Feed"
+window = "$mind_window"
+
+[query.hands]
+ask = "Feed"
+window = "$hands_window"
+
+[query.world]
+ask = "Feed"
+window = "$world_window"
+
+# The second shelf.
+[query.terminal]
+ask = "Terminal"
+
+[query.plan]
+ask = "Feed"
+
+[query.linked]
+ask = "Linked"
+
+# ---- the frame every screen shares: drawn from the view --------------------------------------
+
+[[bind]]
+element = "mast-trail"
+field = "text"
+from = "$trail | trail"
+
+[[bind]]
+element = "mast-clock"
+field = "text"
+from = "$now | clock_now"
+
+[[bind]]
+element = "composer-to"
+field = "text"
+from = "$composer_to | address"
+
+[[bind]]
+element = "composer-draft"
+field = "text"
+from = "$composer_draft | draft"
+
+# ---- the masthead ---------------------------------------------------------------------
+
+[[bind]]
+element = "mast-pack"
+field = "text"
+from = "overview | mast_pack"
+reads = ["holds"]
+
+[[bind]]
+element = "mast-cost"
+field = "text"
+from = "overview.spend_today | spend_today"
+
+# The ledger head: the sequence counts over, the rest names the grade and the witness.
+# Where the daemon does not record a ledger the rest says so and the sequence stays blank.
+[[bind]]
+element = "mast-ledger-seq"
+field = "text"
+from = "ledger.seq | thousands"
+gap = "quiet"
+
+[[bind]]
+element = "mast-ledger-rest"
+field = "text"
+from = "ledger | ledger_rest"
+
+# ---- the header: who this is, where it runs, how full it is, how sure Leash is -------------
+# who-grade counts the agent's records by grade: what is proven, what is missing.
+
+[[bind]]
+element = "who-id"
+field = "text"
+from = "agent | agent_ident"
+
+[[bind]]
+element = "who-where"
+field = "text"
+from = "agent | agent_where"
+
+[[bind]]
+element = "who-ctx-a"
+field = "text"
+from = "agent.context | context_line"
+
+[[bind]]
+element = "who-ctx-bar"
+field = "value"
+from = "agent.context.used_tokens"
+empty = 0
+
+[[bind]]
+element = "who-ctx-bar"
+field = "maximum"
+from = "agent.context.limit_tokens"
+empty = 1
+
+[[bind]]
+element = "who-ctx-b"
+field = "text"
+from = "agent.spend | spend_line"
+
+[[bind]]
+element = "who-grade"
+field = "text"
+from = "agent.records_by_grade | grade_counts"
+
+# ---- the session strip: the agent's sessions in sequence, one cell a session ------------------
+
+[[bind]]
+element = "sessions-head"
+field = "text"
+from = "sessions | sessions_head"
+
+[[repeat]]
+template = "sess"
+into = "sessions-row"
+over = "sessions"
+
+  [[repeat.bind]]
+  part = ""
+  field = "text"
+  from = ". | sess_cell"
+
+# ---- the feeds: each a block of lines that follows the newest ----------------------------------
+
+# Compact: the feeds and the shelf fold to their first panel, and this line names what
+# folded, with each feed's count, so nothing vanishes without a word (SCREENS.md). The
+# shown panels are lit; switching tabs arrives with input, as the view variable $feed_tab.
+[[bind]]
+element = "feeds-tabs"
+field = "text"
+from = "mind | feed_tabs"
+reads = ["hands", "world", "plan", "linked"]
+
+# The line over each feed says how many records the feed has, not how many are on screen.
+[[bind]]
+element = "mind-filter"
+field = "text"
+from = "mind | mind_filter"
+
+[[bind]]
+element = "hands-filter"
+field = "text"
+from = "hands | hands_filter"
+
+[[bind]]
+element = "world-filter"
+field = "text"
+from = "world | world_filter"
+
+[[text]]
+element = "mind-list"
+over = "mind"
+format = "mind_row"
+
+[[text]]
+element = "hands-list"
+over = "hands"
+format = "hands_row"
+
+[[text]]
+element = "world-list"
+over = "world"
+format = "world_row"
+
+# ---- the second shelf ------------------------------------------------------------------------
+
+[[text]]
+element = "term-lines"
+over = "terminal"
+format = "terminal_line"
+
+[[text]]
+element = "plan-lines"
+over = "plan"
+format = "plan_row"
+follow = "start"
+
+[[text]]
+element = "links-lines"
+over = "linked"
+format = "link_row"
+follow = "start"

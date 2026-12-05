@@ -1,0 +1,110 @@
+{
+ "world": "tidewatch",
+ "about": "The sample world as the Agent screen's queries return it, for the agent rook at 14:32:11. Rows have the shape of the Live API's types. Every name, time and number is invented.",
+ "queries": {
+  "agent": {"single": {
+   "agent": "ag_rook",
+   "summary": {
+    "identity": {"ordinal": 0, "name": "rook", "role": "implementer"},
+    "session": "3e1a148a",
+    "state": "working",
+    "control": "owned",
+    "harness": "claude code 2.1",
+    "model": "opus-5.5",
+    "host": {"id": "ho_studio", "name": "studio"},
+    "tokens": 182000
+   },
+   "effort": "high",
+   "cell": "worktree wt/rook-m3",
+   "context": {"used_tokens": 182000, "limit_tokens": 1000000, "relay_at_tokens": 700000},
+   "spend": {"usd_micros": 14900000, "kind": "reported"},
+   "records_by_grade": [
+    {"grade": "signed", "count": 104},
+    {"grade": "held", "count": 12},
+    {"grade": "gap", "count": 1}
+   ]
+  }},
+  "mind": {"total": 12, "before": 6, "rows": [
+   {"key": "rc_m1", "row": {"at": "2026-12-01T14:29:02.000000Z", "kind": "message", "title": {"text": "marlowe", "more": false}, "target": {"text": "rook", "more": false},
+     "summary": {"text": "witness retention first, then the retry.", "more": false}, "grade": "signed", "turn": "tn_12", "call": null, "tool_result": null}},
+   {"key": "rc_m2", "row": {"at": "2026-12-01T14:29:10.000000Z", "kind": "prompt", "title": {"text": "operator", "more": false}, "target": null,
+     "summary": {"text": "make the witness retain exact records before it co-signs the head they produce.", "more": false}, "grade": "signed", "turn": "tn_12", "call": null, "tool_result": null}},
+   {"key": "rc_m3", "row": {"at": "2026-12-01T14:29:31.000000Z", "kind": "thinking", "title": null, "target": null,
+     "summary": {"text": "Retention has to come before the co-sign, or a crash leaves a signed head with no retained records behind it, and the witness has vouched for nothing.", "more": true}, "grade": "held", "turn": "tn_12", "call": null, "tool_result": null}},
+   {"key": "rc_m4", "row": {"at": "2026-12-01T14:30:58.000000Z", "kind": "prose", "title": {"text": "rook", "more": false}, "target": null,
+     "summary": {"text": "I'll move retain() ahead of sign_head() and fail closed when the mirror is behind.", "more": false}, "grade": "signed", "turn": "tn_12", "call": null, "tool_result": null}},
+   {"key": "rc_m5", "row": {"at": "2026-12-01T14:31:52.000000Z", "kind": "message", "title": {"text": "kepler", "more": false}, "target": {"text": "rook", "more": false},
+     "summary": {"text": "line 212 is the bug: retry drops `proof`.", "more": false}, "grade": "signed", "turn": "tn_12", "call": null, "tool_result": null}},
+   {"key": "rc_m6", "row": {"at": "2026-12-01T14:32:11.000000Z", "kind": "prose", "title": {"text": "rook", "more": false}, "target": null,
+     "summary": {"text": "Agreed. Keeping the proof across the retry", "more": false}, "grade": "observed", "turn": "tn_12", "call": null, "tool_result": null}}
+  ]},
+  "hands": {"total": 31, "before": 17, "rows": [
+   {"key": "rc_h01", "row": {"at": "2026-12-01T14:30:04.000000Z", "kind": "tool.call", "title": {"text": "Read", "more": false}, "target": {"text": "append.rs", "more": false},
+     "summary": {"text": "212 ln", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_01", "tool_result": null}},
+   {"key": "rc_h02", "row": {"at": "2026-12-01T14:30:21.000000Z", "kind": "tool.call", "title": {"text": "Grep", "more": false}, "target": {"text": "cosign\\(", "more": false},
+     "summary": {"text": "7 hits", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_02", "tool_result": null}},
+   {"key": "rc_h03", "row": {"at": "2026-12-01T14:30:33.000000Z", "kind": "tool.call", "title": {"text": "Read", "more": false}, "target": {"text": "witness.rs", "more": false},
+     "summary": {"text": "188 ln", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_03", "tool_result": null}},
+   {"key": "rc_h04", "row": {"at": "2026-12-01T14:31:07.000000Z", "kind": "tool.call", "title": {"text": "Edit", "more": false}, "target": {"text": "append.rs", "more": false},
+     "summary": {"text": "+18 −4", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_7f3a91", "tool_result": null}},
+   {"key": "rc_h05", "row": {"at": "2026-12-01T14:31:07.412000Z", "kind": "tool.result", "title": null, "target": null,
+     "summary": {"text": "3 files", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_7f3a91", "tool_result": {"duration_ms": 412, "exit_code": 0}}},
+   {"key": "rc_h06", "row": {"at": "2026-12-01T14:31:33.000000Z", "kind": "shell", "title": null, "target": null,
+     "summary": {"text": "cargo check", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_05", "tool_result": null}},
+   {"key": "rc_h07", "row": {"at": "2026-12-01T14:31:41.200000Z", "kind": "tool.result", "title": null, "target": null,
+     "summary": {"text": "41 procs", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_05", "tool_result": {"duration_ms": 8200, "exit_code": 0}}},
+   {"key": "rc_h08", "row": {"at": "2026-12-01T14:31:41.300000Z", "kind": "shell", "title": null, "target": null,
+     "summary": {"text": "cargo test -p ledger", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_06", "tool_result": null}},
+   {"key": "rc_h09", "row": {"at": "2026-12-01T14:31:50.000000Z", "kind": "tool.result", "title": null, "target": null,
+     "summary": {"text": "1 failed: retains_on_retry", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_06", "tool_result": {"duration_ms": 8700, "exit_code": 101}}},
+   {"key": "rc_h10", "row": {"at": "2026-12-01T14:31:52.000000Z", "kind": "tool.call", "title": {"text": "Edit", "more": false}, "target": {"text": "append.rs", "more": false},
+     "summary": {"text": "+6 −1", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_07", "tool_result": null}},
+   {"key": "rc_h11", "row": {"at": "2026-12-01T14:31:52.301000Z", "kind": "tool.result", "title": null, "target": null,
+     "summary": {"text": "1 file", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_07", "tool_result": {"duration_ms": 301, "exit_code": 0}}},
+   {"key": "rc_h12", "row": {"at": "2026-12-01T14:32:02.000000Z", "kind": "shell", "title": null, "target": null,
+     "summary": {"text": "cargo test retains", "more": false}, "grade": "held", "turn": "tn_12", "call": "tc_08", "tool_result": null}}
+  ]},
+  "world": {"total": 9, "before": 0, "rows": [
+   {"key": "rc_w1", "row": {"at": "2026-12-01T14:31:07.100000Z", "kind": "fs.observation", "title": {"text": "modify", "more": false}, "target": {"text": "append.rs", "more": false},
+     "summary": {"text": "v42 · +18 −4 · by Edit", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_7f3a91", "tool_result": null}},
+   {"key": "rc_w2", "row": {"at": "2026-12-01T14:31:07.200000Z", "kind": "fs.observation", "title": {"text": "made, removed", "more": false}, "target": {"text": "append.rs.orig", "more": false},
+     "summary": {"text": "v1 · fs only", "more": false}, "grade": "gap", "turn": "tn_12", "call": null, "tool_result": null}},
+   {"key": "rc_w3", "row": {"at": "2026-12-01T14:31:08.000000Z", "kind": "process", "title": {"text": "rustfmt", "more": false}, "target": null,
+     "summary": {"text": "pid 60412 · 38 ms", "more": false}, "grade": "held", "turn": "tn_12", "call": "tc_7f3a91", "tool_result": null}},
+   {"key": "rc_w4", "row": {"at": "2026-12-01T14:31:33.100000Z", "kind": "process", "title": {"text": "cargo → rustc ×40", "more": false}, "target": null,
+     "summary": {"text": "1,204 opens · 0 writes kept", "more": false}, "grade": "held", "turn": "tn_12", "call": "tc_05", "tool_result": null}},
+   {"key": "rc_w5", "row": {"at": "2026-12-01T14:31:41.500000Z", "kind": "net", "title": null, "target": {"text": "127.0.0.1:7443", "more": false},
+     "summary": {"text": "mirror", "more": false}, "grade": "held", "turn": "tn_12", "call": "tc_06", "tool_result": null}},
+   {"key": "rc_w6", "row": {"at": "2026-12-01T14:31:52.100000Z", "kind": "fs.observation", "title": {"text": "modify", "more": false}, "target": {"text": "append.rs", "more": false},
+     "summary": {"text": "v43 · +6 −1 · by Edit", "more": false}, "grade": "signed", "turn": "tn_12", "call": "tc_07", "tool_result": null}},
+   {"key": "rc_w7", "row": {"at": "2026-12-01T14:32:02.100000Z", "kind": "git", "title": null, "target": {"text": "wt/rook-m3", "more": false},
+     "summary": {"text": "2 ahead · 1 file uncommitted", "more": false}, "grade": "signed", "turn": "tn_12", "call": null, "tool_result": null}}
+  ]},
+  "sessions": {"total": 3, "before": 0, "rows": [
+   {"key": "se_9f21c3d0", "row": {"started": "2026-12-01T08:12:00.000000Z", "ended": "2026-12-01T09:49:00.000000Z", "turns": 142, "state": "done", "model": "opus-5.5"}},
+   {"key": "se_b0dd4a77", "row": {"started": "2026-12-01T11:13:00.000000Z", "ended": "2026-12-01T13:05:00.000000Z", "turns": 96, "state": "done", "model": "opus-5.5"}},
+   {"key": "se_3e1a148a", "row": {"started": "2026-12-01T13:51:00.000000Z", "ended": null, "turns": 12, "state": "working", "model": "opus-5.5"}}
+  ]},
+  "terminal": {"total": 4, "before": 0, "rows": [
+   {"key": "t1", "row": {"text": "● Update(crates/ledger/src/append.rs)"}},
+   {"key": "t2", "row": {"text": "  ⎿  Updated with 6 additions and 1 removal"}},
+   {"key": "t3", "row": {"text": "● Bash(cargo test retains_on_retry)"}},
+   {"key": "t4", "row": {"text": "  ⎿  Running… (9s · esc to interrupt)"}}
+  ]},
+  "plan": {"total": 5, "before": 0, "rows": [
+   {"key": "p1", "row": {"state": "done", "text": "read append and witness paths"}},
+   {"key": "p2", "row": {"state": "done", "text": "retain before co-sign"}},
+   {"key": "p3", "row": {"state": "doing", "text": "keep the proof across a retry"}},
+   {"key": "p4", "row": {"state": "todo", "text": "end-to-end: mirror behind, then up"}},
+   {"key": "p5", "row": {"state": "todo", "text": "hand to kepler for review"}}
+  ]},
+  "linked": {"total": 5, "before": 0, "rows": [
+   {"key": "l1", "row": {"kind": "prompt", "text": "turn 12 prompt", "relation": "cause"}},
+   {"key": "l2", "row": {"kind": "exchange.request", "text": "x_000805 opus-5.5", "relation": "cause"}},
+   {"key": "l3", "row": {"kind": "tool.call", "text": "Edit append.rs", "relation": "this"}},
+   {"key": "l4", "row": {"kind": "fs.observation", "text": "3 files · 2 processes", "relation": "effect"}},
+   {"key": "l5", "row": {"kind": "receipt", "text": "§48,207", "relation": "proof"}}
+  ]}
+ },
+ "view": {"place": "agent", "selected_record": "rc_h04", "utc_offset_s": 0, "composer_to": {"name": "rook", "ordinal": 0, "role": "implementer"}, "composer_draft": "line 212: keep the proof when you retry", "trail": ["tidewatch", "pack", "rook"], "now": 1796135531000000}
+}

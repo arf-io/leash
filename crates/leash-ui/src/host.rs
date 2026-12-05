@@ -22,6 +22,7 @@ use std::rc::Rc;
 
 const OP_QUERY_GEOMETRY: &str = "leash-query-geometry";
 const OP_QUERY_ALL_GEOMETRIES: &str = "leash-query-all-geometries";
+const OP_GRAB_TREE: &str = "leash-grab-tree";
 
 /// Errors returned by the Nocturne scene host or SDK verification.
 #[derive(Debug)]
@@ -68,6 +69,60 @@ impl From<NativeError> for HostError {
     fn from(err: NativeError) -> Self {
         Self::Native(err)
     }
+}
+
+/// The width policy Leash measures text with: ambiguous glyphs narrow, emoji wide. A test
+/// holds this against the scene's own layout, so a formatter and the scene never disagree
+/// about where a glyph lands.
+fn width_policy() -> raw::NtWidthPolicy {
+    raw::NtWidthPolicy {
+        ambiguous: raw::NT_WIDTH_ONE,
+        emoji: raw::NT_WIDTH_TWO,
+    }
+}
+
+/// Each grapheme cluster of `text`, with the cells it occupies on a row: the SDK's own
+/// segmentation and measure, so the front end counts what the scene draws. A character is
+/// not a cell: a wide ideograph takes two, a combining mark none of its own, and a cluster
+/// of many scalars can be one glyph.
+pub fn text_clusters(text: &str) -> Vec<(String, usize)> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let parsed = nocturne::Text::new(text).expect("valid UTF-8 segments");
+    let mut out = Vec::with_capacity(parsed.cluster_count());
+    for index in 0..parsed.cluster_count() {
+        let cluster = parsed
+            .cluster(index)
+            .expect("a counted cluster can be read");
+        let glyph = &text[cluster.bytes.clone()];
+        let mut metrics = raw::NtGlyphMetrics {
+            presentation: raw::NT_GLYPH_PRESENTATION_TEXT,
+            columns: 1,
+        };
+        let measured = unsafe {
+            raw::nt_glyph_measure(
+                raw::NtByteView {
+                    data: glyph.as_ptr().cast(),
+                    count: glyph.len(),
+                },
+                width_policy(),
+                &mut metrics,
+            )
+        };
+        assert_eq!(
+            measured,
+            raw::NT_RESULT_OK,
+            "the SDK measures every cluster it segmented: {glyph:?}"
+        );
+        out.push((glyph.to_string(), usize::from(metrics.columns)));
+    }
+    out
+}
+
+/// The cells `text` occupies on one row, by the SDK's measure.
+pub fn text_cells(text: &str) -> usize {
+    text_clusters(text).iter().map(|(_, cells)| cells).sum()
 }
 
 /// Verify that `prefix` holds a Release build of Nocturne SDK 2 with every
@@ -386,6 +441,7 @@ pub struct DispatchOutcome {
 struct GeometryProbe {
     single: Rc<RefCell<Option<ElementGeometry>>>,
     all: Rc<RefCell<Vec<ElementGeometry>>>,
+    tree: Rc<RefCell<*mut raw::NtTree>>,
 }
 
 /// Retained Nocturne scene host for one active screen.
@@ -494,6 +550,27 @@ impl SceneHost {
     }
 
     /// Expand a component pack `place` request without applying it.
+    /// Seed the scene's birth on a shared timeline. The interactive shell runs every
+    /// screen and the one POSIX adapter on one clock, so a scene first drawn later must
+    /// not restart time at its own first frame: the adapter has already ticked its tree
+    /// further, and a tree ticked backward fails. Seeding at the shell's zero puts every
+    /// scene on the adapter's timeline; the cost is that a screen switched to late joins
+    /// with its authored entrance already run, which r26's semantics make well-defined.
+    pub fn seed_born(&mut self, born_us: u64) {
+        if self.born_us.is_none() {
+            self.born_us = Some(born_us);
+        }
+    }
+
+    /// The scene's raw tree, for binding the process's one POSIX adapter. The caller
+    /// keeps this host alive, and drops the adapter first. The pointer is the scene's
+    /// own, lent through a scene op, and lives as long as the scene does.
+    pub fn tree_ptr(&mut self) -> Result<*mut raw::NtTree, HostError> {
+        let cmd = serde_json::json!({ "op": OP_GRAB_TREE }).to_string();
+        self.scene.command(&cmd)?;
+        Ok(*self.probe.tree.borrow())
+    }
+
     pub fn expand_pack(&mut self, request_json: &str) -> Result<String, HostError> {
         Ok(self.scene.expand(request_json)?)
     }
@@ -833,7 +910,23 @@ fn create_registered_scene() -> Result<(Scene, GeometryProbe), HostError> {
         scene.register_op(op)?;
     }
 
-    Ok((scene, GeometryProbe { single, all }))
+    let tree = Rc::new(RefCell::new(ptr::null_mut()));
+    {
+        let tree_out = Rc::clone(&tree);
+        let op = SceneOp::new(
+            OP_GRAB_TREE,
+            raw::NT_SCENE_OP_COMMAND,
+            Vec::new(),
+            move |ctx, _| {
+                *tree_out.borrow_mut() = ctx.tree_ptr();
+                Ok(())
+            },
+        )
+        .help("Lend the scene's tree to the POSIX adapter the process holds.");
+        scene.register_op(op)?;
+    }
+
+    Ok((scene, GeometryProbe { single, all, tree }))
 }
 
 /// Probe report from Nocturne's POSIX terminal adapter.
@@ -890,15 +983,22 @@ impl PosixHostHandle {
         Ok(Self { raw_host: handle })
     }
 
-    /// Drive one POSIX host step (resize check, bounded input batch, and differential present).
+    /// Drive one POSIX host step (resize check, bounded input batch, and differential
+    /// present). `reserved` are the application's own key chords: the host marks them in
+    /// its dispatch and hands each to the reserved-key callback instead of the tree.
     pub fn step(
         &mut self,
         now_us: u64,
         traverse_focus: bool,
+        reserved: &[raw::NtKeyChord],
     ) -> Result<raw::NtPosixStep, HostError> {
         let policy = raw::NtDispatchPolicy {
-            reserved: ptr::null(),
-            reserved_count: 0,
+            reserved: if reserved.is_empty() {
+                ptr::null()
+            } else {
+                reserved.as_ptr()
+            },
+            reserved_count: reserved.len(),
             traverse_focus,
         };
         let mut step_out = raw::NtPosixStep::default();
@@ -910,7 +1010,9 @@ impl PosixHostHandle {
         Ok(step_out)
     }
 
-    /// Close the POSIX terminal adapter and restore terminal settings. Idempotent.
+    /// Close the POSIX terminal adapter and restore terminal settings. Safe to call
+    /// again: the native close is itself idempotent, and the pointer stays for the
+    /// destroy that `Drop` owes.
     pub fn close(&mut self) -> Result<(), HostError> {
         if self.raw_host.is_null() {
             return Ok(());

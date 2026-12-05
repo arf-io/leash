@@ -1,0 +1,599 @@
+//! The interactive terminal shell: Leash's screens on the operator's own terminal,
+//! through Nocturne's POSIX host (m0-33).
+//!
+//! The loop is the mock player's shape, in Rust, without the C app kit: pump what
+//! arrived, evaluate the bindings, let the POSIX host present differentially and batch
+//! input, read the intents and the reserved keys, sleep to the frame budget. One scene
+//! stays alive per screen; the one POSIX adapter the process may hold is reopened on the
+//! active screen's tree when the operator switches places.
+//!
+//! Two sources, both named, neither silent: `Source::Sample` draws the sample world the
+//! golden frames use; `Source::Live` subscribes over a `leashd` socket and refuses
+//! loudly when the socket is not there.
+
+use std::os::raw::c_void;
+use std::os::unix::io::AsRawFd;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use nocturne::raw;
+use serde_json::Value as Json;
+
+use crate::bind::load::Screen;
+use crate::format;
+use crate::host::{Clock, HostError, PosixHostHandle};
+use crate::live::{LiveSession, StepOutcome, SubscriptionSpec};
+use crate::runtime::{Runtime, RuntimeError};
+use crate::store::{Change, SortKey, Store, Value};
+use leash_api::{Anchor, LocalClient, Query, ScoreRange, Window};
+use leash_model::PackId;
+use std::sync::Arc;
+
+/// A screen's three documents, as text. The caller embeds them; the shell loads them.
+pub struct ScreenFiles {
+    /// The place's name on the rail: `pack`, `agent`.
+    pub place: &'static str,
+    pub scene: &'static str,
+    pub pack: Option<&'static str>,
+    pub map: &'static str,
+}
+
+/// Where the store's truth comes from.
+pub enum Source {
+    /// The sample world the goldens use, embedded; each screen's sample fills the store.
+    Sample {
+        pack_json: &'static str,
+        agent_json: &'static str,
+    },
+    /// A running `leashd`.
+    Live { socket: PathBuf, pack: PackId },
+}
+
+/// Why the shell could not run or stopped. Every case names itself.
+#[derive(Debug)]
+pub enum ShellError {
+    NotATerminal,
+    NoDaemon { socket: PathBuf, error: String },
+    Host(HostError),
+    Runtime(RuntimeError),
+    Screen(String),
+    Live(String),
+}
+
+impl std::fmt::Display for ShellError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ShellError::NotATerminal => {
+                write!(f, "stdin and stdout must be the terminal Leash draws on")
+            }
+            ShellError::NoDaemon { socket, error } => write!(
+                f,
+                "no leashd answers at {}: {error}. Start one, or run with --sample to see the sample world",
+                socket.display()
+            ),
+            ShellError::Host(error) => write!(f, "the terminal host refused: {error}"),
+            ShellError::Runtime(error) => write!(f, "the screen could not run: {error}"),
+            ShellError::Screen(why) => write!(f, "the screens do not load: {why}"),
+            ShellError::Live(why) => write!(f, "the live session failed: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for ShellError {}
+
+impl From<HostError> for ShellError {
+    fn from(error: HostError) -> Self {
+        ShellError::Host(error)
+    }
+}
+
+impl From<RuntimeError> for ShellError {
+    fn from(error: RuntimeError) -> Self {
+        ShellError::Runtime(error)
+    }
+}
+
+/// Wall-clock microseconds, nondecreasing, starting at zero on the first frame: what the
+/// POSIX host and the scene's effects both want.
+struct SystemClock {
+    start: Instant,
+}
+
+impl SystemClock {
+    fn new() -> Self {
+        Self {
+            start: Instant::now(),
+        }
+    }
+}
+
+impl Clock for SystemClock {
+    fn now_us(&self) -> u64 {
+        u64::try_from(self.start.elapsed().as_micros()).unwrap_or(u64::MAX)
+    }
+}
+
+/// What the reserved-key callback saw, read by the loop each tick. The callback writes
+/// atomics only: it runs inside the host's input batch.
+struct AppKeys {
+    quit: AtomicBool,
+    jump: AtomicU8,
+}
+
+unsafe extern "C" fn reserved_key(
+    context: *mut c_void,
+    event: *const raw::NtEvent,
+    _text: raw::NtByteView,
+) -> raw::NtResult {
+    if context.is_null() || event.is_null() {
+        return raw::NT_RESULT_OK;
+    }
+    let keys = &*(context as *const AppKeys);
+    let event = &*event;
+    if event.kind != raw::NT_EVENT_KEY {
+        return raw::NT_RESULT_OK;
+    }
+    let key = event.data.key;
+    if key.state == raw::NT_KEY_RELEASE {
+        return raw::NT_RESULT_OK;
+    }
+    let ctrl = key.modifiers & raw::NT_MOD_CONTROL != 0;
+    if ctrl && (key.key == u32::from(b'q') || key.key == u32::from(b'c')) {
+        keys.quit.store(true, Ordering::Relaxed);
+    } else if !ctrl && (u32::from(b'0')..=u32::from(b'9')).contains(&key.key) {
+        keys.jump.store(key.key as u8, Ordering::Relaxed);
+    }
+    raw::NT_RESULT_OK
+}
+
+/// One screen, running: its runtime (scene alive), its own store, and its view defaults.
+struct Place {
+    name: &'static str,
+    runtime: Runtime,
+    store: Store,
+}
+
+fn name(text: &str) -> Arc<str> {
+    Arc::from(text)
+}
+
+fn single(variable: &str, value: Value) -> Change {
+    Change::Single {
+        name: name(variable),
+        value,
+    }
+}
+
+/// Load one sample file into a fresh store: every query, the view, and the Score window
+/// variables the Pack sample keeps beside its lanes (the same reading the tests use).
+fn sample_store(sample: &str) -> Result<Store, ShellError> {
+    let sample: Json =
+        serde_json::from_str(sample).map_err(|error| ShellError::Screen(error.to_string()))?;
+    let mut delta = Vec::new();
+    let queries = sample["queries"]
+        .as_object()
+        .ok_or_else(|| ShellError::Screen("the sample has no queries".into()))?;
+    for (query, result) in queries {
+        if let Some(value) = result.get("single") {
+            delta.push(single(query, Value::from_json(value)));
+            continue;
+        }
+        let rows = result["rows"]
+            .as_array()
+            .ok_or_else(|| ShellError::Screen(format!("sample query `{query}` has no rows")))?
+            .iter()
+            .enumerate()
+            .map(|(position, row)| {
+                let key = row["key"].as_str().unwrap_or_default();
+                let sort = match row["sort"].as_str() {
+                    Some(sort) => SortKey::new(sort.as_bytes()),
+                    None => SortKey::new(&(position as u32).to_be_bytes()),
+                };
+                (name(key), sort, Value::from_json(&row["row"]))
+            })
+            .collect();
+        delta.push(Change::Snapshot {
+            name: name(query),
+            rows,
+            total: result["total"].as_u64().unwrap_or_default(),
+            before: result["before"].as_u64().unwrap_or_default(),
+        });
+    }
+    if let Some(view) = sample["view"].as_object() {
+        for (variable, value) in view {
+            delta.push(single(&format!("${variable}"), Value::from_json(value)));
+        }
+    }
+    if let Some(score) = sample["queries"]["lanes"].get("score") {
+        delta.push(single(
+            "$score_first_bucket",
+            Value::from_json(&score["first_bucket"]),
+        ));
+        delta.push(single(
+            "$score_buckets",
+            Value::from_json(&score["buckets"]),
+        ));
+        delta.push(single(
+            "$score_bucket_s",
+            Value::from_json(&score["bucket_s"]),
+        ));
+    }
+    let mut store = Store::new();
+    store
+        .apply(&delta)
+        .map_err(|error| ShellError::Screen(format!("the sample does not apply: {error}")))?;
+    Ok(store)
+}
+
+/// The live connection: one client, one session, feeding the Pack screen's store.
+struct LiveFeed {
+    client: LocalClient,
+    session: LiveSession,
+}
+
+impl LiveFeed {
+    fn connect(socket: &PathBuf, pack: &PackId, store: &mut Store) -> Result<Self, ShellError> {
+        let mut client = LocalClient::connect(socket).map_err(|error| ShellError::NoDaemon {
+            socket: socket.clone(),
+            error: error.to_string(),
+        })?;
+        // The peek keeps an idle socket from ever blocking a frame; this timeout only
+        // guards a daemon that stalls mid-message, so it is generous rather than tight -
+        // a tight one would cut a large message in half and read as a dead session.
+        client
+            .stream()
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .map_err(|error| ShellError::Live(error.to_string()))?;
+        let mut session = LiveSession::new();
+        let window = |after: u16| Window {
+            anchor: Anchor::Start,
+            before: 0,
+            after,
+        };
+        let subscriptions = [
+            SubscriptionSpec::new("overview", Query::PackOverview { pack: pack.clone() }),
+            SubscriptionSpec::new("holds", Query::OpenHolds { pack: pack.clone() }),
+            SubscriptionSpec::new(
+                "lanes",
+                Query::PackLanes {
+                    pack: pack.clone(),
+                    window: window(16),
+                    score: ScoreRange::Live {
+                        buckets: std::num::NonZeroU16::new(50).expect("fifty is not zero"),
+                    },
+                    bucket_width_ms: std::num::NonZeroU32::new(4000).expect("four seconds"),
+                },
+            ),
+        ];
+        for spec in subscriptions {
+            session
+                .subscribe(&mut client, spec)
+                .map_err(|error| ShellError::Live(format!("{error:?}")))?;
+        }
+        // The front end owns the view: where the operator stands, and the clock's offset.
+        store
+            .apply(&[
+                single(
+                    "$trail",
+                    Value::List(vec![Value::text("live"), Value::text("pack")]),
+                ),
+                single("$utc_offset_s", Value::Int(utc_offset_s())),
+                single(
+                    "$now",
+                    Value::Int(
+                        SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .map(|at| at.as_micros() as i64)
+                            .unwrap_or_default(),
+                    ),
+                ),
+            ])
+            .map_err(|error| ShellError::Live(error.to_string()))?;
+        Ok(Self { client, session })
+    }
+
+    /// Apply what has arrived, without blocking the frame (engine rule 6). One frame
+    /// applies at most a bounded burst; the rest waits a tick, which keeps a flooding
+    /// daemon from stretching a frame unboundedly.
+    fn pump(&mut self, store: &mut Store) -> Result<(), ShellError> {
+        for _ in 0..256 {
+            match ready(self.client.stream()) {
+                Readiness::Nothing => return Ok(()),
+                Readiness::Closed => {
+                    // EOF: let the session see it once, then stop pumping.
+                    self.session
+                        .step(&mut self.client, store)
+                        .map_err(|error| ShellError::Live(format!("{error:?}")))?;
+                    return Ok(());
+                }
+                Readiness::Data => match self.session.step(&mut self.client, store) {
+                    Ok(StepOutcome::Disconnected) => return Ok(()),
+                    Ok(_) => continue,
+                    Err(error) => return Err(ShellError::Live(format!("{error:?}"))),
+                },
+                Readiness::Broken(error) => return Err(ShellError::Live(error)),
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The keys the shell keeps for itself: quit, and the places on the digits. Everything
+/// else goes to the scene.
+fn app_chords() -> Vec<raw::NtKeyChord> {
+    let mut chords = vec![
+        raw::NtKeyChord {
+            key: u32::from(b'q'),
+            modifiers: raw::NT_MOD_CONTROL,
+        },
+        raw::NtKeyChord {
+            key: u32::from(b'c'),
+            modifiers: raw::NT_MOD_CONTROL,
+        },
+    ];
+    for digit in b'0'..=b'9' {
+        chords.push(raw::NtKeyChord {
+            key: u32::from(digit),
+            modifiers: 0,
+        });
+    }
+    chords
+}
+
+/// What one nonblocking peek at the socket found.
+enum Readiness {
+    Data,
+    Nothing,
+    Closed,
+    Broken(String),
+}
+
+/// Peek without consuming or blocking, so the frame never waits on the wire (rule 6).
+fn ready(stream: &std::os::unix::net::UnixStream) -> Readiness {
+    let mut probe = [0u8; 1];
+    let took = unsafe {
+        libc::recv(
+            stream.as_raw_fd(),
+            probe.as_mut_ptr().cast(),
+            1,
+            libc::MSG_PEEK | libc::MSG_DONTWAIT,
+        )
+    };
+    match took {
+        1.. => Readiness::Data,
+        0 => Readiness::Closed,
+        _ => {
+            let error = std::io::Error::last_os_error();
+            match error.kind() {
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted => {
+                    Readiness::Nothing
+                }
+                _ => Readiness::Broken(error.to_string()),
+            }
+        }
+    }
+}
+
+/// The operator's offset from UTC, in seconds, read once from the environment (`TZ` is
+/// the system's own business; `LEASH_UTC_OFFSET_S` overrides for odd setups).
+fn utc_offset_s() -> i64 {
+    std::env::var("LEASH_UTC_OFFSET_S")
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(0)
+}
+
+/// Run the shell until the operator quits. `screens` are the places on the digit keys, in
+/// order; the first is where the shell opens.
+pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> {
+    let report = crate::host::probe_posix_terminal(0, 1)?;
+    if !report.input_tty || !report.output_tty || !report.host_available {
+        return Err(ShellError::NotATerminal);
+    }
+    let mut capabilities = report.capabilities;
+    // A terminal that says COLORTERM=truecolor gets true colour even where the probe
+    // undersold it (a multiplexer or ssh hop often strips what the probe reads).
+    if capabilities.color < raw::NT_COLOR_TRUECOLOR {
+        if let Ok(colorterm) = std::env::var("COLORTERM") {
+            if colorterm == "truecolor" || colorterm == "24bit" {
+                capabilities.color = raw::NT_COLOR_TRUECOLOR;
+            }
+        }
+    }
+    // A terminal that does not say its width policy gets the one Leash measures with
+    // (ambiguous narrow, emoji wide), so the presenter and the formatters agree.
+    if capabilities.width.ambiguous != raw::NT_WIDTH_ONE
+        && capabilities.width.ambiguous != raw::NT_WIDTH_TWO
+    {
+        capabilities.width.ambiguous = raw::NT_WIDTH_ONE;
+    }
+    if capabilities.width.emoji != raw::NT_WIDTH_ONE
+        && capabilities.width.emoji != raw::NT_WIDTH_TWO
+    {
+        capabilities.width.emoji = raw::NT_WIDTH_TWO;
+    }
+
+    // Every place's scene is built and kept alive before the terminal is taken.
+    let mut places = Vec::with_capacity(screens.len());
+    for files in &screens {
+        let screen =
+            Screen::load(files.scene, files.pack, files.map, &format::all()).map_err(|faults| {
+                ShellError::Screen(
+                    faults
+                        .iter()
+                        .map(|fault| fault.to_string())
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                )
+            })?;
+        let mut runtime = Runtime::open(screen, format::all())?;
+        // Every scene shares the shell's timeline with the one POSIX adapter (its trees
+        // are ticked by both); a scene born at its own first frame would run the
+        // adapter's clock backward when the operator switches to it.
+        runtime.seed_born(0);
+        places.push(Place {
+            name: files.place,
+            runtime,
+            store: Store::new(),
+        });
+    }
+
+    let mut live = None;
+    match &source {
+        Source::Sample {
+            pack_json,
+            agent_json,
+        } => {
+            for place in places.iter_mut() {
+                place.store = match place.name {
+                    "pack" => sample_store(pack_json)?,
+                    "agent" => sample_store(agent_json)?,
+                    other => {
+                        return Err(ShellError::Screen(format!(
+                            "no sample is embedded for the place `{other}`"
+                        )))
+                    }
+                };
+            }
+        }
+        Source::Live { socket, pack } => {
+            let feed = {
+                let place = places
+                    .iter_mut()
+                    .find(|place| place.name == "pack")
+                    .ok_or_else(|| ShellError::Screen("the shell needs the pack place".into()))?;
+                LiveFeed::connect(socket, pack, &mut place.store)?
+            };
+            live = Some(feed);
+        }
+    }
+
+    let keys = Box::new(AppKeys {
+        quit: AtomicBool::new(false),
+        jump: AtomicU8::new(0),
+    });
+
+    let clock = SystemClock::new();
+    let mut active = 0usize;
+    let mut size = (report_size().0, report_size().1);
+    let mut adapter = open_adapter(&mut places[active], &clock, &keys, capabilities)?;
+
+    let budget = Duration::from_millis(33);
+    loop {
+        let began = Instant::now();
+
+        if let Some(feed) = live.as_mut() {
+            let place = &mut places[0];
+            feed.pump(&mut place.store)?;
+        }
+
+        {
+            let place = &mut places[active];
+            place
+                .runtime
+                .frame(&place.store, &clock, size)
+                .map_err(ShellError::Runtime)?;
+            for fault in place.runtime.faults() {
+                // A fault fails its own cell on screen; the shell reports it where the
+                // operator can read it later without disturbing the frame.
+                eprintln!("leash: {fault}");
+            }
+        }
+
+        let step = adapter.handle.step(clock.now_us(), true, &app_chords())?;
+        if step.signal_number != 0 {
+            break;
+        }
+        if step.size.columns > 0 && step.size.rows > 0 {
+            size = (step.size.columns as u16, step.size.rows as u16);
+        }
+
+        let _ = places[active].runtime.host().drain_intents();
+
+        if keys.quit.swap(false, Ordering::Relaxed) {
+            break;
+        }
+        let jump = keys.jump.swap(0, Ordering::Relaxed);
+        if jump != 0 {
+            let want = match jump {
+                b'1' => Some(0usize),
+                b'2' => Some(1usize),
+                _ => None,
+            };
+            if let Some(want) = want {
+                if want != active && want < places.len() {
+                    // One POSIX adapter per process: close it, switch scenes, reopen.
+                    adapter.handle.close()?;
+                    drop(adapter);
+                    active = want;
+                    adapter = open_adapter(&mut places[active], &clock, &keys, capabilities)?;
+                }
+            }
+        }
+
+        let worked = began.elapsed();
+        if worked < budget {
+            std::thread::sleep(budget - worked);
+        }
+    }
+
+    adapter.handle.close()?;
+    Ok(())
+}
+
+/// The terminal's size right now, for the first frame; the host's steps keep it current.
+fn report_size() -> (u16, u16) {
+    // The POSIX host publishes the real size on its first step; until then the minimum
+    // the specification promises (INV-22's floor) lays the screen out legibly.
+    (80, 25)
+}
+
+/// The one POSIX adapter, with whatever its options must outlive: an indexed terminal
+/// borrows the reference palette until close.
+struct Adapter {
+    handle: PosixHostHandle,
+    _palette: Option<Box<[raw::NtRgba; 256]>>,
+}
+
+fn open_adapter(
+    place: &mut Place,
+    clock: &SystemClock,
+    keys: &AppKeys,
+    capabilities: raw::NtTerminalCapabilities,
+) -> Result<Adapter, ShellError> {
+    let mut options: raw::NtPosixHostOptions = unsafe { std::mem::zeroed() };
+    options.input_fd = 0;
+    options.output_fd = 1;
+    options.capabilities = capabilities;
+    options.motion = raw::NT_MOTION_FULL;
+    options.output_timeout_ms = 100;
+    options.alternate_screen = true;
+    options.hide_cursor = true;
+    options.catch_signals = true;
+    options.reserved_key = Some(reserved_key);
+    options.reserved_context = keys as *const AppKeys as *mut c_void;
+    // An indexed terminal reduces through a palette; the xterm reference is the SDK's own.
+    let palette = if capabilities.color == raw::NT_COLOR_INDEXED {
+        let mut colors = Box::new([raw::NtRgba::default(); 256]);
+        let filled = unsafe { raw::nt_xterm256_palette(colors.as_mut_ptr(), colors.len()) };
+        if filled != raw::NT_RESULT_OK {
+            return Err(ShellError::Host(HostError::InvalidDocument(
+                "the xterm palette could not be filled".into(),
+            )));
+        }
+        options.palette = raw::NtPaletteView {
+            colors: colors.as_ptr(),
+            count: colors.len(),
+        };
+        Some(colors)
+    } else {
+        None
+    };
+    let tree = place.runtime.host().tree_ptr()?;
+    let handle = unsafe { PosixHostHandle::open(tree, clock.now_us(), &options) }?;
+    Ok(Adapter {
+        handle,
+        _palette: palette,
+    })
+}

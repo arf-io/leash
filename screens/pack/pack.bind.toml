@@ -1,0 +1,213 @@
+# The Pack screen's binding map: which Live API queries it depends on, and what reads them.
+# The document (pack.scene.json) owns layout and look; this file owns data; the formatters
+# named after a `|` are pure Rust functions in leash-ui. See design/ARCHITECT-NOTES.md, 3.
+
+[query.overview]
+ask = "PackOverview"
+
+# Open holds. The masthead's flag counts them; a daemon that does not record holds yet is
+# shown as a gap.
+[query.holds]
+ask = "OpenHolds"
+
+[query.lanes]
+ask = "PackLanes"
+window = "$lanes_window"
+
+# The cursor bucket, read out in full.
+[query.moment]
+ask = "Moment"
+
+# The ledger's head. M0's daemon does not record it; the masthead says so once.
+[query.ledger]
+ask = "LedgerHead"
+
+# The lens: what the selected record is, did and rests on. M0's daemon records none of
+# these three surfaces; each keeps one voice to say so (rule 10), and the shapes firm up
+# against leash-api in M1.
+[query.detail]
+ask = "RecordDetail"
+
+[query.effects]
+ask = "FileEffects"
+
+[query.linked]
+ask = "Linked"
+
+# ---- the frame every screen shares: drawn from the view --------------------------------------
+
+[[bind]]
+element = "mast-trail"
+field = "text"
+from = "$trail | trail"
+
+[[bind]]
+element = "mast-clock"
+field = "text"
+from = "$now | clock_now"
+
+[[bind]]
+element = "composer-to"
+field = "text"
+from = "$composer_to | address"
+
+[[bind]]
+element = "composer-draft"
+field = "text"
+from = "$composer_draft | draft"
+
+# ---- the masthead ---------------------------------------------------------------------
+
+[[bind]]
+element = "mast-pack"
+field = "text"
+from = "overview | mast_pack"
+reads = ["holds"]
+
+[[bind]]
+element = "mast-cost"
+field = "text"
+from = "overview.spend_today | spend_today"
+
+# The ledger head: the sequence counts over, the rest names the grade and the witness.
+# Where the daemon does not record a ledger the rest says so and the sequence stays blank.
+[[bind]]
+element = "mast-ledger-seq"
+field = "text"
+from = "ledger.seq | thousands"
+gap = "quiet"
+
+[[bind]]
+element = "mast-ledger-rest"
+field = "text"
+from = "ledger | ledger_rest"
+
+# ---- the Score: one lane a slot ---------------------------------------------------------
+
+# The axis over the lanes: one column a bucket, like the marks below it.
+[[bind]]
+element = "axis-times"
+field = "text"
+from = "$score_first_bucket | axis_times"
+
+# The panel's title says how many lanes there are, and how many of them the window shows.
+[[bind]]
+element = "score"
+field = "title"
+from = "lanes | score_title"
+# Before the lanes arrive the panel has no title: it does not name a count it has not got.
+empty = { text = "" }
+
+[[repeat]]
+template = "lane"
+into = "lanes"
+over = "lanes"
+
+  [[repeat.bind]]
+  part = "bar"
+  field = "text"
+  from = ". | lane_bar"
+
+  [[repeat.bind]]
+  part = "who"
+  field = "text"
+  from = ". | lane_ident"
+
+  # Harness and model. The document folds this line away when the window is compact.
+  [[repeat.bind]]
+  part = "runs"
+  field = "text"
+  from = ". | lane_runs"
+
+  [[repeat.bind]]
+  part = "marks"
+  field = "text"
+  from = ". | lane_marks"
+
+  [[repeat.bind]]
+  part = "spark"
+  field = "data"
+  from = ".activity | spark_points"
+  empty = []
+
+  [[repeat.bind]]
+  part = "spark"
+  field = "foreground"
+  from = ". | lane_dim_ink"
+  empty = "#00000000"
+
+  [[repeat.bind]]
+  part = "toks"
+  field = "text"
+  from = ". | lane_tokens"
+
+# ---- the Moment: the cursor bucket read out in full ---------------------------------------
+
+[[bind]]
+element = "moment"
+field = "title"
+from = "moment | moment_title"
+# Before the moment arrives the panel has no title: it does not name a clock it has not got.
+empty = { text = "" }
+
+[[bind]]
+element = "moment-lines"
+field = "text"
+from = "moment | moment_lines"
+reads = ["lanes"]
+
+# ---- the Hold strip: one hold a row, told the width it has --------------------------------
+# The one-line and the two-line form are both in the document; the size classes keep one.
+
+[[text]]
+element = "hold-line"
+over = "holds"
+format = "hold_row"
+follow = "start"
+reads = ["lanes"]
+
+[[text]]
+element = "hold-two"
+over = "holds"
+format = "hold_row_two"
+follow = "start"
+reads = ["lanes"]
+
+# ---- the lens: the selected record, in M0 a read-only preview -----------------------------
+# Each of its three queries keeps a voice (rule 10): the head speaks for the detail, the
+# files for the effects, the cause for the linked records; the second reader of each query
+# is quiet, so an unrecorded surface is named once a section and never twice.
+
+[[bind]]
+element = "lens"
+field = "title"
+from = "detail.kind | lens_title"
+reads = ["lanes"]
+empty = { text = " LENS " }
+
+[[bind]]
+element = "lens-head"
+field = "text"
+from = "detail | lens_head"
+
+[[bind]]
+element = "lens-files"
+field = "text"
+from = "effects | lens_files"
+
+[[bind]]
+element = "lens-procs"
+field = "text"
+from = "effects | lens_procs"
+gap = "quiet"
+
+[[bind]]
+element = "lens-cause"
+field = "text"
+from = "linked.cause | lens_cause"
+
+[[bind]]
+element = "lens-proof"
+field = "text"
+from = "linked.proof | lens_proof"
+gap = "quiet"
