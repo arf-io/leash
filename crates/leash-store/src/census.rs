@@ -280,7 +280,7 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("old.db");
-        let db = Connection::open(&path).unwrap();
+        let mut db = Connection::open(&path).unwrap();
         db.pragma_update(None, "journal_mode", "WAL").unwrap();
         db.execute_batch(
             "create table sessions (host text, read_host text, harness text, id text);
@@ -313,11 +313,12 @@ mod tests {
                 }
                 false
             }),
-        );
+        )
+        .unwrap();
 
         let mut sessions = BTreeSet::new();
         let watermark = snapshot(&db, &mut sessions).unwrap();
-        db.progress_handler(1, None::<fn() -> bool>);
+        db.progress_handler(1, None::<fn() -> bool>).unwrap();
 
         let saw_new_session = sessions.iter().any(|s| s.id == "s2");
         let saw_new_event = watermark >= 2;
