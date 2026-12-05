@@ -335,6 +335,14 @@ fn prompt_from(value: &Value, provider: bool, state: &mut LineState) -> Vec<Even
             .collect::<Vec<_>>()
             .join("\n")
     };
+    // Codex injects its environment into the provider's user-role stream. A
+    // matching event from the actual user still goes through the ordinary UI path.
+    if provider
+        && text.trim_start().starts_with("<environment_context>")
+        && text.trim_end().ends_with("</environment_context>")
+    {
+        return vec![Event::new(Kind::Mandate)];
+    }
     if text.trim().is_empty() {
         return vec![];
     }
@@ -359,7 +367,8 @@ fn codex<'a>(line: &'a Value, state: &mut LineState) -> Vec<Event<'a>> {
             Kind::Life,
             json!({"event":"seen","id":item["id"].as_str().or_else(||item["session_id"].as_str()),"cwd":item["cwd"],"parent":item["parent_thread_id"].as_str().or_else(||item["forked_from_id"].as_str())}),
         ),
-        Some("turn_context") => return vec![],
+        // These are harness environment snapshots rather than conversation events.
+        Some("turn_context" | "world_state") => return vec![],
         Some("token_usage_record") => {
             state.exact_usage = true;
             let payload = if item.is_object() { item } else { line };

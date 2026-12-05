@@ -183,6 +183,11 @@ fn codex_provider_only_prompts_survive_and_ui_echoes_are_counted_once() {
     let host = HostId::assign(time, [5; 10]).unwrap();
     let rows = [
         ("session_meta", serde_json::json!({"id":"sapling"})),
+        ("world_state", serde_json::json!({})),
+        (
+            "response_item",
+            serde_json::json!({"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>example</environment_context>"}]}),
+        ),
         (
             "response_item",
             serde_json::json!({"type":"message","role":"user","content":[{"type":"input_text","text":"first"}]}),
@@ -215,7 +220,7 @@ fn codex_provider_only_prompts_survive_and_ui_echoes_are_counted_once() {
         &mut store,
     )
     .unwrap();
-    assert_eq!((report.new_records, report.gaps), (3, 0));
+    assert_eq!((report.new_records, report.gaps), (4, 0));
     assert_eq!(
         database
             .client()

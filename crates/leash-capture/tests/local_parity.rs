@@ -144,6 +144,10 @@ fn compare(harness: &str, variable: &str) {
         for row in db.query("SELECT kind, count(DISTINCT coalesce(body->>'uid', id)) FROM leash.record WHERE subject->>'session' = $1 AND (kind <> 'life' OR body->>'event' NOT IN ('seen','ended')) GROUP BY kind", &[&id]).unwrap() {
             let kind: String = row.get(0);
             let name = match kind.as_str() {
+                // The native reader also holds Codex provider instructions and
+                // injected environment context. The first collector has no event
+                // for those records. They are checked separately in native.rs.
+                "mandate" if harness == "codex" => continue,
                 "gap" if harness == "fx" => continue,
                 "prompt" => "input",
                 "fs.observation" => "edit",
