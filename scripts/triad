@@ -361,7 +361,11 @@ cmd_next() {
 # ---- headless runs: helpers, the architect, the pair ---------------------------------
 run_claude() {       # model dir mode(read|write) brief out
     local model=$1 dir=$2 mode=$3 brief=$4 out=$5 flags
-    if [ "$mode" = write ]; then flags=$(autonomy_flags claude "${TRIAD_AUTONOMY:-guarded}"); else flags="--restricted"; fi
+    if [ "$mode" = write ]; then
+        flags=$(autonomy_flags claude "${TRIAD_AUTONOMY:-guarded}")
+    else
+        flags="--tools Read,Glob,Grep --allowedTools Read,Glob,Grep --permission-mode dontAsk --strict-mcp-config --no-session-persistence"
+    fi
     # shellcheck disable=SC2086
     ( cd "$dir" && claude -p --model "$model" --effort "$EFFORT" $flags ${TRIAD_CLAUDE_FLAGS:-} <"$brief" >"$out" 2>"$out.err" )
 }
@@ -433,8 +437,11 @@ cmd_architect() {
     local dir seat; resolve_models; brief_arg "$@"; seat=$(my_seat); dir=$(job_dir)
     { architect_preamble; printf '# %s\n\n' "$TITLE"; cat "$BRIEF"; } >"$dir/brief.md"
     log_event "architect" "$seat asked the architect: $TITLE [$dir]"
-    ( run_claude "$M_FABLE" "$PWD" read "$dir/brief.md" "$dir/result.md" || true
-      deliver fable "$seat" "Architect answered: $TITLE. Read: $dir/result.md" ) >/dev/null 2>&1 &
+    ( if run_claude "$M_FABLE" "$PWD" read "$dir/brief.md" "$dir/result.md" && [ -s "$dir/result.md" ]; then
+          deliver fable "$seat" "Architect answered: $TITLE. Read: $dir/result.md"
+      else
+          deliver fable "$seat" "Architect run failed: $TITLE. See $dir/result.md and $dir/result.md.err"
+      fi ) >/dev/null 2>&1 &
     printf 'asked the architect; the answer will be at %s/result.md and announced in your inbox\n' "$dir"
 }
 run_pair() {         # escalation dir
