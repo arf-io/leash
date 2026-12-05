@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# A triad --exec launcher for a Hermes seat on an OpenAI-compatible endpoint.
+set -euo pipefail
+
+: "${TRIAD_SEAT:?start this launcher through triad}"
+: "${TRIAD_HOME:?triad state directory is required}"
+: "${TRIAD_KICKOFF:?triad kickoff file is required}"
+: "${LEASH_BUILD_ROOT:?a build directory for Hermes state is required}"
+: "${TRIAD_HERMES_MODEL:?set the provider model ID}"
+
+if [ -n "${TRIAD_HERMES_REPO:-}" ]; then
+    launcher=("$TRIAD_HERMES_REPO/scripts/run-in-hermes-env" hermes)
+else
+    launcher=("${TRIAD_HERMES_BIN:-hermes}")
+fi
+mode=${TRIAD_HERMES_MODE:-interactive}
+case $mode in
+    interactive|run) ;;
+    *) printf 'triad-hermes: mode must be interactive or run\n' >&2; exit 2 ;;
+esac
+if ! command -v "${launcher[0]}" >/dev/null || ! command -v triad >/dev/null; then
+    printf 'triad-hermes: Hermes and triad must be available\n' >&2
+    exit 1
+fi
+
+export HERMES_HOME="${TRIAD_HERMES_HOME:-$LEASH_BUILD_ROOT/hermes}"
+export TMPDIR="$HERMES_HOME/tmp"
+umask 077
+mkdir -p "$HERMES_HOME" "$TMPDIR"
+provider=${TRIAD_HERMES_PROVIDER:-custom}
+timeout=${TRIAD_HERMES_TIMEOUT_SECONDS:-1800}
+if [[ ! $timeout =~ ^[1-9][0-9]*$ ]]; then
+    printf 'triad-hermes: the timeout must be a positive number of seconds\n' >&2
+    exit 2
+fi
+export HERMES_API_TIMEOUT="$timeout" HERMES_API_CALL_STALE_TIMEOUT="$timeout"
+
+configure_custom() {
+    : "${TRIAD_HERMES_BASE_URL:?set the OpenAI-compatible base URL}"
+    local config
+    config=$(mktemp "$HERMES_HOME/.triad-config.XXXXXXXX")
+    if ! python3 - "$timeout" >"$config" <<'PY'
+import json
+import os
+import sys
+from urllib.parse import urlsplit
+
+url = os.environ['TRIAD_HERMES_BASE_URL']
+endpoint = urlsplit(url)
+if endpoint.scheme not in ('http', 'https') or not endpoint.hostname or endpoint.username is not None:
+    sys.exit('triad-hermes: set a base URL without embedded credentials')
+
+model = {
+    'default': os.environ['TRIAD_HERMES_MODEL'],
+    'provider': 'custom',
+    'base_url': url.rstrip('/'),
+    'api_key': 'no-auth',
+}
+limit = os.environ.get('TRIAD_HERMES_CONTEXT_TOKENS')
+if limit is not None:
+    if not limit.isascii() or not limit.isdecimal() or int(limit) <= 0:
+        sys.exit('triad-hermes: the context limit must be a positive integer')
+    model['context_length'] = int(limit)
+
+timeout = int(sys.argv[1])
+
+board_env = ['TRIAD_SEAT', 'TRIAD_HOME', 'TRIAD_SESSION', 'LEASH_BUILD_ROOT']
+json.dump({
+    'model': model,
+    'providers': {'custom': {'request_timeout_seconds': timeout, 'stale_timeout_seconds': timeout}},
+    'terminal': {
+        'backend': 'local',
+        'cwd': '.',
+        'home_mode': 'profile',
+        'env_passthrough': board_env,
+        'client_env_passthrough': board_env,
+    },
+}, sys.stdout)
+PY
+    then
+        rm -f -- "$config"
+        return 1
+    fi
+    mv -- "$config" "$HERMES_HOME/config.yaml"
+}
+
+if [ "$provider" = custom ]; then configure_custom; fi
+args=(chat --query-file "$TRIAD_KICKOFF" --provider "$provider" --model "$TRIAD_HERMES_MODEL")
+if [ "$mode" = run ]; then args+=(--oneshot --run-budget "$timeout"); fi
+if [ -n "${TRIAD_HERMES_TOOLSETS:-}" ]; then args+=(--toolsets "$TRIAD_HERMES_TOOLSETS"); fi
+exec "${launcher[@]}" "${args[@]}"

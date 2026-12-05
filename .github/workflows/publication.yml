@@ -137,5 +137,8 @@ jobs:
           printf '%s  %s\n' "$sha256" "$archive" | shasum -a 256 --check --status
           tar -xzf "$archive" --strip-components 1 "$release/cargo-deny"
           echo "$install_dir" >> "$GITHUB_PATH"
+      - name: Install PostgreSQL where the runner has none
+        if: runner.os == 'macOS'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet postgresql@17
       - name: Check the Rust workspace
         run: ci/run.sh rust

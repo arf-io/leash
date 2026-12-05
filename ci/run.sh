@@ -47,6 +47,11 @@ run_rust_stage() {
             ;;
         test)
             require_nocturne_sdk
+            if [[ -z ${LEASH_TEST_DATABASE_URL:-} ]]; then
+                local database
+                database=$("$ci_dir/../scripts/test-postgres" start)
+                eval "$database"
+            fi
             cargo test --quiet --locked --workspace --all-features
             ;;
     esac

@@ -1,9 +1,13 @@
-//! The sample world's own words.
+//! Synthetic data for the sample world.
 //!
 //! The gate condition on the screens is that no element shows its document's sample
 //! content: a bound element whose query has not arrived is blank, and a frame drawn from
 //! an empty store carries only furniture. The test for it walks the sample world's JSON,
 //! takes every string it holds, and requires each to be absent from that frame.
+
+mod tidewatch;
+
+pub use tidewatch::tidewatch_records;
 
 /// Every string value in `json`, depth first, deduplicated. Keys are not values: a query
 /// named `holds` may share a word with a key line; its rows' contents may not.

@@ -16,13 +16,13 @@ pub struct Timestamp(i64);
 pub enum TimestampError {
     #[error("not an RFC 3339 time: {0:?}")]
     Unreadable(String),
-    #[error("{0} microseconds is outside the years 0000 to 9999")]
+    #[error("{0} microseconds is outside the years 0001 to 9999")]
     OutOfRange(i64),
 }
 
 impl Timestamp {
-    /// 0000-01-01T00:00:00Z and 9999-12-31T23:59:59.999999Z.
-    const MIN: i64 = -62_167_219_200_000_000;
+    /// 0001-01-01T00:00:00Z, because PostgreSQL has no year 0, and 9999-12-31T23:59:59.999999Z.
+    const MIN: i64 = -62_135_596_800_000_000;
     const MAX: i64 = 253_402_300_799_999_999;
 
     pub fn from_unix_micros(micros: i64) -> Result<Self, TimestampError> {
@@ -41,7 +41,7 @@ impl Timestamp {
 impl fmt::Display for Timestamp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let t = OffsetDateTime::from_unix_timestamp_nanos(i128::from(self.0) * 1000)
-            .expect("a Timestamp is always within the years 0000 to 9999");
+            .expect("a Timestamp is always within the years 0001 to 9999");
         write!(
             f,
             "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:06}Z",

@@ -75,6 +75,18 @@ fn an_id_is_not_assigned_before_1970() {
 }
 
 #[test]
+fn the_history_pack_is_one_id_for_ever() {
+    assert_eq!(
+        PackId::history().to_string(),
+        "pk_00000000000000000000000001"
+    );
+    assert_eq!(
+        PackId::history().as_str().parse::<PackId>().unwrap(),
+        PackId::history()
+    );
+}
+
+#[test]
 fn every_prefix_is_different() {
     let all = AnyId::PREFIXES;
     for (i, (p, _)) in all.iter().enumerate() {
