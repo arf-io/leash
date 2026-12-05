@@ -33,6 +33,7 @@ const USAGE: &str = "usage: leash [--sample | --socket PATH] [--pack pk_ID]
   leash file FILE_ID    show the observed versions of a file
   leash export RECORD DESTINATION   copy a held file version to a new file
   leash restore RECORD DESTINATION  replace a file after holding its current bytes
+  leash import-archive ROOT MANIFEST_SHA256   join a previous custody archive by hash
   leash import-transcript {codex|claude|hermes|fx|cline|opencode|gemini|aider|agy} SOURCE   keep a native transcript
   keys: 1 pack · 2 agent · q quit
 
@@ -57,6 +58,16 @@ fn screens() -> Vec<ScreenFiles> {
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "import-archive") {
+        args.next();
+        return match transcript::archive(args.collect()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("leash: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if args.peek().is_some_and(|arg| arg == "import-transcript") {
         args.next();
         return match transcript::run(args.collect()) {

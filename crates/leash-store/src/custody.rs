@@ -33,6 +33,8 @@ pub enum CustodyError {
         doing: &'static str,
         source: io::Error,
     },
+    #[error("invalid custody manifest: {0}")]
+    Manifest(&'static str),
     #[error("{0} is not in custody")]
     Missing(BlobId),
     #[error("{blob} is damaged in custody and is not served: {why}")]
@@ -164,6 +166,84 @@ impl Archive {
         })
     }
 
+    /// Join a previous archive to this one by content. Manifest entry names are labels,
+    /// never destination paths. Verify every file before publishing the manifest or pointers.
+    pub fn import_manifest(
+        &self,
+        source: &Path,
+        id: &str,
+    ) -> Result<Vec<(String, Kept)>, CustodyError> {
+        if !is_hash(id) {
+            return Err(CustodyError::Manifest("expected a SHA-256 digest"));
+        }
+        let origin = Archive {
+            root: source.into(),
+        };
+        let relative = Path::new("manifests").join(format!("{id}.json"));
+        let text =
+            fs::read(source.join(&relative)).map_err(io_error("reading the source manifest"))?;
+        if hex(&Sha256::digest(&text)) != id {
+            return Err(CustodyError::Manifest("manifest checksum differs"));
+        }
+        let manifest: Manifest = serde_json::from_slice(&text)
+            .map_err(|_| CustodyError::Manifest("unreadable manifest"))?;
+        if manifest.format != 1 {
+            return Err(CustodyError::Manifest("unsupported format version"));
+        }
+        let mut files = Vec::with_capacity(manifest.files.len());
+        for entry in manifest.files {
+            if !is_hash(&entry.sha256)
+                || entry.chunks.len() as u64 != entry.bytes.div_ceil(CHUNK as u64)
+            {
+                return Err(CustodyError::Manifest("invalid file digest or chunk count"));
+            }
+            let blob = format!("{}{}", BlobId::PREFIX, entry.sha256)
+                .parse::<BlobId>()
+                .map_err(|_| CustodyError::Manifest("invalid file digest"))?;
+            let mut digest = Sha256::new();
+            let mut remaining = entry.bytes;
+            for chunk in entry.chunks {
+                if !is_hash(&chunk) {
+                    return Err(CustodyError::Manifest("invalid chunk digest"));
+                }
+                let bytes = origin.chunk(&blob, &chunk)?;
+                if bytes.len() as u64 != remaining.min(CHUNK as u64) {
+                    return Err(CustodyError::Manifest("incorrect chunk length"));
+                }
+                digest.update(&bytes);
+                remaining -= bytes.len() as u64;
+                if self.chunk(&blob, &chunk).is_err() {
+                    let packed = zstd::encode_all(&bytes[..], LEVEL)
+                        .map_err(io_error("compressing imported bytes"))?;
+                    replace(&self.object(&chunk), &packed)
+                        .map_err(io_error("writing an imported chunk"))?;
+                }
+            }
+            if BlobId::from_digest(digest.finalize().into()) != blob {
+                return Err(CustodyError::Manifest("file checksum differs"));
+            }
+            files.push((
+                entry.path,
+                Kept {
+                    blob,
+                    bytes: entry.bytes,
+                    manifest: id.to_owned(),
+                },
+            ));
+        }
+        let destination = self.root.join(relative);
+        if fs::read(&destination).ok().as_ref() != Some(&text) {
+            replace(&destination, &text).map_err(io_error("writing the imported manifest"))?;
+        }
+        for (_, kept) in &files {
+            if self.entry(&kept.blob).is_err() {
+                replace(&self.pointer(&kept.blob), id.as_bytes())
+                    .map_err(io_error("naming an imported blob"))?;
+            }
+        }
+        Ok(files)
+    }
+
     /// The bytes a record names, checked against the hash it names them by.
     pub fn read(&self, at: &Custody) -> Result<Vec<u8>, CustodyError> {
         let damaged = |why: &str| CustodyError::Damaged {
@@ -235,7 +315,7 @@ impl Archive {
         let entry = manifest
             .files
             .into_iter()
-            .find(|f| blob.as_str().ends_with(&f.sha256));
+            .find(|f| blob.as_str().strip_prefix(BlobId::PREFIX) == Some(f.sha256.as_str()));
         match entry {
             Some(entry) if manifest.format == 1 && entry.chunks.iter().all(|c| is_hash(c)) => {
                 Ok(entry)

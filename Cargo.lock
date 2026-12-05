@@ -569,6 +569,7 @@ dependencies = [
  "leash-store",
  "leash-testkit",
  "leash-ui",
+ "serde_json",
  "tempfile",
 ]
 

@@ -93,6 +93,11 @@ reconciles the same sources against the records already in the database.
 | `aider` | Markdown chat history |
 | `agy` | Directory containing the conversation databases |
 
+To join an existing `leash-history` archive to custody, set
+`LEASH_CUSTODY_DIR` and run `leash import-archive SOURCE_ROOT MANIFEST_SHA256`.
+The command checks each file against the original manifest, reuses chunks
+already held, and prints the blob ID and historical path for each file.
+
 ## Licence
 
 None yet. This is a prototype, published so that it can be built in the open. Until a

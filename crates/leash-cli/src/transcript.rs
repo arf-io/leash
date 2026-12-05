@@ -45,3 +45,23 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
     );
     Ok(())
 }
+
+pub fn archive(args: Vec<String>) -> Result<(), String> {
+    let [source, digest] = args.as_slice() else {
+        return Err("usage: leash import-archive ROOT MANIFEST_SHA256".into());
+    };
+    let root = std::env::var_os("LEASH_CUSTODY_DIR")
+        .filter(|path| !path.is_empty())
+        .ok_or("set LEASH_CUSTODY_DIR for archive import")?;
+    let archive = Archive::open(root).map_err(|e| e.to_string())?;
+    let files = archive
+        .import_manifest(std::path::Path::new(source), digest)
+        .map_err(|e| e.to_string())?;
+    for (path, file) in files {
+        println!(
+            "{}",
+            serde_json::json!({"path":path,"blob":file.blob,"bytes":file.bytes})
+        );
+    }
+    Ok(())
+}

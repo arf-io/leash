@@ -271,3 +271,79 @@ fn keeping_bytes_again_mends_what_was_damaged() {
         }
     }
 }
+
+#[test]
+fn previous_manifest_verifies_all_files_before_publishing_blob_names() {
+    use sha2::{Digest, Sha256};
+    fn digest(text: &[u8]) -> String {
+        format!("{:x}", Sha256::digest(text))
+    }
+    let original = folder();
+    let dest = folder();
+    let origin = Archive::open(original.path()).unwrap();
+    let destination = Archive::open(dest.path()).unwrap();
+    let mut bytes = vec![73; CHUNK + 1];
+    let mut entries = Vec::new();
+    let mut originals = Vec::new();
+    for last in [24, 88] {
+        bytes[CHUNK] = last;
+        let f = origin.keep(&host(), "sample", &bytes[..]).unwrap();
+        let m: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                original
+                    .path()
+                    .join("manifests")
+                    .join(format!("{}.json", f.manifest)),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let mut entry = m["files"][0].clone();
+        entry["path"] = format!("folder/file-{last}").into();
+        entries.push(entry);
+        originals.push(f);
+    }
+    let write_manifest = |entries: &[serde_json::Value]| {
+        let text = serde_json::to_vec(
+            &serde_json::json!({"format":1,"machine":"sample","source":"fixture","files":entries}),
+        )
+        .unwrap();
+        let id = digest(&text);
+        fs::write(
+            original.path().join("manifests").join(format!("{id}.json")),
+            text,
+        )
+        .unwrap();
+        id
+    };
+    let mut bad = entries.clone();
+    bad[1]["sha256"] = digest(b"other").into();
+    let wrong = write_manifest(&bad);
+    assert!(destination
+        .import_manifest(original.path(), &wrong)
+        .is_err());
+    assert!(originals
+        .iter()
+        .all(|f| destination.read(&f.whole()).is_err()));
+    assert!(!dest
+        .path()
+        .join("manifests")
+        .join(format!("{wrong}.json"))
+        .exists());
+    let good = write_manifest(&entries);
+    let first = destination.import_manifest(original.path(), &good).unwrap();
+    assert_eq!(
+        destination.import_manifest(original.path(), &good).unwrap(),
+        first
+    );
+    assert_eq!(first.len(), 2);
+    assert_eq!(files(&dest.path().join("objects")).len(), 3);
+    for (i, (name, imported)) in first.iter().enumerate() {
+        let last = [24, 88][i];
+        assert_eq!(name, &format!("folder/file-{last}"));
+        let actual = destination.read(&imported.whole()).unwrap();
+        assert_eq!(actual.len(), CHUNK + 1);
+        assert_eq!(actual[CHUNK], last);
+        assert_eq!(imported.blob, originals[i].blob);
+    }
+}
