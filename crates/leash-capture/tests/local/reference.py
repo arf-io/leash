@@ -51,7 +51,24 @@ elif harness == "codex":
     reference.rollout(str(source), source.stat().st_mtime, {})
 elif harness == "agy":
     reference = module.Agy("", reader, count, {}, archive="snapshot")
-    reference.read_root(str(source), 0, set(), {}, [])
+    native_root = source
+    summaries = source / "conversation_summaries.db"
+    if summaries.is_file():
+        with sqlite3.connect(summaries.resolve().as_uri() + "?mode=ro", uri=True) as conn:
+            # New clients omit the old full-text table. The original reader
+            # supports a conversation-only root but assumes that every summary
+            # index includes that table. Give it the original journals intact.
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='conversations_fts_content'").fetchone():
+                ids = {row[0] for row in conn.execute("SELECT conversation_id FROM conversation_summaries")}
+                journals = source / "conversations"
+                if ids - {file.stem for file in journals.glob("*.db")}:
+                    raise ValueError("a summary has no corresponding native conversation")
+                native_root = Path(scratch.name) / "agy"
+                native_root.mkdir()
+                (native_root / "conversations").symlink_to(journals.resolve(), target_is_directory=True)
+                if (source / "history.jsonl").is_file():
+                    (native_root / "history.jsonl").symlink_to((source / "history.jsonl").resolve())
+    reference.read_root(str(native_root), 0, set(), {}, [])
 elif harness == "aider":
     reference = module.Aider("", reader, count, {}, archive="snapshot")
     reference.history(str(source), {})
