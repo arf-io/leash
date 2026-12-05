@@ -1010,7 +1010,9 @@ impl PosixHostHandle {
         Ok(step_out)
     }
 
-    /// Close the POSIX terminal adapter and restore terminal settings. Idempotent.
+    /// Close the POSIX terminal adapter and restore terminal settings. Safe to call
+    /// again: the native close is itself idempotent, and the pointer stays for the
+    /// destroy that `Drop` owes.
     pub fn close(&mut self) -> Result<(), HostError> {
         if self.raw_host.is_null() {
             return Ok(());

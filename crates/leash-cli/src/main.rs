@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use leash_model::PackId;
-use leash_ui::terminal::{run, ScreenFiles, ShellError, Source};
+use leash_ui::terminal::{run, ScreenFiles, Source};
 
 const PACK_SCENE: &str = include_str!("../../../screens/pack/pack.scene.json");
 const PACK_PACK: &str = include_str!("../../../screens/pack/pack.pack.json");
@@ -97,10 +97,6 @@ fn main() -> ExitCode {
 
     match run(screens(), source) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error @ ShellError::NotATerminal) => {
-            eprintln!("leash: {error}");
-            ExitCode::FAILURE
-        }
         Err(error) => {
             eprintln!("leash: {error}");
             ExitCode::FAILURE

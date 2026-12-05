@@ -238,9 +238,12 @@ impl LiveFeed {
             socket: socket.clone(),
             error: error.to_string(),
         })?;
+        // The peek keeps an idle socket from ever blocking a frame; this timeout only
+        // guards a daemon that stalls mid-message, so it is generous rather than tight -
+        // a tight one would cut a large message in half and read as a dead session.
         client
             .stream()
-            .set_read_timeout(Some(Duration::from_millis(1)))
+            .set_read_timeout(Some(Duration::from_secs(1)))
             .map_err(|error| ShellError::Live(error.to_string()))?;
         let mut session = LiveSession::new();
         let window = |after: u16| Window {
@@ -290,9 +293,11 @@ impl LiveFeed {
         Ok(Self { client, session })
     }
 
-    /// Apply everything that has arrived, without blocking the frame (engine rule 6).
+    /// Apply what has arrived, without blocking the frame (engine rule 6). One frame
+    /// applies at most a bounded burst; the rest waits a tick, which keeps a flooding
+    /// daemon from stretching a frame unboundedly.
     fn pump(&mut self, store: &mut Store) -> Result<(), ShellError> {
-        loop {
+        for _ in 0..256 {
             match ready(self.client.stream()) {
                 Readiness::Nothing => return Ok(()),
                 Readiness::Closed => {
@@ -310,6 +315,7 @@ impl LiveFeed {
                 Readiness::Broken(error) => return Err(ShellError::Live(error)),
             }
         }
+        Ok(())
     }
 }
 
