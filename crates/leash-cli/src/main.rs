@@ -34,6 +34,7 @@ const USAGE: &str = "usage: leash [--sample | --socket PATH] [--pack pk_ID]
   leash links RECORD    show incoming and outgoing record links
   leash effects TOOL_CALL_ID   show the files linked to a tool call and the evidence
   leash file FILE_ID    show the observed versions of a file
+  leash diff BEFORE AFTER   compare two held versions of the same file
   leash export RECORD DESTINATION   copy a held file version to a new file
   leash restore RECORD DESTINATION  replace a file after holding its current bytes
   leash import-audit FILE   import normalized OS audit events

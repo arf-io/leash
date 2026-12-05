@@ -4,6 +4,7 @@ mod agent;
 mod connection;
 mod cursor;
 mod delta;
+mod diff;
 mod feed;
 mod pack;
 mod project;

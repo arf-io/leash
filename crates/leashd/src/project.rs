@@ -177,32 +177,55 @@ pub fn project_view(
                 usize::from(limit.get()),
             )))
         }
-        Query::FileVersion { observation } => {
-            let row = snapshot
-                .get(observation)
-                .map_err(|_| Refusal::Unavailable)?
-                .filter(|row| row.cursor <= through && row.record.kind == Kind::FsObservation)
-                .ok_or(Refusal::NotFound)?;
-            let file = row
-                .record
-                .refs
-                .iter()
-                .filter(|edge| edge.kind == RefKind::About)
-                .find_map(|edge| edge.to.as_str().parse::<FileId>().ok())
-                .ok_or(Refusal::NotRecordedYet {
-                    surface: Surface::FileVersion,
-                })?;
-            let owner = snapshot
-                .file_owner(observation, through)
-                .map_err(|_| Refusal::Unavailable)?;
-            Ok(QueryResult::FileVersion(file_version(
+        Query::FileVersion { observation } => Ok(QueryResult::FileVersion(version_at(
+            snapshot,
+            archive,
+            observation,
+            through,
+        )?)),
+        Query::FileDiff { before, after } => {
+            let old = version_at(snapshot, archive, before, through)?;
+            let new = version_at(snapshot, archive, after, through)?;
+            if old.file != new.file {
+                return Err(Refusal::NotFound);
+            }
+            let missing = || Refusal::NotRecordedYet {
+                surface: Surface::FileVersion,
+            };
+            let diff = crate::diff::compare(
                 archive,
-                file,
-                &row.record,
-                owner,
-            )))
+                old.bytes.as_ref().ok_or_else(missing)?,
+                new.bytes.as_ref().ok_or_else(missing)?,
+            )?;
+            Ok(QueryResult::FileDiff(diff))
         }
     }
+}
+
+fn version_at(
+    snapshot: &mut Snapshot<'_>,
+    archive: &Archive,
+    observation: &RecordId,
+    through: Cursor,
+) -> Result<FileVersion, Refusal> {
+    let row = snapshot
+        .get(observation)
+        .map_err(|_| Refusal::Unavailable)?
+        .filter(|row| row.cursor <= through && row.record.kind == Kind::FsObservation)
+        .ok_or(Refusal::NotFound)?;
+    let file = row
+        .record
+        .refs
+        .iter()
+        .filter(|edge| edge.kind == RefKind::About)
+        .find_map(|edge| edge.to.as_str().parse::<FileId>().ok())
+        .ok_or(Refusal::NotRecordedYet {
+            surface: Surface::FileVersion,
+        })?;
+    let owner = snapshot
+        .file_owner(observation, through)
+        .map_err(|_| Refusal::Unavailable)?;
+    Ok(file_version(archive, file, &row.record, owner))
 }
 
 fn file_version(

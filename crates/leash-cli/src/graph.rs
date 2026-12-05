@@ -13,12 +13,35 @@ const PAGE: NonZeroU16 = NonZeroU16::new(100).unwrap();
 pub fn is_command(command: &str) -> bool {
     matches!(
         command,
-        "search" | "links" | "effects" | "index-vectors" | "file" | "export" | "restore"
+        "diff" | "search" | "links" | "effects" | "index-vectors" | "file" | "export" | "restore"
     )
 }
 
 pub fn run(args: Vec<String>) -> Result<(), String> {
     match args.as_slice() {
+        [command, before, after] if command == "diff" => {
+            let id = |v: &str| v.parse().map_err(|e: leash_model::IdError| e.to_string());
+            let QueryResult::FileDiff(diff) = query(Query::FileDiff {
+                before: id(before)?,
+                after: id(after)?,
+            })?
+            else {
+                return Err("unexpected diff reply".into());
+            };
+            match diff {
+                leash_api::FileDiff::Identical=>println!("Identical file bytes."),
+                leash_api::FileDiff::Binary{before_bytes,after_bytes}=>println!("Binary files differ ({before_bytes} → {after_bytes} bytes)."),
+                leash_api::FileDiff::TooLarge{before_bytes,after_bytes}=>println!("Comparison exceeds the display limit ({before_bytes} → {after_bytes} bytes). Export both versions for a full diff."),
+                leash_api::FileDiff::Text{lines,omitted}=>{
+                    for line in lines {
+                        let (mark,num)=if let Some(n)=line.before {('-',n)} else {('+',line.after.unwrap_or_default())};
+                        println!("{mark}{num:>5}  {}{}",line.text.escape_debug(),if line.clipped {"…"} else {""});
+                        if !line.newline && !line.clipped {println!("         [no final newline]");}
+                    }
+                    if omitted>0 {println!("{omitted} more changed lines.");}
+                }
+            }
+        }
         [command, path] if command == "index-vectors" => {
             let model = word_model(path)?;
             let url = std::env::var("LEASH_DATABASE_URL")

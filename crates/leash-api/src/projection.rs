@@ -58,6 +58,7 @@ pub enum QueryResult {
     Strata(GraphPage<StrataPoint>),
     FileStory(GraphPage<FileVersion>),
     FileVersion(FileVersion),
+    FileDiff(FileDiff),
 }
 
 /// Collection deltas carry their updated counts. Single values are replaced whole.
@@ -79,6 +80,7 @@ pub enum QueryDelta {
     Strata(GraphPage<StrataPoint>),
     FileStory(GraphPage<FileVersion>),
     FileVersion(FileVersion),
+    FileDiff(FileDiff),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -383,4 +385,32 @@ pub struct StrataPoint {
     pub ordinal: Option<u32>,
     pub session: Option<SessionId>,
     pub refs: Vec<Ref>,
+}
+
+/// A local, bounded comparison of two held versions of the same file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "comparison", rename_all = "snake_case")]
+pub enum FileDiff {
+    Identical,
+    Binary {
+        before_bytes: u64,
+        after_bytes: u64,
+    },
+    TooLarge {
+        before_bytes: u64,
+        after_bytes: u64,
+    },
+    Text {
+        lines: Vec<DiffLine>,
+        omitted: usize,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiffLine {
+    pub before: Option<u32>,
+    pub after: Option<u32>,
+    pub text: String,
+    pub clipped: bool,
+    pub newline: bool,
 }

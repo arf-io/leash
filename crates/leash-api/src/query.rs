@@ -121,6 +121,10 @@ pub enum Query {
         file: FileId,
         limit: NonZeroU16,
     },
+    FileDiff {
+        before: RecordId,
+        after: RecordId,
+    },
     FileVersion {
         observation: RecordId,
     },
