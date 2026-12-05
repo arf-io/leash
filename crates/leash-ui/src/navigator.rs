@@ -124,20 +124,81 @@ fn target(id: &str) -> Option<Target> {
 }
 struct Reader(LocalClient);
 impl Reader {
-    fn get(&mut self, query: Query) -> Result<QueryResult, String> {
+    fn reply(&mut self, query: Query) -> Result<ServerMessage, String> {
         self.0
             .send(&ClientMessage::Query {
                 request_id: RequestId(1),
                 query,
             })
             .map_err(|e| e.to_string())?;
-        match self.0.receive().map_err(|e| e.to_string())? {
-            Some(ServerMessage::QueryResult { result, .. }) => Ok(result),
-            Some(ServerMessage::Refused { error, .. }) => {
-                Err(format!("The daemon returned {error:?}."))
-            }
-            _ => Err("The daemon closed the query.".into()),
+        self.0
+            .receive()
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "The daemon closed the query.".into())
+    }
+    fn get(&mut self, query: Query) -> Result<QueryResult, String> {
+        match self.reply(query)? {
+            ServerMessage::QueryResult { result, .. } => Ok(result),
+            ServerMessage::Refused { error, .. } => Err(format!("The daemon returned {error:?}.")),
+            _ => Err("Unexpected query reply.".into()),
         }
+    }
+    fn search(&mut self, term: &str, page: &mut Page) -> Result<(), String> {
+        page.summary = term.to_owned();
+        if term.is_empty() {
+            return Ok(());
+        }
+        let QueryResult::SearchText(lexical) = self.get(Query::SearchText {
+            term: term.into(),
+            limit: LIMIT,
+        })?
+        else {
+            return Err("Unexpected text search reply.".into());
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        let mut add = |label, hits: leash_api::GraphPage<RecordSummary>| {
+            page.more |= hits.truncated;
+            for hit in hits.items {
+                if seen.insert(hit.record.clone()) {
+                    let preview = hit
+                        .preview
+                        .as_ref()
+                        .map_or(hit.record.as_str(), |p| p.text.as_str());
+                    page.item(
+                        format!("{label} · {}   {preview}", hit.kind),
+                        Some(Target::Lens(hit.record.to_string())),
+                        Some(hit.record.to_string()),
+                    );
+                }
+            }
+        };
+        add("Text", lexical);
+        let status = match self.reply(Query::SearchMeaning {
+            term: term.into(),
+            limit: LIMIT,
+        }) {
+            Ok(ServerMessage::QueryResult {
+                result: QueryResult::SearchVector(rows),
+                ..
+            }) => {
+                add("Meaning", rows);
+                "Text and meaning"
+            }
+            Ok(ServerMessage::Refused {
+                error:
+                    leash_api::Refusal::NotRecordedYet {
+                        surface: leash_api::Surface::MeaningSearch,
+                    },
+                ..
+            }) => "Text · no meaning model configured",
+            Ok(ServerMessage::Refused {
+                error: leash_api::Refusal::InvalidSearch,
+                ..
+            }) => "Text · terms outside the model vocabulary",
+            _ => "Text · meaning search unavailable",
+        };
+        page.summary = format!("{term}\n{status}");
+        Ok(())
     }
     fn inspect(&mut self, id: &RecordId, proof: bool, page: &mut Page) -> Result<(), String> {
         if let QueryResult::Proof(p) = self.get(Query::Proof { record: id.clone() })? {
@@ -310,20 +371,7 @@ impl Reader {
                     }
                 }
             }
-            Target::Search(term) => {
-                p.summary = term.clone();
-                if !term.is_empty() {
-                    if let QueryResult::SearchText(rows) = self.get(Query::SearchText {
-                        term: term.clone(),
-                        limit: LIMIT,
-                    })? {
-                        p.more = rows.truncated;
-                        for r in rows.items {
-                            p.record(&r, r.record.as_str());
-                        }
-                    }
-                }
-            }
+            Target::Search(term) => self.search(term, &mut p)?,
             Target::File(id) => {
                 if let QueryResult::FileStory(story) = self.get(Query::FileStory {
                     file: id.parse().map_err(bad)?,

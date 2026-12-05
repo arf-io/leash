@@ -78,6 +78,10 @@ importing more history. Then `leash search --vector MODEL.vec WORDS` ranks the
 eligible records by cosine similarity. Leash averages the model's word vectors
 locally. A digest identifies the model, so results from different vocabularies
 stay separate. Withheld records and raw bytes stay out of the vector index.
+To include meaning matches in the terminal, start `leashd` with
+`LEASH_EMBEDDING_MODEL` pointing to the indexed model. Press `/` and enter a
+phrase. Text matches appear first. Additional meaning matches show a preview,
+and Enter opens the record. Search reports when only text results are available.
 
 In the Pack, use `j` and `k` to choose an agent and press `2` to see its current
 session. The Agent screen subscribes to its Mind, Hands and World feeds. Use

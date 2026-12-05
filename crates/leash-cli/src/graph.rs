@@ -242,6 +242,13 @@ fn print_record(record: &RecordSummary) {
         "{}  {}  {}  {}",
         record.at, record.kind, record.grade, record.record
     );
+    if let Some(preview) = &record.preview {
+        println!(
+            "  {}{}",
+            preview.text.escape_debug(),
+            if preview.more { "…" } else { "" }
+        );
+    }
 }
 
 fn more(truncated: bool) {

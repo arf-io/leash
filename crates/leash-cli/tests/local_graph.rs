@@ -4,6 +4,37 @@ use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(12);
 
+#[test]
+#[ignore = "local: requires a daemon with an indexed test model"]
+fn semantic_results_open_from_the_terminal_search_sheet() {
+    let term = std::env::var("LEASH_MEANING_TEST_TERM")
+        .expect("set a model synonym absent from the journal");
+    let socket = std::env::var("LEASH_SOCKET").expect("set the experiment socket");
+    let mut terminal = PtySession::start(
+        env!("CARGO_BIN_EXE_leash"),
+        &["--socket", &socket],
+        &[] as &[(&str, &str)],
+        (84, 26),
+    )
+    .unwrap();
+    assert!(terminal.wait_for_text(TIMEOUT, "live").is_ok());
+    terminal.send(b"/").unwrap();
+    assert!(terminal.wait_for_text(TIMEOUT, "Find").is_ok());
+    terminal.send(term.as_bytes()).unwrap();
+    terminal.send(b"\r").unwrap();
+    assert!(
+        terminal.wait_for_text(TIMEOUT, "Meaning ·").is_ok(),
+        "no semantic result visible"
+    );
+    terminal.send(b"\r").unwrap();
+    assert!(
+        terminal.wait_for_text(TIMEOUT, "Lens").is_ok(),
+        "the selected semantic result did not open"
+    );
+    terminal.send(b"q").unwrap();
+    assert!(terminal.finish(TIMEOUT).unwrap().0.success());
+}
+
 fn select(terminal: &mut PtySession, label: &str) {
     let selected = |rows: Vec<String>| rows.into_iter().find(|r| r.trim_start().starts_with('▸'));
     let mut row = terminal

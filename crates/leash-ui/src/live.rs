@@ -200,6 +200,7 @@ fn serialize_to_value<T: Serialize>(value: &T) -> Result<Value, LiveError> {
 /// Canonical snake_case label for an unrecorded [`Surface`].
 pub fn surface_name(surface: Surface) -> &'static str {
     match surface {
+        Surface::MeaningSearch => "meaning_search",
         Surface::OpenHolds => "open_holds",
         Surface::LedgerHead => "ledger_head",
         Surface::FileEffects => "file_effects",

@@ -122,7 +122,7 @@ producers. C: the screens, pivot, Strata.
 
 **Invariants** INV-07, 09, 10, 11.
 
-**Shown at the gate** For a real session from last week: the lens of an edit lists the
+**Shown at the gate** Using a real session recorded during development, the lens of an edit lists the
 files it changed, including one the agent did not name; the file's story shows versions
 from two different harnesses; a restore returns the exact earlier bytes and keeps the
 replaced ones.

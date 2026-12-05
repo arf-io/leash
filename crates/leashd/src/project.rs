@@ -208,11 +208,11 @@ pub fn project_view(
                 .search_vectors(model, vector, through, limit.get() + 1)
                 .map_err(|_| Refusal::Unavailable)?;
             Ok(QueryResult::SearchVector(page(
-                rows.into_iter().map(|row| summarize(archive, &row.record)),
+                rows.into_iter().map(|row| search_hit(archive, &row.record)),
                 usize::from(limit.get()),
             )))
         }
-        Query::SearchText { term, limit } => {
+        Query::SearchText { term, limit } | Query::SearchMeaning { term, limit } => {
             if term.trim().is_empty()
                 || term.len() > 1024
                 || term.contains('\0')
@@ -220,11 +220,22 @@ pub fn project_view(
             {
                 return Err(Refusal::InvalidSearch);
             }
+            if matches!(query, Query::SearchMeaning { .. }) {
+                let model = meaning_model()?;
+                let vector = model.embed(term).ok_or(Refusal::InvalidSearch)?;
+                let rows = snapshot
+                    .search_vectors(&model.id, &vector, through, limit.get() + 1)
+                    .map_err(|_| Refusal::Unavailable)?;
+                return Ok(QueryResult::SearchVector(page(
+                    rows.into_iter().map(|row| search_hit(archive, &row.record)),
+                    usize::from(limit.get()),
+                )));
+            }
             let rows = snapshot
                 .search_text(term, through, limit.get() + 1)
                 .map_err(|_| Refusal::Unavailable)?;
             Ok(QueryResult::SearchText(page(
-                rows.into_iter().map(|row| summarize(archive, &row.record)),
+                rows.into_iter().map(|row| search_hit(archive, &row.record)),
                 usize::from(limit.get()),
             )))
         }
@@ -393,7 +404,40 @@ fn summarize(archive: &Archive, record: &Record) -> RecordSummary {
         at: record.at,
         kind: record.kind,
         grade: checked_grade(archive, record),
+        preview: None,
     }
+}
+
+fn search_hit(archive: &Archive, record: &Record) -> RecordSummary {
+    let mut hit = summarize(archive, record);
+    if hit.grade != Grade::Failed {
+        hit.preview = display_text(
+            record,
+            &[
+                "title", "summary", "text", "detail", "what", "path", "tool", "branch", "commit",
+            ],
+        )
+        .map(crate::feed::bounded);
+    }
+    hit
+}
+
+fn meaning_model() -> Result<&'static leash_store::EmbeddingModel, Refusal> {
+    use std::{fs::File, io::BufReader, sync::OnceLock};
+    static MODEL: OnceLock<Result<leash_store::EmbeddingModel, Refusal>> = OnceLock::new();
+    MODEL
+        .get_or_init(|| {
+            let path = std::env::var_os("LEASH_EMBEDDING_MODEL")
+                .filter(|p| !p.is_empty())
+                .ok_or(Refusal::NotRecordedYet {
+                    surface: Surface::MeaningSearch,
+                })?;
+            let file = File::open(path).map_err(|_| Refusal::Unavailable)?;
+            leash_store::EmbeddingModel::read(BufReader::new(file))
+                .map_err(|_| Refusal::Unavailable)
+        })
+        .as_ref()
+        .map_err(Clone::clone)
 }
 
 fn record_detail(

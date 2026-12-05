@@ -124,6 +124,11 @@ pub enum Query {
         term: String,
         limit: NonZeroU16,
     },
+    /// Rank the text with the daemon's configured local word-vector model.
+    SearchMeaning {
+        term: String,
+        limit: NonZeroU16,
+    },
     FileStory {
         file: FileId,
         limit: NonZeroU16,
@@ -152,6 +157,7 @@ pub enum Query {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Surface {
+    MeaningSearch,
     OpenHolds,
     LedgerHead,
     FileEffects,

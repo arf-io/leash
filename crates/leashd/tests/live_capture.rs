@@ -99,6 +99,7 @@ impl Drop for Daemon {
 struct CollectorFixture {
     executable: PathBuf,
     input: PathBuf,
+    meaning_model: Option<PathBuf>,
 }
 
 impl CollectorFixture {
@@ -113,6 +114,7 @@ impl CollectorFixture {
         Self {
             executable,
             input: dir.join("page.ndjson"),
+            meaning_model: None,
         }
     }
 
@@ -142,6 +144,10 @@ impl CollectorFixture {
         watch: Option<(&HostId, &Path)>,
     ) -> Daemon {
         let mut command = Command::new(env!("CARGO_BIN_EXE_leashd"));
+        command.env_remove("LEASH_EMBEDDING_MODEL");
+        if let Some(model) = &self.meaning_model {
+            command.env("LEASH_EMBEDDING_MODEL", model);
+        }
         command
             .env("LEASH_DATABASE_URL", &database.url)
             .env_remove("LEASH_RUNTIME_DIR")
@@ -425,7 +431,24 @@ fn collector_lines_reach_the_feed_and_replay_by_commit_after_restart() {
     });
     assert!(matches!(daemon.receive(), ServerMessage::QueryResult {
         request_id: RequestId(10), result: QueryResult::SearchText(hits), ..
-    } if hits.items.len() == 1 && hits.items[0].kind == Kind::Prose));
+    } if hits.items.len() == 1 && hits.items[0].kind == Kind::Prose &&
+        hits.items[0].preview.as_ref().is_some_and(|p| p.text.contains("fourth line"))));
+    daemon.send(&ClientMessage::Query {
+        request_id: RequestId(11),
+        query: Query::SearchMeaning {
+            term: "fourth line".into(),
+            limit: NonZeroU16::new(10).unwrap(),
+        },
+    });
+    assert!(matches!(
+        daemon.receive(),
+        ServerMessage::Refused {
+            error: leash_api::Refusal::NotRecordedYet {
+                surface: leash_api::Surface::MeaningSearch
+            },
+            ..
+        }
+    ));
     daemon.send(&ClientMessage::Query {
         request_id: RequestId(9),
         query: Query::Moment {
@@ -441,6 +464,78 @@ fn collector_lines_reach_the_feed_and_replay_by_commit_after_restart() {
     } if moment.rows.len() == 1 && moment.rows[0].summary.text == "second line"
         && moment.previous.as_ref().is_some_and(|entry| entry.summary.text == "first synthetic line")
         && moment.next.as_ref().is_some_and(|entry| entry.summary.text == "third line")));
+}
+
+#[test]
+fn configured_meaning_search_returns_a_preview_for_a_word_absent_from_the_record() {
+    use leash_model::{Draft, Producer, Subject, Surface};
+    let db = Database::new();
+    if !Client::connect(&db.url, NoTls)
+        .unwrap()
+        .query_one(
+            "select exists(select from pg_available_extensions where name='vector')",
+            &[],
+        )
+        .unwrap()
+        .get::<_, bool>(0)
+    {
+        return;
+    }
+    let data = tempfile::tempdir().unwrap();
+    let runtime = tempfile::tempdir_in("/tmp").unwrap();
+    let model_path = data.path().join("garden.vec");
+    let vocabulary = b"2 2\nseed 1 0\nsprout 1 0\n";
+    fs::write(&model_path, vocabulary).unwrap();
+    let model = leash_store::EmbeddingModel::read(&vocabulary[..]).unwrap();
+    let at = Timestamp::from_unix_micros(1).unwrap();
+    let record = Draft {
+        kind: Kind::Prose,
+        plane: Plane::Mind,
+        at,
+        seen: at,
+        host: legacy_host_id("search-fixture").unwrap(),
+        subject: Subject::default(),
+        producer: Producer {
+            surface: Surface::Transcript,
+            key: None,
+        },
+        refs: vec![],
+        body: json!({"text":"seed"}),
+        source: None,
+        raw: None,
+        grade: Grade::Observed,
+        receipt: None,
+    }
+    .seal()
+    .unwrap();
+    let mut store = Store::open(&db.url).unwrap();
+    store.append(&[record]).unwrap();
+    assert_eq!(store.index_vectors(&model).unwrap(), 1);
+    let mut fixture = CollectorFixture::new(data.path());
+    fixture.meaning_model = Some(model_path);
+    fixture.write(&[json!({"t":"done","adapters":[]})]);
+    let mut daemon = fixture.start_daemon(&db, runtime.path(), &data.path().join("custody"), None);
+    let limit = NonZeroU16::new(8).unwrap();
+    daemon.send(&ClientMessage::Query {
+        request_id: RequestId(1),
+        query: Query::SearchText {
+            term: "sprout".into(),
+            limit,
+        },
+    });
+    assert!(
+        matches!(daemon.receive(),ServerMessage::QueryResult {result:QueryResult::SearchText(p),..} if p.items.is_empty())
+    );
+    daemon.send(&ClientMessage::Query {
+        request_id: RequestId(2),
+        query: Query::SearchMeaning {
+            term: "sprout".into(),
+            limit,
+        },
+    });
+    assert!(
+        matches!(daemon.receive(),ServerMessage::QueryResult {result:QueryResult::SearchVector(p),..} if p.items.len()==1 && p.items[0].preview.as_ref().is_some_and(|v| v.text=="seed"))
+    );
 }
 
 #[test]

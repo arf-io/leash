@@ -329,6 +329,9 @@ pub struct RecordSummary {
     pub at: Timestamp,
     pub kind: Kind,
     pub grade: Grade,
+    /// Public text for a search result, withheld when custody verification fails.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<BoundedText>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
