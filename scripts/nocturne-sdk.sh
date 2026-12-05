@@ -12,6 +12,8 @@ usage() {
     printf '%s\n' \
         'Usage: scripts/nocturne-sdk.sh commit' \
         '       scripts/nocturne-sdk.sh check <prefix>' \
+        '       scripts/nocturne-sdk.sh resolve' \
+        '       scripts/nocturne-sdk.sh exec <command> [arguments...]' \
         '       scripts/nocturne-sdk.sh install <prefix> [work-dir]' >&2
     exit 2
 }
@@ -149,8 +151,13 @@ install_prefix() {
 
     # Build and stage completely before touching any existing install prefix.
     local cmake_cc_args=()
-    if [[ -z "${CC:-}" ]] && command -v clang >/dev/null 2>&1; then
-        cmake_cc_args=(-DCMAKE_C_COMPILER=clang)
+    if [[ -z "${CC:-}" ]]; then
+        if command -v clang >/dev/null 2>&1; then
+            cmake_cc_args=(-DCMAKE_C_COMPILER=clang)
+        elif cc --version 2>/dev/null | grep -q 'Free Software Foundation'; then
+            # Keep GCC diagnostics visible while working around warnings in the pinned SDK.
+            cmake_cc_args=("-DCMAKE_C_FLAGS=${CFLAGS:+$CFLAGS }-Wno-error=format-truncation -Wno-error=maybe-uninitialized")
+        fi
     fi
 
     cmake -S "$src_dir" -B "$build_dir" \
@@ -189,6 +196,75 @@ install_prefix() {
     printf 'nocturne-sdk: installed Release SDK at %s\n' "$NOCTURNE_COMMIT"
 }
 
+# Publish the automatic install only once it is complete. A concurrent build may
+# install the same pinned SDK first, in which case its prefix is used.
+bootstrap_prefix() (
+    prefix=$1
+    stage=$(mktemp -d "${prefix%/*}/.nocturne-install.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    install_prefix "$stage/sdk" "$stage/work"
+    python3 - "$stage/sdk" "$prefix" <<'PY'
+import errno
+import os
+import sys
+
+try:
+    os.rename(sys.argv[1], sys.argv[2])
+except OSError as error:
+    if error.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+        raise
+PY
+)
+
+resolve_prefix() {
+    local prefix=${NOCTURNE_SDK_PREFIX:-} root stamp
+    if [[ -z "$prefix" ]]; then
+        root=${LEASH_BUILD_ROOT:-${TMPDIR:-/tmp}/leash-build-$(id -u)}
+        (umask 077; mkdir -p -- "$root")
+        if [[ -z ${LEASH_BUILD_ROOT:-} && ( ! -O "$root" || -L "$root" ) ]]; then
+            printf '%s\n' 'nocturne-sdk: default cache must be a directory owned by the current user' >&2
+            return 1
+        fi
+        prefix="$root/nocturne-$NOCTURNE_COMMIT-$(uname -s)-$(uname -m)"
+        if [[ ! -e "$prefix" && ! -L "$prefix" ]]; then
+            bootstrap_prefix "$prefix" >&2
+        fi
+        stamp="$prefix/share/nocturne/pinned-commit"
+        if [[ ! -f "$stamp" || "$(cat "$stamp")" != "$NOCTURNE_COMMIT" ]]; then
+            printf '%s\n' 'nocturne-sdk: automatic cache does not contain the pinned SDK' >&2
+            return 1
+        fi
+    fi
+    check_prefix "$prefix"
+    (cd -- "$prefix" && pwd -P)
+}
+
+find_libclang() {
+    local developer= brew_llvm= candidate library
+    if [[ -n ${LIBCLANG_PATH:-} ]]; then
+        return 0
+    fi
+    if [[ $(uname -s) == Darwin ]]; then
+        developer=$(xcode-select -p 2>/dev/null || true)
+        brew_llvm=$(brew --prefix llvm 2>/dev/null || true)
+    fi
+    for candidate in \
+        "${developer:+$developer/usr/lib}" \
+        "${developer:+$developer/Toolchains/XcodeDefault.xctoolchain/usr/lib}" \
+        "${brew_llvm:+$brew_llvm/lib}" \
+        /usr/lib/llvm-*/lib /usr/local/lib /usr/lib/*-linux-gnu /usr/lib64 /usr/lib; do
+        [[ -n "$candidate" ]] || continue
+        for library in "$candidate"/libclang.so* "$candidate"/libclang-[0-9]*.so* "$candidate"/libclang.dylib; do
+            if [[ -f "$library" ]]; then
+                export LIBCLANG_PATH="$candidate"
+                return 0
+            fi
+        done
+    done
+    printf '%s\n' 'nocturne-sdk: install libclang or set LIBCLANG_PATH to its library directory' >&2
+    return 1
+}
+
 cmd=${1:-}
 [[ $# -gt 0 ]] || usage
 shift
@@ -202,6 +278,21 @@ case "$cmd" in
         [[ $# -eq 1 ]] || usage
         check_prefix "$1"
         printf 'nocturne-sdk: Release SDK check passed\n'
+        ;;
+    resolve)
+        [[ $# -eq 0 ]] || usage
+        resolve_prefix
+        ;;
+    exec)
+        [[ $# -ge 1 ]] || usage
+        if ! command -v cmake >/dev/null; then
+            printf '%s\n' 'nocturne-sdk: building Leash requires CMake on PATH' >&2
+            exit 1
+        fi
+        find_libclang
+        NOCTURNE_SDK_PREFIX=$("$0" resolve)
+        export NOCTURNE_SDK_PREFIX
+        exec "$@"
         ;;
     install)
         [[ $# -ge 1 && $# -le 2 ]] || usage

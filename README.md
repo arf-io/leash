@@ -7,28 +7,35 @@ model, on any host. Built in the open, by agents, from a written design.
 - [The screens, moving](design/book/index.html), and `design/mock/play` to run them live.
 - [How it is being built](design/TRIAD.md), and [what is never published](design/PUBLIC.md).
 
-M0 is the spine: `leash --sample` opens the Pack and Agent screens on your terminal,
-drawn from a sample world; the live path exists and waits on the daemon's first release.
+M0 opens the Pack and Agent screens in your terminal. Run `leash --sample` for the
+sample world, or run `leash` with the daemon configured for live records.
 The milestones say what comes next, and in what order.
 
 ## Building
 
-macOS or Linux, any shell:
+On macOS or Linux, install Rust, Git, Python 3, CMake, Clang and libclang.
+Use `brew install cmake llvm rust` on macOS or install `cmake`, `clang` and
+`libclang-dev` alongside Rust on Debian or Ubuntu.
 
 ```sh
-brew install cmake llvm rust        # macOS; Debian: apt install cmake clang libclang-dev
-git clone https://github.com/arf-io/leash.git && cd leash
 scripts/build
 ./target/debug/leash --sample
 ```
 
-`scripts/build` owns the rest: it installs the Nocturne SDK (Release) into
-`~/.cache/leash/nocturne-sdk` the first time, finds libclang itself, and refuses by
-name when a prerequisite is genuinely missing. Extra arguments go to cargo
-(`scripts/build --release`).
+Use `scripts/build --release` for an optimized binary under `target/release`.
+If you set `CARGO_TARGET_DIR`, look under that directory for the binary.
+Press `1` for Pack, `2` for Agent and `Ctrl-Q` to quit. The screens adapt to
+the terminal's size and colour. `design/mock/play` opens the full set of
+designed screens.
 
-Keys: `1` pack · `2` agent · `ctrl-q` quit. The screens adapt to the terminal's size and
-colour. `design/mock/play` shows the full set of designed screens the same way.
+Use `ci/run.sh build --release` to build the full workspace. Both build scripts
+install and reuse the pinned Release Nocturne SDK and locate libclang. Set
+`LEASH_BUILD_ROOT` to select its cache location, or set `NOCTURNE_SDK_PREFIX`
+to use an installed Release SDK. For a direct Cargo build, set the prefix first.
+
+```sh
+export NOCTURNE_SDK_PREFIX="$(scripts/nocturne-sdk.sh resolve)"
+```
 
 ## Local daemon
 

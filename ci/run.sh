@@ -12,20 +12,18 @@ publication() {
     python3 "$ci_dir/../scripts/public-check" "$@"
 }
 
-require_nocturne_sdk() {
+with_nocturne_sdk() {
     if [[ -d crates/leash-ui ]]; then
-        if [[ -z "${NOCTURNE_SDK_PREFIX:-}" ]]; then
-            printf '%s\n' \
-                'CI requires NOCTURNE_SDK_PREFIX pointing to a Release Nocturne SDK (install with scripts/nocturne-sdk.sh install <prefix>).' >&2
-            return 1
-        fi
-        "$ci_dir/../scripts/nocturne-sdk.sh" check "$NOCTURNE_SDK_PREFIX"
+        "$ci_dir/../scripts/nocturne-sdk.sh" exec "$@"
+    else
+        "$@"
     fi
 }
 
 usage() {
     printf '%s\n' \
-        'Usage: ci/run.sh quick|full|rust|fmt|lint|build|test|meta' \
+        'Usage: ci/run.sh quick|full|rust|fmt|lint|test|meta' \
+        '       ci/run.sh build [--release]' \
         '       ci/run.sh deny [advisories|bans|licenses|sources]' \
         '       ci/run.sh publication [--range REVISION]' >&2
     exit 2
@@ -37,22 +35,19 @@ run_rust_stage() {
     case $stage in
         fmt) cargo fmt --all -- --check ;;
         lint)
-            require_nocturne_sdk
-            cargo clippy --quiet --locked --workspace --all-targets --all-features -- -D warnings
+            with_nocturne_sdk cargo clippy --quiet --locked --workspace --all-targets --all-features -- -D warnings
             ;;
         deny) cargo deny --locked --all-features check "$@" ;;
         build)
-            require_nocturne_sdk
-            cargo build --quiet --locked --workspace --all-features
+            with_nocturne_sdk cargo build --quiet --locked --workspace --all-features "$@"
             ;;
         test)
-            require_nocturne_sdk
             if [[ -z ${LEASH_TEST_DATABASE_URL:-} ]]; then
                 local database
                 database=$("$ci_dir/../scripts/test-postgres" start)
                 eval "$database"
             fi
-            cargo test --quiet --locked --workspace --all-features
+            with_nocturne_sdk cargo test --quiet --locked --workspace --all-features
             ;;
     esac
 }
@@ -101,7 +96,10 @@ case $mode in
             *) usage ;;
         esac
         ;;
-    fmt|lint|build|test)
+    build)
+        run_rust_stage build "$@"
+        ;;
+    fmt|lint|test)
         [[ $# -eq 0 ]] || usage
         run_rust_stage "$mode"
         ;;

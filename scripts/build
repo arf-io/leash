@@ -1,72 +1,10 @@
 #!/bin/sh
-# Build Leash with everything it needs found or installed, so no shell setup is
-# required: `scripts/build`, then run what it tells you. Any extra arguments go to
-# cargo (`scripts/build --release`).
-#
-# What it owns:
-#   - the Nocturne SDK: installed (Release) into $NOCTURNE_SDK_PREFIX, defaulting to
-#     ~/.cache/leash/nocturne-sdk, via scripts/nocturne-sdk.sh, only when missing;
-#     built with warnings off where the compiler is GCC, as the SDK expects clang.
-#   - libclang for the binding's generator: $LIBCLANG_PATH, or found from Homebrew's
-#     llvm on macOS and the usual library homes on Linux.
-# It refuses by name when a prerequisite is genuinely absent (cmake, a compiler,
-# cargo), rather than letting the build fail somewhere deeper.
+# Build the Leash terminal program with the same SDK setup used by CI.
 set -eu
 
-here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-
-for tool in cargo cmake cc; do
-    command -v "$tool" >/dev/null 2>&1 || {
-        echo "scripts/build: $tool is not installed." >&2
-        case "$tool" in
-            cargo) echo "  Install Rust: https://rustup.rs" >&2 ;;
-            *) echo "  macOS: brew install cmake llvm · Debian: apt install cmake clang" >&2 ;;
-        esac
-        exit 1
-    }
-done
-
-prefix=${NOCTURNE_SDK_PREFIX:-"$HOME/.cache/leash/nocturne-sdk"}
-if ! "$here/scripts/nocturne-sdk.sh" check "$prefix" >/dev/null 2>&1; then
-    echo "scripts/build: installing the Nocturne SDK (Release) into $prefix ..."
-    # The SDK compiles itself with -Werror and its developers use clang; GCC raises
-    # warnings clang does not, and they are the SDK's to fix, not this build's to die on.
-    if ! command -v clang >/dev/null 2>&1; then
-        CFLAGS="${CFLAGS:+$CFLAGS }-w" "$here/scripts/nocturne-sdk.sh" install "$prefix"
-    else
-        "$here/scripts/nocturne-sdk.sh" install "$prefix"
-    fi
+cd -- "$(dirname -- "$0")/.."
+if ! command -v cargo >/dev/null 2>&1; then
+    printf '%s\n' 'scripts/build: install Rust and Cargo before building Leash' >&2
+    exit 1
 fi
-NOCTURNE_SDK_PREFIX=$prefix
-export NOCTURNE_SDK_PREFIX
-
-if [ -z "${LIBCLANG_PATH:-}" ]; then
-    if command -v brew >/dev/null 2>&1 && [ -d "$(brew --prefix llvm 2>/dev/null)/lib" ]; then
-        LIBCLANG_PATH="$(brew --prefix llvm)/lib"
-    else
-        for candidate in /usr/lib/llvm-*/lib /usr/local/lib /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib; do
-            if ls "$candidate"/libclang*.so* >/dev/null 2>&1 \
-                || ls "$candidate"/libclang*.dylib >/dev/null 2>&1; then
-                LIBCLANG_PATH=$candidate
-                break
-            fi
-        done
-    fi
-    if [ -z "${LIBCLANG_PATH:-}" ]; then
-        echo "scripts/build: libclang was not found." >&2
-        echo "  macOS: brew install llvm · Debian: apt install libclang-dev" >&2
-        echo "  Then run again, or set LIBCLANG_PATH to its lib directory." >&2
-        exit 1
-    fi
-    export LIBCLANG_PATH
-fi
-
-cd "$here"
-cargo build -p leash-cli "$@"
-
-profile=debug
-for arg in "$@"; do
-    [ "$arg" = "--release" ] && profile=release
-done
-echo
-echo "Built. See it:  ${CARGO_TARGET_DIR:-$here/target}/$profile/leash --sample"
+exec scripts/nocturne-sdk.sh exec cargo build --locked -p leash-cli "$@"
