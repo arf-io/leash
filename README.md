@@ -7,7 +7,28 @@ model, on any host. Built in the open, by agents, from a written design.
 - [The screens, moving](design/book/index.html), and `design/mock/play` to run them live.
 - [How it is being built](design/TRIAD.md), and [what is never published](design/PUBLIC.md).
 
-The milestones describe what each version delivers and how it is verified.
+M0 is the spine: `leash --sample` opens the Pack and Agent screens on your terminal,
+drawn from a sample world; the live path exists and waits on the daemon's first release.
+The milestones say what comes next, and in what order.
+
+## Building
+
+macOS or Linux, any shell:
+
+```sh
+brew install cmake llvm rust        # macOS; Debian: apt install cmake clang libclang-dev
+git clone https://github.com/arf-io/leash.git && cd leash
+scripts/build
+./target/debug/leash --sample
+```
+
+`scripts/build` owns the rest: it installs the Nocturne SDK (Release) into
+`~/.cache/leash/nocturne-sdk` the first time, finds libclang itself, and refuses by
+name when a prerequisite is genuinely missing. Extra arguments go to cargo
+(`scripts/build --release`).
+
+Keys: `1` pack · `2` agent · `ctrl-q` quit. The screens adapt to the terminal's size and
+colour. `design/mock/play` shows the full set of designed screens the same way.
 
 ## Local daemon
 

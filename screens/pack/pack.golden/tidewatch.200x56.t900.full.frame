@@ -9,13 +9,13 @@ text
 |               │                                 14:28:44           14:30     14:31▾            now tokens                                            │ │  ƒ Edit  by ◆ rook                         │  |
 |   2  agent    │                                                                                                                                      │ │  14:31:07 · 412 ms · exit ok               │  |
 |               │   ★ marlowe  listening owned    »················¶········⊛·············»········¶   41k                                             │ │  crates/ledger/src/append.rs               │  |
-|   3  files    │     claude·opus-5.5             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠤⠤⠤⢄⣀⣀                              studio                                            │ │  +18 −4   v41 → v42                        │  |
+|   3  files    │     claude·opus-5.5             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀                              studio                                            │ │  +18 −4   v41 → v42                        │  |
 |               │                                                                                                                                      │ │  ────────────────────────────────────────  │  |
 |   4  git      │  ▎◆ rook     working   owned    ··❯·⇄·∴··ƒ··ƒ··⇄···∴··ƒ···⇄···∴···±··$·↳··⇄··±·$·⇄  182k                                             │ │                                            │  |
-|               │  ▎  claude·opus-5.5             ⣀⡠⠤⠤⠤⠤⠤⠤⠔⠒⠒⠊                                       studio                                            │ │                                            │  |
+|               │  ▎  claude·opus-5.5             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡠                                       studio                                            │ │                                            │  |
 |   5  wire     │                                                                                                                                      │ │                                            │  |
 |               │   ● vesper   held      wrapped  ⇄ƒ···$····↳··⇄··ƒ···∴···⇄····ƒ····±···$··↳··⇄···     96k                                             │ │                                            │  |
-|   6  proof    │     codex·gpt-6.2-sol           ⠤⠔⠒⠒⠒                                              forge                                             │ │                                            │  |
+|   6  proof    │     codex·gpt-6.2-sol           ⠤⠤⠤⠤⠤                                              forge                                             │ │                                            │  |
 |               │                                                                                                                                      │ │                                            │  |
 |   7  rules    │   ▲ kepler   working   wrapped  ·······⇄·ƒ····ƒ···∴····⇄···¶····ƒ··                  74k                                             │ │  ────────────────────────────────────────  │  |
 |               │     agy·gemini-4-neon           ⣀                                                  studio                                            │ │  PROCESSES IT STARTED      2               │  |

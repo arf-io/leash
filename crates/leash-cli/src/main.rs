@@ -19,10 +19,13 @@ const AGENT_MAP: &str = include_str!("../../../screens/agent/agent.bind.toml");
 const PACK_SAMPLE: &str = include_str!("../../leash-testkit/sample/tidewatch/pack.json");
 const AGENT_SAMPLE: &str = include_str!("../../leash-testkit/sample/tidewatch/agent.json");
 
-const USAGE: &str = "usage: leash [--sample | --socket PATH --pack pk_ID]
+const USAGE: &str = "usage: leash [--sample | --socket PATH] [--pack pk_ID]
 
-  leash                 the Pack and Agent screens from a running leashd
-                        (socket from LEASH_SOCKET, with --pack or LEASH_PACK)
+  leash                 the Pack and Agent screens from a running leashd.
+                        The socket is --socket, or LEASH_SOCKET, or live.sock in
+                        LEASH_RUNTIME_DIR (where leashd puts it). The pack is
+                        --pack or LEASH_PACK, and defaults to the history pack -
+                        the one pack there is until packs are declared.
   leash --sample        the same screens from the embedded sample world
   keys: 1 pack · 2 agent · ctrl-q quit
 
@@ -72,9 +75,24 @@ fn main() -> ExitCode {
             agent_json: AGENT_SAMPLE,
         }
     } else {
+        // The socket follows the daemon's own convention: live.sock in its runtime
+        // directory. Without any of the three ways to name one, the refusal says all
+        // three rather than guessing a path that is nobody's.
         let socket = socket
             .or_else(|| std::env::var_os("LEASH_SOCKET").map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from("/tmp/leashd.sock"));
+            .or_else(|| {
+                std::env::var_os("LEASH_RUNTIME_DIR")
+                    .map(|dir| PathBuf::from(dir).join("live.sock"))
+            });
+        let Some(socket) = socket else {
+            eprintln!(
+                "leash: no daemon socket named. Give --socket PATH, or LEASH_SOCKET, or \
+                 set LEASH_RUNTIME_DIR as leashd does; or run --sample to see the sample \
+                 world.\n{USAGE}"
+            );
+            return ExitCode::FAILURE;
+        };
+        // Until packs are declared there is one pack, and it needs no naming.
         let pack = match pack
             .or_else(|| std::env::var("LEASH_PACK").ok())
             .map(|id| id.parse::<PackId>())
@@ -84,13 +102,7 @@ fn main() -> ExitCode {
                 eprintln!("leash: the pack id does not parse: {error}");
                 return ExitCode::FAILURE;
             }
-            None => {
-                eprintln!(
-                    "leash: no pack named. Give --pack pk_ID (or LEASH_PACK), \
-                     or run --sample to see the sample world.\n{USAGE}"
-                );
-                return ExitCode::FAILURE;
-            }
+            None => PackId::history(),
         };
         Source::Live { socket, pack }
     };

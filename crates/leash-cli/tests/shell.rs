@@ -65,15 +65,18 @@ fn without_a_terminal_or_a_pack_the_refusals_are_named() {
         "the refusal names the terminal: {err}"
     );
 
-    // Live mode with no pack named: the refusal says what to give.
+    // Live mode with nothing configured: the pack defaults to the history pack, so
+    // the socket is what is missing, and the refusal says every way to give one.
     let out = Command::new(env!("CARGO_BIN_EXE_leash"))
+        .env_remove("LEASH_SOCKET")
+        .env_remove("LEASH_RUNTIME_DIR")
         .output()
         .expect("leash runs");
     assert!(!out.status.success());
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("no pack named") && err.contains("--sample"),
-        "the refusal names the missing pack and the sample alternative: {err}"
+        err.contains("no daemon socket named") && err.contains("--sample"),
+        "the refusal names the missing socket and the sample alternative: {err}"
     );
 
     // An unknown verb is not available yet, and says so (INV-26's spirit).

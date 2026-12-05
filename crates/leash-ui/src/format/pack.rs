@@ -42,6 +42,22 @@ fn selected(view: &View<'_>) -> bool {
     view.row_is("selected")
 }
 
+/// A lane's identity, as the wire nests it (`PackLane.summary.identity`, flattened).
+fn lane_identity(lane: &Value) -> Result<crate::tokens::AgentIdentity, String> {
+    identity(
+        lane.at(&["identity"])
+            .ok_or("a lane carries its identity")?,
+    )
+}
+
+/// A lane's agent name, from the nested identity.
+fn lane_name(lane: &Value) -> Result<&str, String> {
+    match lane.at(&["identity", "name"]) {
+        Some(Value::Text(name)) => Ok(name),
+        _ => Err("a lane's identity has a name".into()),
+    }
+}
+
 fn lines(lines: Vec<Line>) -> Result<Formatted, String> {
     Ok(Formatted::Lines(lines))
 }
@@ -112,7 +128,7 @@ fn score_title(lanes: &Value, view: &View<'_>) -> Result<Formatted, String> {
 
 /// The selection bar: two lines, a bar in the agent's hue when its lane is the selected one.
 fn lane_bar(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
-    let hue = ink(identity(lane)?.hue);
+    let hue = ink(lane_identity(lane)?.hue);
     let bar = if selected(view) { "▎" } else { " " };
     lines(vec![
         vec![Segment::ink(bar, hue)],
@@ -122,13 +138,13 @@ fn lane_bar(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
 
 /// Sigil, name, state and control grade.
 fn lane_ident(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
-    let who = identity(lane)?;
+    let who = lane_identity(lane)?;
     let state = text(lane, "state")?;
     let state_ink = state_ink(state)?;
     let name_ink = if selected(view) { P.bright } else { P.text };
     lines(vec![vec![
         Segment::ink(&format!("{} ", who.sigil), ink(who.hue)),
-        Segment::ink(&fit(text(lane, "name")?, 9), ink(name_ink)),
+        Segment::ink(&fit(lane_name(lane)?, 9), ink(name_ink)),
         Segment::ink(&fit(state, 10), ink(state_ink)),
         Segment::ink(&fit(text(lane, "control")?, 8), ink(P.faint)),
     ]])
@@ -137,7 +153,11 @@ fn lane_ident(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
 /// Harness and model, under the identity. Its own element, so the document can fold it away
 /// when the window is compact instead of cutting it mid-word.
 fn lane_runs(lane: &Value, _: &View<'_>) -> Result<Formatted, String> {
-    let runs_on = format!("{}·{}", text(lane, "harness")?, text(lane, "model")?);
+    // A model the daemon has not resolved yet is absent, and the harness stands alone.
+    let runs_on = match lane.at(&["model"]) {
+        Some(Value::Text(model)) => format!("{}·{model}", text(lane, "harness")?),
+        _ => text(lane, "harness")?.to_string(),
+    };
     lines(vec![vec![Segment::ink(
         &format!("  {}", fit(&runs_on, 25)),
         ink(P.dim),
@@ -147,7 +167,7 @@ fn lane_runs(lane: &Value, _: &View<'_>) -> Result<Formatted, String> {
 /// One glyph a bucket of the Score: the kind of the record that stands for the bucket, or a
 /// dot. The bucket under the cursor is lit across every lane.
 fn lane_marks(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
-    let hue = ink(identity(lane)?.hue);
+    let hue = ink(lane_identity(lane)?.hue);
     let window = |name: &str| match view.get(name) {
         Some(Value::Int(number)) => Ok(*number),
         _ => Err(format!(
@@ -159,13 +179,17 @@ fn lane_marks(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
         Some(Value::Int(bucket)) => Some(*bucket),
         _ => None,
     };
-    let marks = list(lane, "marks")?;
+    let cells = list(lane, "score")?;
     let mut line: Line = Vec::new();
     for bucket in first..first + count {
         let ground = (cursor == Some(bucket)).then_some(ink(P.sel_bg));
-        let mark = marks
+        // A bucket with no cell, or a cell without a representative kind, is quiet time.
+        let mark = cells
             .iter()
-            .find(|mark| matches!(mark.at(&["bucket"]), Some(Value::Int(at)) if *at == bucket));
+            .find(
+                |cell| matches!(cell.at(&["bucket_index"]), Some(Value::Int(at)) if *at == bucket),
+            )
+            .filter(|cell| matches!(cell.at(&["kind"]), Some(Value::Text(_))));
         let (glyph, colour) = match mark {
             None => ("·", ink(P.line)),
             Some(mark) => {
@@ -190,21 +214,28 @@ fn lane_marks(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
     lines(vec![line])
 }
 
-/// The activity ribbon's points: one a bucket, as the plot takes them.
-fn spark_points(activity: &Value, _: &View<'_>) -> Result<Formatted, String> {
-    let Value::List(counts) = activity else {
-        return Err(format!(
-            "activity is a list of counts, not {}",
-            activity.kind()
-        ));
+/// The activity ribbon's points: the count of each score bucket, so the ribbon and the
+/// marks above it tell one story from one list. A bucket with no cell is zero.
+fn spark_points(lane: &Value, view: &View<'_>) -> Result<Formatted, String> {
+    let window = |name: &str| match view.get(name) {
+        Some(Value::Int(number)) => Ok(*number),
+        _ => Err(format!(
+            "the view has no `{name}`; the Score's window is not known"
+        )),
     };
-    let mut points = Vec::with_capacity(counts.len());
-    for (x, count) in counts.iter().enumerate() {
-        let Value::Int(y) = count else {
-            return Err(format!(
-                "a count of activity is a whole number, not {}",
-                count.kind()
-            ));
+    let (first, buckets) = (window("score_first_bucket")?, window("score_buckets")?);
+    let cells = list(lane, "score")?;
+    let mut points = Vec::with_capacity(buckets.max(0) as usize);
+    for (x, bucket) in (first..first + buckets).enumerate() {
+        let count = cells
+            .iter()
+            .find(
+                |cell| matches!(cell.at(&["bucket_index"]), Some(Value::Int(at)) if *at == bucket),
+            )
+            .map(|cell| cell.at(&["count"]).cloned());
+        let y = match count {
+            Some(Some(Value::Int(count))) => count,
+            _ => 0,
         };
         points.push(json!({ "x": x, "y": y }));
     }
@@ -215,21 +246,25 @@ fn spark_points(activity: &Value, _: &View<'_>) -> Result<Formatted, String> {
 fn lane_dim_ink(lane: &Value, _: &View<'_>) -> Result<Formatted, String> {
     Ok(Formatted::Field(Json::String(format!(
         "#{:06x}",
-        ink(identity(lane)?.dim)
+        ink(lane_identity(lane)?.dim)
     ))))
 }
 
 /// Two lines: tokens, then host.
 fn lane_tokens(lane: &Value, _: &View<'_>) -> Result<Formatted, String> {
+    // Tokens the daemon has not counted, or a host it has not named, are blank: absence
+    // drawn as absence, never a zero or an id dressed as a name.
+    let tokens = match lane.at(&["tokens"]) {
+        Some(Value::Int(tokens)) => format!(" {:>5}", super::short_count(*tokens)),
+        _ => "      ".into(),
+    };
+    let host = match lane.at(&["host", "name"]) {
+        Some(Value::Text(name)) => format!(" {}", fit(name, 7)),
+        _ => String::new(),
+    };
     lines(vec![
-        vec![Segment::ink(
-            &format!(" {:>5}", super::short_count(int(lane, "tokens_total")?)),
-            ink(P.text),
-        )],
-        vec![Segment::ink(
-            &format!(" {}", fit(text(lane, "host")?, 7)),
-            ink(P.faint),
-        )],
+        vec![Segment::ink(&tokens, ink(P.text))],
+        vec![Segment::ink(&host, ink(P.faint))],
     ])
 }
 
@@ -386,12 +421,12 @@ fn who(entry: &Value, view: &View<'_>, dimmed: bool) -> Result<(String, Colour, 
     let id = text(entry, "agent")?;
     match view.row("lanes", id) {
         Some(lane) => {
-            let identity = identity(lane)?;
+            let identity = lane_identity(lane)?;
             let colour = ink(if dimmed { identity.dim } else { identity.hue });
             Ok((
                 format!("{} ", identity.sigil),
                 colour,
-                text(lane, "name")?.to_string(),
+                lane_name(lane)?.to_string(),
             ))
         }
         None => Ok((String::new(), ink(P.dim), id.to_string())),
@@ -638,11 +673,14 @@ mod tests {
     /// A store holding the lanes rook and vesper and the Score window the sample world uses.
     fn store() -> Store {
         let lane = |ordinal: i64, name: &str| {
-            Value::record([
-                ("ordinal", Value::Int(ordinal)),
-                ("role", Value::text("implementer")),
-                ("name", Value::text(name)),
-            ])
+            Value::record([(
+                "identity",
+                Value::record([
+                    ("ordinal", Value::Int(ordinal)),
+                    ("role", Value::text("implementer")),
+                    ("name", Value::text(name)),
+                ]),
+            )])
         };
         let single = |name: &str, value: Value| Change::Single {
             name: Arc::from(name),

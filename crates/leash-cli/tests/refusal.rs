@@ -19,16 +19,21 @@ fn reports_unavailable_capability_and_exits_unsuccessfully() {
         "{err}"
     );
 
-    // Bare `leash` is the live front end; without a pack to show it says what to give
-    // and what works meanwhile, instead of starting empty.
+    // Bare `leash` is the live front end; the pack defaults to the history pack, so
+    // what an unconfigured run lacks is a daemon socket - and the refusal names all
+    // three ways to give one, and what works meanwhile.
     let result = Command::new(env!("CARGO_BIN_EXE_leash"))
         .env_remove("LEASH_PACK")
+        .env_remove("LEASH_SOCKET")
+        .env_remove("LEASH_RUNTIME_DIR")
         .output()
         .expect("leash should start");
     assert_eq!(result.status.code(), Some(1));
     let err = String::from_utf8_lossy(&result.stderr);
     assert!(
-        err.contains("no pack named") && err.contains("--sample"),
+        err.contains("no daemon socket named")
+            && err.contains("LEASH_RUNTIME_DIR")
+            && err.contains("--sample"),
         "{err}"
     );
 }
