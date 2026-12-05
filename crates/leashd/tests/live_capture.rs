@@ -444,6 +444,100 @@ fn collector_lines_reach_the_feed_and_replay_by_commit_after_restart() {
 }
 
 #[test]
+fn feed_detail_and_strata_show_the_grade_supported_on_this_read() {
+    use leash_model::{Draft, Producer, Receipt, Subject, Surface};
+    let db = Database::new();
+    let data = tempfile::tempdir().unwrap();
+    let runtime = tempfile::tempdir_in("/tmp").unwrap();
+    let custody = data.path().join("custody");
+    let host = legacy_host_id("grade-fixture").unwrap();
+    let session = SessionId::of("fixture", "grade", &host);
+    let at = Timestamp::from_unix_micros(1).unwrap();
+    let archive = Archive::open(&custody).unwrap();
+    let raw = archive
+        .keep(&host, "fixture", &b"seed"[..])
+        .unwrap()
+        .whole();
+    let record = Draft {
+        kind: Kind::Prose,
+        plane: Plane::Mind,
+        at,
+        seen: at,
+        host,
+        subject: Subject {
+            session: Some(session.clone()),
+            ..Default::default()
+        },
+        producer: Producer {
+            surface: Surface::Transcript,
+            key: None,
+        },
+        refs: vec![],
+        body: json!({"text":"seed"}),
+        source: None,
+        raw: Some(raw),
+        grade: Grade::Signed,
+        receipt: Some(Receipt {
+            ledger: "fixture".into(),
+            sequence: 1,
+            leaf: "00".into(),
+            signers: vec!["fixture".into()],
+            signed_at: at,
+        }),
+    }
+    .seal()
+    .unwrap();
+    Store::open(&db.url)
+        .unwrap()
+        .append(std::slice::from_ref(&record))
+        .unwrap();
+    let fixture = CollectorFixture::new(data.path());
+    fixture.write(&[json!({"t":"done","adapters":[]})]);
+    let mut daemon = fixture.start_daemon(&db, runtime.path(), &custody, None);
+    let mut query = |query| {
+        daemon.send(&ClientMessage::Query {
+            request_id: RequestId(1),
+            query,
+        });
+        daemon.receive()
+    };
+    for grade in [Grade::Held, Grade::Failed] {
+        if grade == Grade::Failed {
+            fs::rename(custody.join("objects"), custody.join("objects.displaced")).unwrap();
+        }
+        let feed = query(Query::Feed {
+            session: session.clone(),
+            feed: Feed::Plane { plane: Plane::Mind },
+            window: Window {
+                anchor: Anchor::End,
+                before: 10,
+                after: 0,
+            },
+        });
+        assert!(
+            matches!(feed, ServerMessage::QueryResult {result: QueryResult::Feed(f), ..} if f.rows[0].item.grade == grade)
+        );
+        let strata = query(Query::Strata {
+            pack: PackId::history(),
+            limit: NonZeroU16::new(20).unwrap(),
+        });
+        assert!(
+            matches!(strata, ServerMessage::QueryResult {result: QueryResult::Strata(s), ..} if s.items.iter().any(|p| p.record == *record.id() && p.captured_grade == Grade::Signed && p.grade == Some(grade)))
+        );
+        let detail = query(Query::RecordDetail {
+            record: record.id().clone(),
+        });
+        if grade == Grade::Held {
+            assert!(
+                matches!(detail, ServerMessage::QueryResult {result: QueryResult::RecordDetail(d), ..} if d.grade == grade)
+            );
+        } else {
+            assert!(matches!(detail, ServerMessage::Refused { .. }));
+        }
+    }
+}
+
+#[test]
 fn a_watched_file_has_a_story_and_can_restore_an_earlier_version() {
     let db = Database::new();
     let data = tempfile::tempdir().unwrap();

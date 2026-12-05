@@ -1,0 +1,83 @@
+leash-frame 1
+size 84 26
+text
+|                                                                                    |
+|  sample   /   Feed                                                                 |
+|  Feed                                                                              |
+|  hands  ·  all kinds  ·  summary                                                   |
+|                                                                                    |
+|                                                                                    |
+|  ▸ 2026-12-01T14:32:02.000000Z   shell      cargo test retains                     |
+|    2026-12-01T14:31:52.301000Z   tool.result      1 file                           |
+|    2026-12-01T14:31:52.000000Z   tool.call   Edit   +6 −1                          |
+|    2026-12-01T14:31:50.000000Z   tool.result      1 failed: retains_on_retry       |
+|    2026-12-01T14:31:41.300000Z   shell      cargo test -p ledger                   |
+|    2026-12-01T14:31:41.200000Z   tool.result      41 procs                         |
+|    2026-12-01T14:31:33.000000Z   shell      cargo check                            |
+|    2026-12-01T14:31:07.412000Z   tool.result      3 files                          |
+|    2026-12-01T14:31:07.000000Z   tool.call   Edit   +18 −4                         |
+|    2026-12-01T14:30:33.000000Z   tool.call   Read   188 ln                         |
+|    2026-12-01T14:30:21.000000Z   tool.call   Grep   7 hits                         |
+|    2026-12-01T14:30:04.000000Z   tool.call   Read   212 ln                         |
+|                                                                                    |
+|                                                                                    |
+|                                                                                    |
+|                                                                                    |
+|                                                                                    |
+|  1 of 12                                                                           |
+|                                                                                    |
+|  f  filter kind    d  depth    x  full text    j/k  select    Enter  lens    b  b  |
+ink
+0: 84x000000
+1: 2x000000 17x8b9db4 65x000000
+2: 2x000000 4xdfe9fa 78x000000
+3: 2x000000 31x8ac9bc 51x000000
+4: 84x000000
+5: 84x000000
+6: 2x000000 61xc6d1e4 21x000000
+7: 2x000000 55xc6d1e4 27x000000
+8: 2x000000 56xc6d1e4 26x000000
+9: 2x000000 75xc6d1e4 7x000000
+10: 2x000000 63xc6d1e4 19x000000
+11: 2x000000 57xc6d1e4 25x000000
+12: 2x000000 54xc6d1e4 28x000000
+13: 2x000000 56xc6d1e4 26x000000
+14: 2x000000 57xc6d1e4 25x000000
+15: 2x000000 57xc6d1e4 25x000000
+16: 2x000000 57xc6d1e4 25x000000
+17: 2x000000 57xc6d1e4 25x000000
+18: 84x000000
+19: 84x000000
+20: 84x000000
+21: 84x000000
+22: 84x000000
+23: 2x000000 7xddbf88 75x000000
+24: 84x000000
+25: 2x000000 80x9aa9bd 2x000000
+ground
+0: 84x0a0d14
+1: 84x0a0d14
+2: 84x0a0d14
+3: 84x0a0d14
+4: 84x0a0d14
+5: 84x0a0d14
+6: 84x0a0d14
+7: 84x0a0d14
+8: 84x0a0d14
+9: 84x0a0d14
+10: 84x0a0d14
+11: 84x0a0d14
+12: 84x0a0d14
+13: 84x0a0d14
+14: 84x0a0d14
+15: 84x0a0d14
+16: 84x0a0d14
+17: 84x0a0d14
+18: 84x0a0d14
+19: 84x0a0d14
+20: 84x0a0d14
+21: 84x0a0d14
+22: 84x0a0d14
+23: 84x0a0d14
+24: 84x0a0d14
+25: 84x0a0d14

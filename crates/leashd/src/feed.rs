@@ -5,13 +5,14 @@ use leash_api::{
 use leash_model::{
     Kind, Plane, Record, RecordId, RefKind, SessionId, Timestamp, ToolCallId, TurnId,
 };
-use leash_store::{Anchor as PageAnchor, Cursor, Snapshot, Stored};
+use leash_store::{Anchor as PageAnchor, Archive, Cursor, Snapshot, Stored};
 use serde_json::Value;
 
 const PREVIEW_BYTES: usize = 512;
 
 pub fn read_feed(
     snapshot: &mut Snapshot<'_>,
+    archive: &Archive,
     session: &SessionId,
     feed: &Feed,
     window: &Window,
@@ -47,7 +48,11 @@ pub fn read_feed(
             total: page.total,
             before: page.before,
         },
-        rows: page.rows.into_iter().map(feed_row).collect(),
+        rows: page
+            .rows
+            .into_iter()
+            .map(|row| feed_row(row, archive))
+            .collect(),
     }))
 }
 
@@ -64,7 +69,7 @@ fn sort_position(key: &SortKey) -> Result<(Timestamp, Cursor), Refusal> {
     Ok((at, Cursor(cursor)))
 }
 
-fn feed_row(stored: Stored) -> Row<RecordId, FeedEntry> {
+fn feed_row(stored: Stored, archive: &Archive) -> Row<RecordId, FeedEntry> {
     let record = stored.record;
     let summary = record_summary(&record);
     let title = display_text(&record, &["title", "tool"]).map(bounded);
@@ -101,7 +106,7 @@ fn feed_row(stored: Stored) -> Row<RecordId, FeedEntry> {
             title,
             target,
             summary,
-            grade: record.grade,
+            grade: crate::project::checked_grade(archive, &record),
             turn,
             call,
             tool_result,

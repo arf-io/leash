@@ -378,8 +378,8 @@ pub enum RecordText {
     Withheld { bytes: u64 },
 }
 
-/// A record in the pack's time, agent and plane coordinates. A point's grade is
-/// its recorded capture grade; opening its proof checks custody again.
+/// A record in the pack's time, agent and plane coordinates, with the producer's
+/// capture grade and the grade supported by the current custody check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StrataPoint {
     pub record: RecordId,
@@ -387,6 +387,9 @@ pub struct StrataPoint {
     pub kind: Kind,
     pub plane: leash_model::Plane,
     pub captured_grade: Grade,
+    /// Grade supported by the local custody check on this read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grade: Option<Grade>,
     pub agent: Option<AgentId>,
     pub ordinal: Option<u32>,
     pub session: Option<SessionId>,

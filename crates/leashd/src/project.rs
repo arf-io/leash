@@ -28,7 +28,7 @@ pub fn project_view(
             session,
             feed,
             window,
-        } => read_feed(snapshot, session, feed, window, through),
+        } => read_feed(snapshot, archive, session, feed, window, through),
         Query::RecordDetail { record } => record_detail(snapshot, archive, record, through),
         Query::OpenHolds { .. } => not_recorded(Surface::OpenHolds),
         Query::LedgerHead { .. } => not_recorded(Surface::LedgerHead),
@@ -60,6 +60,7 @@ pub fn project_view(
         }
         Query::Terminal { session } => read_feed(
             snapshot,
+            archive,
             session,
             &leash_api::Feed::Terminal,
             &leash_api::Window {
@@ -182,6 +183,7 @@ pub fn project_view(
                         kind: r.kind,
                         plane: r.plane,
                         captured_grade: r.grade,
+                        grade: Some(checked_grade(archive, &r)),
                         agent: r.subject.agent.clone().or(agent),
                         ordinal,
                         session: r.subject.session.clone(),
@@ -369,21 +371,28 @@ fn page<T>(items: impl Iterator<Item = T>, limit: usize) -> GraphPage<T> {
 }
 
 // M1's graph can attest to held bytes. Signature and witness verification come later.
-fn summarize(archive: &Archive, record: &Record) -> RecordSummary {
-    let grade = if archive.check(record).is_err() {
+pub(crate) fn checked_grade(archive: &Archive, record: &Record) -> Grade {
+    if archive.check(record).is_err() {
         Grade::Failed
     } else {
-        match record.grade {
-            Grade::Signed | Grade::Witnessed | Grade::Held if record.raw.is_some() => Grade::Held,
-            Grade::Signed | Grade::Witnessed | Grade::Held => Grade::Observed,
-            captured => captured,
-        }
-    };
+        supported_grade(record)
+    }
+}
+
+fn supported_grade(record: &Record) -> Grade {
+    match record.grade {
+        Grade::Signed | Grade::Witnessed | Grade::Held if record.raw.is_some() => Grade::Held,
+        Grade::Signed | Grade::Witnessed | Grade::Held => Grade::Observed,
+        captured => captured,
+    }
+}
+
+fn summarize(archive: &Archive, record: &Record) -> RecordSummary {
     RecordSummary {
         record: record.id().clone(),
         at: record.at,
         kind: record.kind,
-        grade,
+        grade: checked_grade(archive, record),
     }
 }
 
@@ -418,7 +427,7 @@ fn record_detail(
         record: id.clone(),
         at: record.at,
         kind: record.kind,
-        grade: record.grade,
+        grade: supported_grade(&record),
         text,
     }))
 }

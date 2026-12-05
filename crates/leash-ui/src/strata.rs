@@ -185,7 +185,10 @@ impl Strata {
                     text(p, "at"),
                     text(p, "plane"),
                     text(p, "kind"),
-                    text(p, "captured_grade"),
+                    match text(p, "grade") {
+                        "" => format!("reported {}", text(p, "captured_grade")),
+                        checked => checked.to_owned(),
+                    },
                     text(p, "record")
                 )
             })

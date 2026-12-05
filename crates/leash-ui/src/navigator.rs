@@ -13,6 +13,9 @@ use std::{
     time::Duration,
 };
 
+#[cfg(test)]
+mod frames;
+
 const LIMIT: NonZeroU16 = NonZeroU16::new(60).unwrap();
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -794,6 +797,7 @@ fn sample_page(sample: Option<&Value>, t: &Target) -> Page {
     let mut p = Page::default();
     let Some(data) = sample else { return p };
     let mut files = std::collections::BTreeSet::new();
+    let mut selected_call = None;
     for feed in ["mind", "hands", "world"] {
         for row in data["queries"][feed]["rows"]
             .as_array()
@@ -805,7 +809,7 @@ fn sample_page(sample: Option<&Value>, t: &Target) -> Page {
             let path = r["target"]["text"].as_str();
             let file = path.filter(|_| r["kind"] == "fs.observation");
             let label = format!(
-                "{}   {}   {}",
+                "{}   reported {}   {}",
                 r["kind"].as_str().unwrap_or("record"),
                 r["grade"].as_str().unwrap_or(""),
                 r["summary"]["text"].as_str().unwrap_or("")
@@ -839,7 +843,7 @@ fn sample_page(sample: Option<&Value>, t: &Target) -> Page {
                             p.item(path, Some(Target::File(path.into())), Some(id.into()));
                         }
                         if let Some(call) = r["call"].as_str() {
-                            p.item("File effects", Some(Target::Effects(call.into())), None);
+                            selected_call = Some(call);
                         }
                     }
                 }
@@ -869,7 +873,16 @@ fn sample_page(sample: Option<&Value>, t: &Target) -> Page {
             }
         }
     }
-    if matches!(t, Target::Feed { .. }) {
+    if let Some(call) = selected_call {
+        let effects = sample_page(Some(data), &Target::Effects(call.into()));
+        p.item(
+            format!("File effects · {} observations", effects.rows.len()),
+            Some(Target::Effects(call.into())),
+            None,
+        );
+        p.rows.extend(effects.rows);
+    }
+    if matches!(t, Target::Feed { .. } | Target::File(_)) {
         p.rows.reverse();
     }
     p
