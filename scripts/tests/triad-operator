@@ -12,7 +12,9 @@ chmod 700 "$TMUX_TMPDIR"
 cleanup() { tmux kill-server 2>/dev/null || true; rm -rf "$root"; }
 trap cleanup EXIT
 cd "$root/repo"
-cp "$here/triad" scripts/
+cp "$here/triad" "$here/triad-bonsai.py" scripts/
+printf '#!/bin/sh\nexit 0\n' > scripts/triad-hermes
+chmod +x scripts/triad-hermes
 touch design/TRIAD.md
 git init -qb main
 git config user.name Tester
@@ -68,6 +70,10 @@ TRIAD_SEAT=codex run bid "$id"
 printf 'm1\n' >"$board/milestone"
 quiet_watch; quiet_watch
 test ! -f "$board/watch/codex.nudged"
+export TRIAD_HERMES_BASE_URL=http://127.0.0.1:1/v1
+run replace agy bonsai >/dev/null
+grep -q 'TRIAD_HERMES_MODEL=bonsai-2.5-27b-long TRIAD_HERMES_CONTEXT_TOKENS=262144' "$TRIAD_HOME/run/agy.sh"
+grep -q "export TRIAD_HERMES_BASE_URL=$TRIAD_HERMES_BASE_URL" "$TRIAD_HOME/run/agy.sh"
 run replace agy --exec "$root/bin/codex" >/dev/null
 if run replace fable codex >/dev/null 2>&1; then exit 1; fi
 test "$(tmux display-message -p -t fixture:fable '#{pane_pid}')" = "$fable_pid"

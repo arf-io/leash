@@ -118,3 +118,15 @@ rechecks open handles and records the cutover before reclaiming local space. Use
 `tank-projects list` on the originating workstation to see a deferred tree and its
 reason. Stateful history collectors and databases require a coordinated backup and
 restore check. Host inventory, mount paths and exclusions belong in the private runbook.
+
+## Bonsai collaboration
+
+Set `TRIAD_HERMES_BASE_URL` to the deployment’s OpenAI-compatible API base, including
+`/v1`. The default Bonsai model is `bonsai-2.5-27b-long`. Set `TRIAD_BONSAI_MODEL`
+to select another registered ID.
+
+For a bounded design or code question, run
+`triad spawn bonsai "title" --brief FILE --wait`. The helper receives the brief as text.
+Its answer is saved in the private board job directory. Omit `--wait` for an inbox
+notification from a persistent shell. For an interactive seat with local tools, the
+operator can run `triad replace agy bonsai` with the Hermes runtime configured as above.

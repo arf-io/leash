@@ -103,6 +103,7 @@ resolve_models() {
     M_CLAUDE=${TRIAD_CLAUDE_MODEL:-opus}                 # Claude Code resolves the alias to the latest
     M_CODEX=${TRIAD_CODEX_MODEL:-$(codex_latest sol gpt-6.2-sol)}
     M_AGY=${TRIAD_AGY_MODEL:-$(agy_latest)}
+    M_BONSAI=${TRIAD_BONSAI_MODEL:-bonsai-2.5-27b-long}
     M_FABLE=${TRIAD_FABLE_MODEL:-fable}
     M_ASTRA=${TRIAD_ASTRA_MODEL:-$(codex_latest astra gpt-6.2-astra)}
     M_SONNET=${TRIAD_SONNET_MODEL:-sonnet}
@@ -117,6 +118,7 @@ cmd_models() {
     printf 'claude    Claude Code   %-20s %s\n' "$M_CLAUDE" "$EFFORT"
     printf 'codex     Codex         %-20s %s\n' "$M_CODEX" "$EFFORT"
     printf 'agy       Antigravity   %-20s %s\n' "$M_AGY" "$EFFORT"
+    printf 'bonsai    Hermes        %s\n' "$M_BONSAI"
     printf '\npair      fable=%s (Claude Code)   astra=%s (Codex)\n' "$M_FABLE" "$M_ASTRA"
     printf 'helpers   sonnet=%s haiku=%s (Claude Code)   luna=%s terra=%s (Codex)\n' "$M_SONNET" "$M_HAIKU" "$M_LUNA" "$M_TERRA"
     printf '\nOverride any with TRIAD_<NAME>_MODEL, the effort with TRIAD_EFFORT.\n'
@@ -372,24 +374,34 @@ run_codex() {        # model dir mode(read|write) brief out
 job_dir() { local dir; dir="$BOARD/jobs/$(stamp)-$$"; mkdir -p "$dir"; printf '%s\n' "$dir"; }
 brief_arg() {        # parses: "title" --brief FILE [--write]; sets TITLE BRIEF WRITE
     TITLE=${1:-}; [ -n "$TITLE" ] || die "a title is needed"; shift
-    BRIEF=""; WRITE="read"
+    BRIEF=""; WRITE="read"; WAIT=0
     while [ $# -gt 0 ]; do
-        case "$1" in --brief) BRIEF=${2:-}; shift 2 ;; --write) WRITE="write"; shift ;; *) die "unexpected: $1" ;; esac
+        case "$1" in --brief) BRIEF=${2:-}; shift 2 ;; --write) WRITE="write"; shift ;; --wait) WAIT=1; shift ;; *) die "unexpected: $1" ;; esac
     done
     [ -f "$BRIEF" ] || die "--brief FILE is needed: name the files, the change wanted and the test that proves it"
 }
 cmd_spawn() {
-    [ $# -ge 1 ] || die "usage: triad spawn sonnet|haiku|luna|terra \"title\" --brief FILE [--write]"
+    [ $# -ge 1 ] || die "usage: triad spawn sonnet|haiku|luna|terra|bonsai \"title\" --brief FILE [--write]"
     local tier=$1 model harness dir work seat branch; shift
-    resolve_models; brief_arg "$@"; seat=$(my_seat)
+    if [ "$tier" != bonsai ]; then resolve_models; fi
+    brief_arg "$@"; seat=$(my_seat)
     case "$tier" in
         sonnet) model=$M_SONNET; harness=claude ;; haiku) model=$M_HAIKU; harness=claude ;;
         luna) model=$M_LUNA; harness=codex ;; terra) model=$M_TERRA; harness=codex ;;
-        *) die "tier is sonnet, haiku, luna or terra (for Fable and Astra use: triad escalate)" ;;
+        bonsai)
+            model=${TRIAD_BONSAI_MODEL:-bonsai-2.5-27b-long}; harness=bonsai
+            [ "$WRITE" = read ] || die "for a writable Bonsai seat use triad replace SEAT bonsai"
+            [ -n "${TRIAD_HERMES_BASE_URL:-}" ] || die "set TRIAD_HERMES_BASE_URL to your OpenAI-compatible API"
+            ;;
+        *) die "tier is sonnet, haiku, luna, terra or bonsai (for Fable and Astra use: triad escalate)" ;;
     esac
     dir=$(job_dir); work=$PWD
     { printf 'You are a bounded helper for the Leash triad (%s, asked by %s). Do exactly this and nothing more.\n' "$tier" "$seat"
-      printf 'Read design/TRIAD.md sections 2 and 6 first. End with: what you did, the commands you ran and their output, and anything you could not do.\n\n# %s\n\n' "$TITLE"
+      if [ "$harness" = bonsai ]; then
+          printf 'Use only the supplied brief. Return your contribution as text.\n\n# %s\n\n' "$TITLE"
+      else
+          printf 'Read design/TRIAD.md sections 2 and 6 first. End with: what you did, the commands you ran and their output, and anything you could not do.\n\n# %s\n\n' "$TITLE"
+      fi
       cat "$BRIEF"; } >"$dir/brief.md"
     if [ "$WRITE" = write ]; then
         branch="agent/$seat/help-$(basename "$dir")"; work="$WT/jobs/$(basename "$dir")"; mkdir -p "$WT/jobs"
@@ -398,11 +410,18 @@ cmd_spawn() {
     fi
     log_event "spawn" "$seat started $tier ($model): $TITLE [$dir]"
     (
-        if [ "$harness" = claude ]; then run_claude "$model" "$work" "$WRITE" "$dir/brief.md" "$dir/result.md"
+        if [ "$harness" = bonsai ]; then
+            if ! python3 "$SELF_DIR/triad-bonsai.py" "$model" "$dir/brief.md" "$dir/result.md" 2>"$dir/result.md.err"; then
+                deliver "$tier" "$seat" "Helper failed: $TITLE. Diagnostics: $dir/result.md.err"
+                exit 1
+            fi
+        elif [ "$harness" = claude ]; then run_claude "$model" "$work" "$WRITE" "$dir/brief.md" "$dir/result.md"
         else run_codex "$model" "$work" "$WRITE" "$dir/brief.md" "$dir/result.md"; fi || true
         deliver "$tier" "$seat" "Helper finished: $TITLE. Result: $dir/result.md$( [ -f "$dir/where" ] && printf ' (%s)' "$(head -1 "$dir/where")" )"
     ) >/dev/null 2>&1 &
+    local helper_pid=$!
     printf 'started %s helper; the result will be at %s/result.md and announced in your inbox\n' "$tier" "$dir"
+    if [ "$WAIT" = 1 ]; then wait "$helper_pid"; fi
 }
 architect_preamble() {
     printf 'You are the experience architect for Leash (Fable). You wrote design/SPEC.md, design/SCREENS.md and the mock screens in design/mock.\n'
@@ -799,6 +818,12 @@ seat_command() {
     model=${MODEL:-$(model_of "$RUNNER")}
     name="triad-$seat"
     if [ "$seat" = fable ]; then RUNNER=claude; name=triad-architect; fi
+    if [ "$RUNNER" = bonsai ]; then
+        printf 'TRIAD_HERMES_MODEL=%q ' "$model"
+        if [ "$model" = bonsai-2.5-27b-long ]; then printf 'TRIAD_HERMES_CONTEXT_TOKENS=262144 '; fi
+        printf '%q' "$SELF_DIR/triad-hermes"
+        return
+    fi
     flags=$(autonomy_flags "$RUNNER" "$2")
     case "$RUNNER" in
         claude) printf 'claude '; [ "${RESUME:-0}" != 1 ] || printf '%s ' --continue
@@ -814,6 +839,7 @@ seat_command() {
 model_of() {
     case "$1" in
         claude) echo "$M_CLAUDE" ;;
+        bonsai) echo "$M_BONSAI" ;;
         fable) echo "$M_FABLE" ;;
         codex) echo "$M_CODEX" ;;
         agy) echo "$M_AGY" ;;
@@ -824,11 +850,18 @@ write_runner() {
     command=$(seat_command "$seat" "$autonomy") || return 1
     seat_profile "$seat"
     executable=$RUNNER; [ "$seat" != fable ] || executable=claude
+    [ "$RUNNER" != bonsai ] || executable="$SELF_DIR/triad-hermes"
     kickoff_text "$seat" "${RUNNER}" "${MODEL:-$(model_of "$RUNNER")}" >"$TRIAD_HOME/run/$seat.kickoff"
     { printf '#!/usr/bin/env bash\ncd %q || exit 1\n' "$WT/$seat"
       printf 'export TRIAD_SEAT=%q TRIAD_HOME=%q TRIAD_AUTONOMY=%q PATH=%q:"$PATH"\n' "$seat" "$TRIAD_HOME" "$autonomy" "$TRIAD_HOME/bin"
       # Every commit is the operator's: the repository's own Git identity is used as it is, and no
       # other is set here. Commit times are UTC, not the operator's zone.
+      if [ "$RUNNER" = bonsai ]; then
+          local setting
+          for setting in TRIAD_HERMES_BASE_URL TRIAD_HERMES_BIN TRIAD_HERMES_REPO TRIAD_HERMES_CONTEXT_TOKENS TRIAD_HERMES_TOOLSETS; do
+              if [ -n "${!setting:-}" ]; then printf 'export %s=%q\n' "$setting" "${!setting}"; fi
+          done
+      fi
       printf 'export TZ=UTC\nunset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL\n'
       if [ -n "${BUILD_ROOT:-}" ]; then
           # The local disk is short: compiler output and the package cache live elsewhere. No
@@ -853,9 +886,11 @@ cmd_replace() {
     case "$runner" in
         claude|codex|agy) have "$runner" || die "$runner is unavailable"
             [[ -z $model || $model =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$ ]] || die "invalid model name" ;;
+        bonsai) [[ -z $model || $model =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$ ]] || die "invalid model name"
+            [ -n "${TRIAD_HERMES_BASE_URL:-}" ] || die "set TRIAD_HERMES_BASE_URL for the Bonsai seat" ;;
         --exec) [[ $model == /* && $model != *$'\n'* && $model != *$'\t'* && -f $model && -x $model ]] || die "supply an executable absolute path inside the guest"
             runner=$model; model="" ;;
-        *) die "choose claude, codex, agy or --exec" ;;
+        *) die "choose claude, codex, agy, bonsai or --exec" ;;
     esac
     resolve_models
     mkdir -p "$TRIAD_HOME/runners"
@@ -990,7 +1025,7 @@ triad: start and coordinate the three agents that build Leash (protocol: design/
     next                       what to do now; run it whenever you finish something
     reviewer SEAT mN           who reviews SEAT in milestone N
     review request REF "summary"    review verdict ID pass|changes FILE    review list
-    spawn sonnet|haiku|luna|terra "title" --brief FILE [--write]
+    spawn sonnet|haiku|luna|terra|bonsai "title" --brief FILE [--write] [--wait]
     architect "title" --brief FILE
     escalate propose design|validate "title" --brief FILE     escalate second ID     escalate list
     gate mN                    run the gate checks, the clean state included
@@ -1000,7 +1035,7 @@ triad: start and coordinate the three agents that build Leash (protocol: design/
 
   environment
     TRIAD_HOME  state (default ~/.local/state/leash-triad)     TRIAD_WT  worktrees (default: beside the repo)
-    TRIAD_<CLAUDE|CODEX|AGY|FABLE|ASTRA|SONNET|HAIKU|LUNA|TERRA>_MODEL   TRIAD_EFFORT (default high)
+    TRIAD_<CLAUDE|CODEX|AGY|BONSAI|FABLE|ASTRA|SONNET|HAIKU|LUNA|TERRA>_MODEL   TRIAD_EFFORT (default high)
     TRIAD_<CLAUDE|CODEX|AGY>_FLAGS  extra flags for a harness      TRIAD_AUTONOMY (default guarded)
     TRIAD_BUILD_ROOT  as --build-root      TRIAD_DISK_FLOOR_MB  free space at home under which seats stop (default 150)
 EOF
