@@ -93,6 +93,12 @@ reconciles the same sources against the records already in the database.
 | `aider` | Markdown chat history |
 | `agy` | Directory containing the conversation databases |
 
+Use `leash import-vault ROOT` to read a previous vault's SQLite version history
+and chunk directory. Set the same three variables as for a transcript import.
+Leash checks each reconstructed version against the original whole-file digest.
+The file story links versions the vault observed at the same path and inode.
+A gap records missing bytes or an unknown writer.
+
 To join an existing `leash-history` archive to custody, set
 `LEASH_CUSTODY_DIR` and run `leash import-archive SOURCE_ROOT MANIFEST_SHA256`.
 The command checks each file against the original manifest, reuses chunks

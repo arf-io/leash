@@ -98,11 +98,28 @@ impl Archive {
     }
 
     /// Keep bytes that came from `source` on `host`. What is held already is not written again.
-    pub fn keep(
+    pub fn keep(&self, host: &HostId, source: &str, from: impl Read) -> Result<Kept, CustodyError> {
+        self.keep_stream(host, source, from, None)
+    }
+
+    /// Keep a stream under a digest supplied by its producer. A disagreement
+    /// leaves no manifest or blob name for the rejected stream.
+    pub fn keep_verified(
+        &self,
+        host: &HostId,
+        source: &str,
+        from: impl Read,
+        expected: &BlobId,
+    ) -> Result<Kept, CustodyError> {
+        self.keep_stream(host, source, from, Some(expected))
+    }
+
+    fn keep_stream(
         &self,
         host: &HostId,
         source: &str,
         mut from: impl Read,
+        expected: Option<&BlobId>,
     ) -> Result<Kept, CustodyError> {
         let reading = io_error("reading what to keep");
         let mut whole = Sha256::new();
@@ -130,6 +147,9 @@ impl Archive {
         }
         let sha256: [u8; 32] = whole.finalize().into();
         let blob = BlobId::from_digest(sha256);
+        if expected.is_some_and(|expected| expected != &blob) {
+            return Err(CustodyError::Manifest("file checksum differs"));
+        }
         let name = Path::new(source)
             .file_name()
             .and_then(|n| n.to_str())

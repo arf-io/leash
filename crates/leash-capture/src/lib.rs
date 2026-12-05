@@ -17,3 +17,4 @@ pub mod opencode;
 pub mod process;
 pub mod transcript;
 mod usage;
+pub mod vault;

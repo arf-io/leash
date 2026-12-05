@@ -18,29 +18,53 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
         harness,
         path: source.into(),
     };
+    let (host, seen, archive, mut store) = destination()?;
+    let report = input
+        .import::<false>(&host, seen, &archive, &mut store)
+        .map_err(|error| error.to_string())?;
+    println!(
+        "Imported {} new records. {} transcript items had named gaps.",
+        report.new_records, report.gaps
+    );
+    Ok(())
+}
+
+fn destination() -> Result<(leash_model::HostId, Timestamp, Archive, Store), String> {
     let host = std::env::var("LEASH_HOST_ID")
         .ok()
         .and_then(|value| value.parse().ok())
         .ok_or("set LEASH_HOST_ID to the host's Leash ID")?;
     let url = std::env::var("LEASH_DATABASE_URL")
-        .map_err(|_| "set LEASH_DATABASE_URL for transcript import")?;
+        .map_err(|_| "set LEASH_DATABASE_URL for history import")?;
     let root = std::env::var_os("LEASH_CUSTODY_DIR")
         .filter(|path| !path.is_empty())
-        .ok_or("set LEASH_CUSTODY_DIR for transcript import")?;
+        .ok_or("set LEASH_CUSTODY_DIR for history import")?;
     let seen = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
         .and_then(|duration| i64::try_from(duration.as_micros()).ok())
         .and_then(|micros| Timestamp::from_unix_micros(micros).ok())
         .ok_or("the local clock is outside the supported range")?;
-    let mut store =
-        Store::open(&url).map_err(|_| "could not open the transcript import database")?;
+    let store = Store::open(&url).map_err(|_| "could not open the history import database")?;
     let archive = Archive::open(root).map_err(|error| error.to_string())?;
-    let report = input
-        .import::<false>(&host, seen, &archive, &mut store)
-        .map_err(|error| error.to_string())?;
+    Ok((host, seen, archive, store))
+}
+
+pub fn vault(args: Vec<String>) -> Result<(), String> {
+    let [root] = args.as_slice() else {
+        return Err("usage: leash import-vault ROOT".into());
+    };
+    let (host, seen, archive, mut store) = destination()?;
+    let report = leash_capture::vault::import(
+        std::path::Path::new(root),
+        &host,
+        seen,
+        &archive,
+        &mut store,
+    )
+    .map_err(|e| e.to_string())?;
     println!(
-        "Imported {} new records. {} transcript items had named gaps.",
+        "Imported {} new records from {} vault versions.",
         report.new_records, report.gaps
     );
     Ok(())

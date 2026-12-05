@@ -220,6 +220,20 @@ impl WorkspaceId {
 }
 
 impl FileId {
+    /// An archive without a device number can attest only to its own file lineage.
+    pub fn historical(host: &HostId, producer: &str, path: &str, generation: &str) -> Self {
+        Self(derive(
+            Self::PREFIX,
+            &[
+                b"historical",
+                host.as_str().as_bytes(),
+                producer.as_bytes(),
+                path.as_bytes(),
+                generation.as_bytes(),
+            ],
+        ))
+    }
+
     /// The same inode on the same host retains its identity when renamed.
     pub fn inode(host: &HostId, device: u64, inode: u64) -> Self {
         Self(derive(
