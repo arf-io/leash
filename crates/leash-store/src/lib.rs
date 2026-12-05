@@ -1,1 +1,20 @@
-//! Record storage, custody, and projections.
+//! Records, custody and projections in PostgreSQL.
+//!
+//! [`Store`] appends records and never changes one. A record keeps the cursor it was given when it
+//! was first stored, and cursors follow commit order: once a reader has seen a cursor, no smaller
+//! one can appear (INV-06).
+
+#![forbid(unsafe_code)]
+
+pub mod census;
+mod custody;
+mod read;
+mod store;
+mod views;
+
+pub use custody::{Archive, CustodyError, Kept};
+pub use postgres;
+pub use read::{
+    AgentRecord, AgentRow, Anchor, DayRow, Moment, Page, ScoreCell, ScoreMark, SessionRow,
+};
+pub use store::{Appended, Batch, Cursor, Detail, Snapshot, Store, StoreError, Stored};
