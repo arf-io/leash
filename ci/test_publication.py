@@ -86,6 +86,22 @@ class PublicationTest(unittest.TestCase):
         self.assert_rejected(result, "merge.txt:1: path:", private_path)
         self.assert_rejected(result, "gitleaks: secret:", synthetic)
 
+    def test_merge_with_unlisted_forge_author_fails(self):
+        base = self.git("rev-parse", "HEAD")
+        self.git("switch", "-qc", "side")
+        self.commit_file("side.txt", "A clean side branch.")
+        self.git("switch", "-q", "main")
+        self.git("merge", "--no-ff", "--no-commit", "side")
+        forge_email = "1042+merge-fixture@users.noreply.github.com"
+        self.git("commit", "-qm", "Merge the reviewed changes.",
+                 f"--author=Merge fixture <{forge_email}>")
+
+        self.assert_rejected(self.gate(f"{base}..HEAD"),
+                             "identity: author email is not an allowed public identity", forge_email)
+
+        self.git("commit", "--amend", "--no-edit", "--reset-author")
+        self.assertEqual(self.gate(f"{base}..HEAD").returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,6 +3,19 @@ allow = ["Apache-2.0", "BSD-3-Clause", "ISC", "MIT", "Unicode-3.0", "Zlib"]
 private = { ignore = true }
 unused-allowed-license = "allow"
 
+# The custody store uses Zstandard for the archive's chunk format.
+[[licenses.exceptions]]
+crate = "zstd"
+allow = ["BSD-3-Clause"]
+
+[[licenses.exceptions]]
+crate = "zstd-safe"
+allow = ["BSD-3-Clause"]
+
+[[licenses.exceptions]]
+crate = "zstd-sys"
+allow = ["BSD-2-Clause", "BSD-3-Clause"]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
