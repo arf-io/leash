@@ -51,7 +51,8 @@ pub fn observe_file(
             .filter(|edge| edge.kind == RefKind::About)
             .find_map(|edge| edge.to.as_str().parse::<FileId>().ok())
     });
-    let (file, op, raw) = match open(
+    let mut changes = Vec::new();
+    match open(
         path,
         OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),
@@ -83,58 +84,77 @@ pub fn observe_file(
             if before == Some(held.blob.as_str()) && previous_file.as_ref() == Some(&file) {
                 return Ok(Vec::new());
             }
-            (
+            let named = path.symlink_metadata()?;
+            if (named.dev(), named.ino()) != (initial.dev(), initial.ino()) {
+                return Err(io::Error::new(
+                    io::ErrorKind::Interrupted,
+                    "watched name changed during scan",
+                )
+                .into());
+            }
+            let prior = match previous_file {
+                Some(prior_file) if prior_file != file && before.is_some() => {
+                    changes.push((prior_file, "unlink", before, None));
+                    None
+                }
+                _ => before,
+            };
+            changes.push((
                 file,
-                if before.is_some() { "write" } else { "create" },
+                if prior.is_some() { "write" } else { "create" },
+                prior,
                 Some(held.whole()),
-            )
+            ));
         }
         Err(rustix::io::Errno::NOENT) => {
-            let Some(file) = previous_file.filter(|_| before.is_some()) else {
-                return Ok(Vec::new());
-            };
-            (file, "unlink", None)
+            if let Some(file) = previous_file.filter(|_| before.is_some()) {
+                changes.push((file, "unlink", before, None));
+            }
         }
         Err(error) => return Err(io::Error::from(error).into()),
     };
-    let draft = Draft {
-        kind: Kind::FsObservation,
-        plane: Plane::World,
-        at,
-        seen: at,
-        host: host.clone(),
-        producer: Producer {
-            surface: Surface::Files,
-            key: None,
-        },
-        subject: Subject::default(),
-        refs: vec![Ref {
-            kind: RefKind::About,
-            to: file.into(),
-        }],
-        body: json!({ "op": op, "source": "scan", "path": name, "pre": before, "post": raw.as_ref().map(|raw| &raw.blob) }),
-        grade: if raw.is_some() {
-            Grade::Held
-        } else {
-            Grade::Observed
-        },
-        raw,
-        source: None,
-        receipt: None,
-    };
-    let observation = draft.clone().seal()?;
-    let gap = Draft {
-        kind: Kind::Gap,
-        plane: Plane::Proof,
-        refs: vec![Ref {
-            kind: RefKind::About,
-            to: observation.id().clone().into(),
-        }],
-        body: json!({"reason": "the file scan did not identify a writer"}),
-        grade: Grade::Gap,
-        raw: None,
-        ..draft
+    let mut records = Vec::with_capacity(changes.len() * 2);
+    for (file, op, before, raw) in changes {
+        let draft = Draft {
+            kind: Kind::FsObservation,
+            plane: Plane::World,
+            at,
+            seen: at,
+            host: host.clone(),
+            producer: Producer {
+                surface: Surface::Files,
+                key: None,
+            },
+            subject: Subject::default(),
+            refs: vec![Ref {
+                kind: RefKind::About,
+                to: file.into(),
+            }],
+            body: json!({ "op": op, "source": "scan", "path": name, "pre": before, "post": raw.as_ref().map(|raw| &raw.blob) }),
+            grade: if raw.is_some() {
+                Grade::Held
+            } else {
+                Grade::Observed
+            },
+            raw,
+            source: None,
+            receipt: None,
+        };
+        let observation = draft.clone().seal()?;
+        let gap = Draft {
+            kind: Kind::Gap,
+            plane: Plane::Proof,
+            refs: vec![Ref {
+                kind: RefKind::About,
+                to: observation.id().clone().into(),
+            }],
+            body: json!({"reason": "the file scan did not identify a writer"}),
+            grade: Grade::Gap,
+            raw: None,
+            ..draft
+        }
+        .seal()?;
+        records.extend([observation, gap]);
     }
-    .seal()?;
-    Ok(vec![observation, gap])
+    Ok(records)
 }
