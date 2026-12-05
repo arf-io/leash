@@ -34,33 +34,29 @@ pub fn project_view(
         Query::LedgerHead { .. } => not_recorded(Surface::LedgerHead),
         Query::FileEffects { call } => {
             let rows = snapshot
-                .references_to(
-                    &call.clone().into(),
-                    Some(RefKind::EffectOf),
-                    Some(Kind::FsObservation),
-                    through,
-                    101,
-                )
+                .effects_for_call(call, through, 101)
                 .map_err(|_| Refusal::Unavailable)?;
-            Ok(QueryResult::FileEffects(page(
-                rows.into_iter().map(|row| {
-                    let record = row.record;
-                    let observation = summarize(archive, &record);
-                    let visibility = observation.grade != Grade::Failed;
-                    let text = |name| {
-                        visibility
-                            .then(|| display_text(&record, &[name]))
-                            .flatten()
-                            .map(str::to_owned)
-                    };
-                    FileObservation {
-                        observation,
-                        path: text("path"),
-                        source: text("source"),
-                    }
-                }),
-                100,
-            )))
+            let mut effects = Vec::new();
+            for row in rows {
+                let record = row.record;
+                let owner = snapshot
+                    .file_owner(record.id(), through)
+                    .map_err(|_| Refusal::Unavailable)?;
+                let observation = summarize(archive, &record);
+                let text = |name| {
+                    (observation.grade != Grade::Failed)
+                        .then(|| display_text(&record, &[name]))
+                        .flatten()
+                        .map(str::to_owned)
+                };
+                effects.push(FileObservation {
+                    path: text("path"),
+                    source: text("source"),
+                    observation,
+                    attribution: Some(owner),
+                });
+            }
+            Ok(QueryResult::FileEffects(page(effects.into_iter(), 100)))
         }
         Query::Terminal { .. } => not_recorded(Surface::Terminal),
         Query::Linked { record } => {
@@ -120,17 +116,17 @@ pub fn project_view(
                 return Err(Refusal::InvalidWindow);
             }
             let rows = snapshot
-                .references_to(
-                    &file.clone().into(),
-                    Some(RefKind::About),
-                    Some(Kind::FsObservation),
-                    through,
-                    limit.get() + 1,
-                )
+                .file_history(file, through, limit.get() + 1)
                 .map_err(|_| Refusal::Unavailable)?;
+            let mut versions = Vec::new();
+            for row in rows {
+                let owner = snapshot
+                    .file_owner(row.record.id(), through)
+                    .map_err(|_| Refusal::Unavailable)?;
+                versions.push(file_version(archive, file.clone(), &row.record, owner));
+            }
             Ok(QueryResult::FileStory(page(
-                rows.into_iter()
-                    .map(|row| file_version(archive, file.clone(), &row.record)),
+                versions.into_iter(),
                 usize::from(limit.get()),
             )))
         }
@@ -149,16 +145,25 @@ pub fn project_view(
                 .ok_or(Refusal::NotRecordedYet {
                     surface: Surface::FileVersion,
                 })?;
+            let owner = snapshot
+                .file_owner(observation, through)
+                .map_err(|_| Refusal::Unavailable)?;
             Ok(QueryResult::FileVersion(file_version(
                 archive,
                 file,
                 &row.record,
+                owner,
             )))
         }
     }
 }
 
-fn file_version(archive: &Archive, file: FileId, record: &Record) -> FileVersion {
+fn file_version(
+    archive: &Archive,
+    file: FileId,
+    record: &Record,
+    owner: leash_model::FileOwner,
+) -> FileVersion {
     let observation = summarize(archive, record);
     let visible = observation.grade != Grade::Failed
         && record.body.get("secret").and_then(Value::as_bool) != Some(true);
@@ -186,12 +191,9 @@ fn file_version(archive: &Archive, file: FileId, record: &Record) -> FileVersion
             .then(|| display_text(record, &["path"]))
             .flatten()
             .map(str::to_owned),
-        session: record.subject.session.clone(),
-        call: record
-            .refs
-            .iter()
-            .filter(|edge| edge.kind == RefKind::EffectOf)
-            .find_map(|edge| edge.to.as_str().parse().ok()),
+        session: owner.session.clone(),
+        call: owner.call.clone(),
+        attribution: Some(Box::new(owner)),
         before: visible
             .then(|| {
                 record

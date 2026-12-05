@@ -65,7 +65,11 @@ and `budget`. The daemon supplies the source positions from PostgreSQL.
 
 With the daemon running, `leash search WORDS` returns matching record IDs.
 Use `leash links RECORD` to follow the record's stored references in either
-direction. `leash file FILE_ID` lists observations and their held versions.
+direction. `leash effects TOOL_CALL_ID` lists file observations and the records
+that connect them to the call. `leash file FILE_ID` lists versions in capture-time
+order and shows the basis for attributing each one. A unique, completed tool
+window can connect an audited write to its recorded session even when the call
+never named the file. Overlapping candidates remain ambiguous.
 
 To record versions of selected local files, set `LEASH_WATCH_FILES` to a
 colon-separated list of absolute file paths and set `LEASH_HOST_ID` to the

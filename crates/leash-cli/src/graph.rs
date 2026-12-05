@@ -11,7 +11,10 @@ use leash_store::Archive;
 const PAGE: NonZeroU16 = NonZeroU16::new(100).unwrap();
 
 pub fn is_command(command: &str) -> bool {
-    matches!(command, "search" | "links" | "file" | "export" | "restore")
+    matches!(
+        command,
+        "search" | "links" | "effects" | "file" | "export" | "restore"
+    )
 }
 
 pub fn run(args: Vec<String>) -> Result<(), String> {
@@ -47,6 +50,24 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
             }
             more(links.incoming.truncated);
         }
+        [command, call] if command == "effects" => {
+            let call = call
+                .parse()
+                .map_err(|error: leash_model::IdError| error.to_string())?;
+            let QueryResult::FileEffects(effects) = query(Query::FileEffects { call })? else {
+                return Err("the daemon returned an unexpected file effects reply".into());
+            };
+            for effect in effects.items {
+                print_record(&effect.observation);
+                if let Some(path) = effect.path {
+                    println!("  {}", path.escape_debug());
+                }
+                if let Some(owner) = effect.attribution {
+                    print_owner(&owner);
+                }
+            }
+            more(effects.truncated);
+        }
         [command, file] if command == "file" => {
             let file = file
                 .parse()
@@ -59,6 +80,9 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
                 print_record(&version.observation);
                 if let Some(path) = version.path {
                     println!("  {}", path.escape_debug());
+                }
+                if let Some(owner) = version.attribution {
+                    print_owner(&owner);
                 }
                 if let Some(bytes) = version.bytes {
                     println!("  held {} bytes  {}", bytes.length, bytes.slice);
@@ -161,5 +185,27 @@ fn print_record(record: &RecordSummary) {
 fn more(truncated: bool) {
     if truncated {
         println!("More records match than this page can show.");
+    }
+}
+
+fn print_owner(owner: &leash_model::FileOwner) {
+    use leash_model::AttributionBasis::*;
+    let basis = match owner.basis {
+        Reported => "reported by source",
+        ProcessSession => "audit session and tool window",
+        NamedPath => "named path and tool window",
+        Ambiguous => "ambiguous",
+        Session => "session only",
+        Unowned => "unowned",
+    };
+    println!("  {basis}");
+    if let Some(session) = &owner.session {
+        println!("  session {session}");
+    }
+    if let Some(call) = &owner.call {
+        println!("  call {call}");
+    }
+    for record in &owner.evidence {
+        println!("  evidence {record}");
     }
 }

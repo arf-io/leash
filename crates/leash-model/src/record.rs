@@ -212,3 +212,23 @@ impl TryFrom<Unchecked> for Record {
         }
     }
 }
+
+/// The evidence currently connecting a file observation to a tool call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileOwner {
+    pub call: Option<crate::ToolCallId>,
+    pub session: Option<crate::SessionId>,
+    pub basis: AttributionBasis,
+    pub evidence: Vec<crate::RecordId>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AttributionBasis {
+    Reported,
+    ProcessSession,
+    NamedPath,
+    Ambiguous,
+    Session,
+    Unowned,
+}

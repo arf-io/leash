@@ -337,6 +337,8 @@ pub struct RecordLinks {
 /// A file observation whose producer names the call as its owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileObservation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attribution: Option<leash_model::FileOwner>,
     pub observation: RecordSummary,
     pub path: Option<String>,
     pub source: Option<String>,
@@ -344,6 +346,8 @@ pub struct FileObservation {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileVersion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attribution: Option<Box<leash_model::FileOwner>>,
     pub file: FileId,
     pub observation: RecordSummary,
     pub host: HostId,

@@ -16,6 +16,7 @@ pub use canonical::{canonical_json, CanonicalError};
 pub use id::*;
 pub use kind::{Grade, Kind, Plane, RefKind, Surface, UnknownCode, UnknownName};
 pub use record::{
-    Custody, Draft, Producer, Receipt, Record, Ref, SealError, SourcePointer, Subject,
+    AttributionBasis, Custody, Draft, FileOwner, Producer, Receipt, Record, Ref, SealError,
+    SourcePointer, Subject,
 };
 pub use timestamp::{Timestamp, TimestampError};

@@ -1,4 +1,6 @@
-use leash_model::{AnyId, HostId, Kind, RefKind};
+use leash_model::{
+    AnyId, AttributionBasis, FileId, FileOwner, HostId, Kind, RecordId, RefKind, ToolCallId,
+};
 use postgres::Transaction;
 
 use crate::store::{stored, Batch, Cursor, Snapshot, StoreError, Stored, SELECT};
@@ -38,6 +40,90 @@ impl Snapshot<'_> {
                     &i64::from(limit),
                 ],
             )?
+            .into_iter()
+            .map(stored)
+            .collect()
+    }
+
+    pub fn file_owner(
+        &mut self,
+        observation: &RecordId,
+        through: Cursor,
+    ) -> Result<FileOwner, StoreError> {
+        let row = self.tx.query_one(
+            "select call_id, session_id, basis, evidence from leash.file_owner($1,$2)",
+            &[&observation.as_str(), &through.0],
+        )?;
+        let damaged = |why: &str| StoreError::View {
+            collection: "file attribution".into(),
+            why: why.into(),
+        };
+        Ok(FileOwner {
+            call: row
+                .get::<_, Option<String>>(0)
+                .map(|s| s.parse())
+                .transpose()
+                .map_err(|_| damaged("invalid tool ID"))?,
+            session: row
+                .get::<_, Option<String>>(1)
+                .map(|s| s.parse())
+                .transpose()
+                .map_err(|_| damaged("invalid session ID"))?,
+            basis: match row.get::<_, &str>(2) {
+                "reported" => AttributionBasis::Reported,
+                "process_session" => AttributionBasis::ProcessSession,
+                "named_path" => AttributionBasis::NamedPath,
+                "ambiguous" => AttributionBasis::Ambiguous,
+                "session" => AttributionBasis::Session,
+                "unowned" => AttributionBasis::Unowned,
+                _ => return Err(damaged("unknown attribution basis")),
+            },
+            evidence: row
+                .get::<_, Vec<String>>(3)
+                .iter()
+                .map(|id| id.parse())
+                .collect::<Result<_, _>>()
+                .map_err(|_| damaged("invalid evidence ID"))?,
+        })
+    }
+
+    pub fn effects_for_call(
+        &mut self,
+        call: &ToolCallId,
+        through: Cursor,
+        limit: u16,
+    ) -> Result<Vec<Stored>, StoreError> {
+        // An inferred observation must lie in this call's execution window.
+        // Restrict the expensive ownership comparison to those candidates.
+        let sql = format!("{SELECT} where id in (
+            select l.src from leash.ref l where l.dst=$1 and l.kind='effect_of'
+            union
+            select f.id from leash.ref e join leash.record t on t.id=e.src
+            join leash.record f on f.host=t.host and f.kind='fs.observation' and f.at>=t.at
+            where e.dst=$1 and e.kind='about' and t.kind in ('shell','tool.call') and t.cursor<=$2 and f.cursor<=$2
+              and exists(select from leash.ref z join leash.record r on r.id=z.src
+                         where z.dst=$1 and z.kind='effect_of' and r.at>=f.at and r.cursor<=$2
+                         and (r.kind='tool.result' or (r.kind='fs.observation' and r.body->>'source'='tool_result')))
+        ) and kind='fs.observation' and cursor<=$2 and (select call_id from leash.file_owner(id,$2))=$1
+        order by at desc,id limit $3");
+        self.tx
+            .query(&sql, &[&call.as_str(), &through.0, &i64::from(limit)])?
+            .into_iter()
+            .map(stored)
+            .collect()
+    }
+
+    pub fn file_history(
+        &mut self,
+        file: &FileId,
+        through: Cursor,
+        limit: u16,
+    ) -> Result<Vec<Stored>, StoreError> {
+        let sql = format!("{SELECT} where id in (select src from leash.ref where dst=$1 and kind='about')
+            and kind='fs.observation' and cursor<=$2 order by at desc,
+            case when jsonb_typeof(body->'kernel_sequence')='number' then (body->>'kernel_sequence')::numeric end desc nulls last,id limit $3");
+        self.tx
+            .query(&sql, &[&file.as_str(), &through.0, &i64::from(limit)])?
             .into_iter()
             .map(stored)
             .collect()
