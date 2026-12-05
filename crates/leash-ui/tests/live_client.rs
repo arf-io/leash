@@ -80,7 +80,7 @@ fn sample_lane(
         score: vec![ScoreCell {
             bucket_index,
             count: 3,
-            kind: Kind::ToolCall,
+            kind: Some(Kind::ToolCall),
         }],
     }
 }
