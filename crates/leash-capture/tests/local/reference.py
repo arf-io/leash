@@ -3,10 +3,12 @@
 import importlib.util
 import json
 from pathlib import Path
+from decimal import Decimal, ROUND_HALF_UP
 import sqlite3
 import sys
 
-reader, db_path = map(Path, sys.argv[1:])
+harness = sys.argv[1]
+reader, source = map(Path, sys.argv[2:])
 spec = importlib.util.spec_from_file_location("local_reference", reader)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
@@ -25,14 +27,25 @@ def count(event):
         return
     kind = event["kind"]
     counts[kind] = counts.get(kind, 0) + 1
+    if event.get("cost"):
+        billed = int((Decimal(str(event["cost"])) * 1_000_000).quantize(1, rounding=ROUND_HALF_UP))
+        counts["cost_micros"] = billed if event.get("snapshot") else counts.get("cost_micros", 0) + billed
     for field in ("tin", "tout", "tcr", "tcw"):
         if event.get(field):
             counts[field] = counts.get(field, 0) + event[field]
 
 
-reference = module.Hermes("", module.Reader({}, count, 1 << 62), count, {})
-with sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True) as conn:
-    conn.row_factory = sqlite3.Row
-    conn.execute("BEGIN")
-    reference.read(conn, str(db_path), {})
+reader = module.Reader({}, count, 1 << 62)
+if harness == "hermes":
+    reference = module.Hermes("", reader, count, {})
+    with sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("BEGIN")
+        reference.read(conn, str(source), {})
+elif harness == "fx":
+    reference = module.Fx("", reader, count, {}, archive="snapshot")
+    reference.root = lambda: str(source)
+    reference.run(0)
+else:
+    raise ValueError("unsupported comparison")
 print(json.dumps(totals))
