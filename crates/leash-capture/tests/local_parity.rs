@@ -30,6 +30,18 @@ fn local_opencode_session_and_event_totals_match_reference() {
     compare("opencode", "LEASH_OPENCODE_SNAPSHOT");
 }
 
+#[test]
+#[ignore = "local: compares an operator-supplied Gemini chat with the installed reference"]
+fn local_gemini_session_and_event_totals_match_reference() {
+    compare("gemini", "LEASH_GEMINI_CHAT");
+}
+
+#[test]
+#[ignore = "local: compares an operator-supplied Aider journal with the installed reference"]
+fn local_aider_session_and_event_totals_match_reference() {
+    compare("aider", "LEASH_AIDER_HISTORY");
+}
+
 fn compare(harness: &str, variable: &str) {
     use std::collections::BTreeMap;
     use std::process::Command;
@@ -71,6 +83,8 @@ fn compare(harness: &str, variable: &str) {
             }
             "cline" => leash_capture::cline::import(&path, &host, at, &archive, &mut store),
             "opencode" => leash_capture::opencode::import(&path, &host, at, &archive, &mut store),
+            "gemini" => leash_capture::gemini::import(&path, &host, at, &archive, &mut store),
+            "aider" => leash_capture::aider::import(&path, &host, at, &archive, &mut store),
             "fx" => leash_capture::fx::import(&path, &host, at, &archive, &mut store),
             _ => unreachable!(),
         }

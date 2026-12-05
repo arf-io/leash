@@ -10,6 +10,8 @@ use leash_store::{Archive, Store};
 enum Reader {
     Lines(Format),
     Cline,
+    Aider,
+    Gemini,
     OpenCode,
     Hermes,
     Fx,
@@ -18,22 +20,25 @@ enum Reader {
 pub fn run(args: Vec<String>) -> Result<(), String> {
     let [format, source] = args.as_slice() else {
         return Err(
-            "usage: leash import-transcript {codex|claude|hermes|fx|cline|opencode} SOURCE".into(),
+            "usage: leash import-transcript {codex|claude|hermes|fx|cline|opencode|gemini|aider} SOURCE"
+                .into(),
         );
     };
-    let reader = match format.as_str() {
-        "codex" => Reader::Lines(Format::Codex),
-        "claude" => Reader::Lines(Format::ClaudeCode),
-        "cline" => Reader::Cline,
-        "opencode" => Reader::OpenCode,
-        "hermes" => Reader::Hermes,
-        "fx" => Reader::Fx,
-        _ => {
-            return Err(
-                "the native reader accepts codex, claude, hermes, fx, cline and opencode".into(),
-            )
-        }
-    };
+    let reader =
+        match format.as_str() {
+            "codex" => Reader::Lines(Format::Codex),
+            "claude" => Reader::Lines(Format::ClaudeCode),
+            "cline" => Reader::Cline,
+            "aider" => Reader::Aider,
+        "gemini" => Reader::Gemini,
+            "opencode" => Reader::OpenCode,
+            "hermes" => Reader::Hermes,
+            "fx" => Reader::Fx,
+            _ => return Err(
+                "the native reader accepts codex, claude, hermes, fx, cline, opencode, gemini and aider"
+                    .into(),
+            ),
+        };
     let host = std::env::var("LEASH_HOST_ID")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -58,6 +63,12 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
         }
         Reader::Cline => {
             leash_capture::cline::import(Path::new(source), &host, seen, &archive, &mut store)
+        }
+        Reader::Aider => {
+            leash_capture::aider::import(Path::new(source), &host, seen, &archive, &mut store)
+        }
+        Reader::Gemini => {
+            leash_capture::gemini::import(Path::new(source), &host, seen, &archive, &mut store)
         }
         Reader::OpenCode => {
             leash_capture::opencode::import(Path::new(source), &host, seen, &archive, &mut store)

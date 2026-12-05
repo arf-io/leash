@@ -1,10 +1,8 @@
 //! Import session, message and part rows from an OpenCode SQLite snapshot.
-use std::collections::HashSet;
+use crate::native_parts::{commit, Message};
 use std::path::Path;
 
-use leash_model::{
-    Draft, Grade, HostId, Kind, Plane, Record, Ref, RefKind, SessionId, Timestamp, ToolCallId,
-};
+use leash_model::{HostId, Kind, Ref, RefKind, SessionId, Timestamp};
 use leash_store::{Archive, Store};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
@@ -18,61 +16,7 @@ fn millis(value: i64) -> Result<Timestamp, ImportError> {
         .ok_or(ImportError::Format("invalid OpenCode timestamp"))
 }
 
-struct Message<'a> {
-    base: &'a Draft,
-    session: &'a SessionId,
-    archive: &'a Archive,
-    path: &'a str,
-    pending: &'a mut Vec<Record>,
-}
-
 impl Message<'_> {
-    fn emit(
-        &mut self,
-        key: (&str, &str),
-        kind: Kind,
-        at: Timestamp,
-        original: &str,
-        call: Option<(&str, RefKind)>,
-        extra: Value,
-    ) -> Result<(), ImportError> {
-        let mut body = json!({"harness":"opencode","secret":true,"uid":serde_json::to_string(&(self.session,key)).expect("identifiers serialize")});
-        if let Some(fields) = extra.as_object() {
-            for (name, value) in fields {
-                body[name] = value.clone();
-            }
-        }
-        let refs = call
-            .map(|(id, kind)| Ref {
-                kind,
-                to: ToolCallId::of(self.session, id).into(),
-            })
-            .into_iter()
-            .collect();
-        self.pending.push(
-            Draft {
-                kind,
-                plane: kind.plane().unwrap_or(Plane::World),
-                at,
-                body,
-                refs,
-                raw: Some(
-                    self.archive
-                        .keep(&self.base.host, self.path, original.as_bytes())?
-                        .whole(),
-                ),
-                grade: if kind == Kind::Gap {
-                    Grade::Gap
-                } else {
-                    Grade::Held
-                },
-                ..self.base.clone()
-            }
-            .seal()?,
-        );
-        Ok(())
-    }
-
     fn tool(
         &mut self,
         id: &str,
@@ -158,36 +102,6 @@ impl Message<'_> {
             body,
         )
     }
-}
-
-// A part's JSON changes while a tool runs. Its stable event key distinguishes
-// the first call from its eventual result across snapshots and concurrent imports.
-fn commit(store: &mut Store, pending: &mut Vec<Record>) -> Result<usize, ImportError> {
-    if pending.is_empty() {
-        return Ok(0);
-    }
-    let mut batch = store.batch()?;
-    let keys: Vec<_> = pending
-        .iter()
-        .filter_map(|r| r.body["uid"].as_str())
-        .collect();
-    let known = batch
-        .transaction()
-        .query(
-            "SELECT k FROM unnest($1::text[]) AS k JOIN leash_view.owner o
-         ON o.uid=sha256(convert_to('opencode' || chr(31) || k,'UTF8'))",
-            &[&keys],
-        )
-        .map_err(leash_store::StoreError::from)?;
-    let mut known: HashSet<String> = known.into_iter().map(|row| row.get(0)).collect();
-    pending.retain(|r| {
-        r.body["uid"]
-            .as_str()
-            .is_none_or(|key| known.insert(key.into()))
-    });
-    batch.append(pending)?;
-    pending.clear();
-    Ok(batch.commit()?.new)
 }
 
 pub fn import(
@@ -346,10 +260,10 @@ pub fn import(
                 }
             }
             if pending.len() >= 128 {
-                report.new_records += commit(store, &mut pending)?;
+                report.new_records += commit("opencode", store, &mut pending)?;
             }
         }
-        report.new_records += commit(store, &mut pending)?;
+        report.new_records += commit("opencode", store, &mut pending)?;
         if cost > 0.0 {
             base.at = updated;
             let mut batch = store.batch()?;

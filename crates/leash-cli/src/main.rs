@@ -33,7 +33,7 @@ const USAGE: &str = "usage: leash [--sample | --socket PATH] [--pack pk_ID]
   leash file FILE_ID    show the observed versions of a file
   leash export RECORD DESTINATION   copy a held file version to a new file
   leash restore RECORD DESTINATION  replace a file after holding its current bytes
-  leash import-transcript {codex|claude|hermes|fx|cline|opencode} SOURCE   keep a native transcript
+  leash import-transcript {codex|claude|hermes|fx|cline|opencode|gemini|aider} SOURCE   keep a native transcript
   keys: 1 pack · 2 agent · q quit
 
 Every other command is not available yet, and this says so rather than guessing.";

@@ -45,6 +45,15 @@ if harness in {"hermes", "opencode"}:
             reference.read(conn, str(source), {})
         else:
             reference.read(conn, str(source))
+elif harness == "aider":
+    reference = module.Aider("", reader, count, {}, archive="snapshot")
+    reference.history(str(source), {})
+elif harness == "gemini":
+    reference = module.Gemini("", reader, count, {}, archive="snapshot")
+    reference.sent = set()
+    session = reference.chat(str(source))
+    if session:
+        count(session)
 elif harness == "cline":
     reference = module.Cline("", reader, count, {}, archive="snapshot")
     reference.conversation(str(source), str(source.with_suffix(".messages.json")))
