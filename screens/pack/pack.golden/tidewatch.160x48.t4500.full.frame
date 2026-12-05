@@ -9,25 +9,25 @@ text
 |               │                                 14:28:44           14:30     14:31▾            now tokens    │ │  ƒ Edit  by ◆ rook                         │  |
 |   2  agent    │                                                                                              │ │  14:31:07 · 412 ms · exit ok               │  |
 |               │   ★ marlowe  listening owned    »················¶········⊛·············»········¶   41k     │ │  crates/ledger/src/append.rs               │  |
-|   3  files    │     claude·opus-5.5             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠤⠤⠤⢄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡠⠤⠤⢄⣀⣀⣀⣀⣀⣀⣀⣀ studio    │ │  +18 −4   v41 → v42                        │  |
+|   3  files    │     claude·opus-5.5             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ studio    │ │  +18 −4   v41 → v42                        │  |
 |               │                                                                                              │ │  ────────────────────────────────────────  │  |
 |   4  git      │  ▎◆ rook     working   owned    ··❯·⇄·∴··ƒ··ƒ··⇄···∴··ƒ···⇄···∴···±··$·↳··⇄··±·$·⇄  182k     │ │  FILES THIS CALL CHANGED   3               │  |
-|               │  ▎  claude·opus-5.5             ⣀⡠⠤⠤⠤⠤⠤⠤⠔⠒⠒⠊⠉⠉⠉⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠒⠒⠒⠉⠉ studio    │ │  ± append.rs         modify  +18 −4        │  |
+|               │  ▎  claude·opus-5.5             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡠⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠉⠉ studio    │ │  ± append.rs         modify  +18 −4        │  |
 |   5  wire     │                                                                                              │ │      v41 → v42 · tool · fs ✓               │  |
 |               │   ● vesper   held      wrapped  ⇄ƒ···$····↳··⇄··ƒ···∴···⇄····ƒ····±···$··↳··⇄···⚑·   96k     │ │  ± append.rs.orig    made, removed         │  |
-|   6  proof    │     codex·gpt-6.2-sol           ⠤⠔⠒⠒⠒⠉⠉⠉⠑⠒⠒⠊⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠒⠒⠒⠢⠤⠤⢄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ forge     │ │      6.1 kB kept · fs only ▪               │  |
+|   6  proof    │     codex·gpt-6.2-sol           ⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠉⠉⠉⠑⠒⠒⠒⠒⠒⠒⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠉⠉ forge     │ │      6.1 kB kept · fs only ▪               │  |
 |               │                                                                                              │ │  ± target/…/dep      rebuilt · ignored     │  |
 |   7  rules    │   ▲ kepler   working   wrapped  ·······⇄·ƒ····ƒ···∴····⇄···¶····ƒ···⇄······¶··»···   74k     │ │  ────────────────────────────────────────  │  |
-|               │     agy·gemini-4-neon           ⣀⣀⣀⣀⣀⣀⣀⣀⡠⠤⠤⢄⣀⣀⣀⠤⠤⠤⠔⠒⠒⠢⠤⠤⠤⠒⠒⠒⠒⠒⠒⠊⠉⠉⠉⠒⠒⠒⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠒⠒ studio    │ │  PROCESSES IT STARTED      2               │  |
+|               │     agy·gemini-4-neon           ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡠⠤⠤⠤⠤⠤⠤⠤⠤⠤⢄⣀⣀⣀⣀⣀⣀⣀⣀ studio    │ │  PROCESSES IT STARTED      2               │  |
 |   8  chief    │                                                                                              │ │  ⚙ rustfmt --edition 2024 append.rs        │  |
 |               │   ■ juno     waiting   owned    ···········⇄··±···$··↳·············⇄··$··········↳   23k     │ │  ⚙ git status --porcelain                  │  |
-|   9  memory   │     claude·sonnet-5.5           ⣀⣀⣀⣀⣀⣀⣀⡠⠤⠔⠒⠊⠉⠉⠉⠒⠒⠒⠢⠤⠤⢄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠤⠤⠤⠔⠒⠒⠤⢄⣀⣀⣀⣀⣀⣀⣀ studio    │ │  ⌁ no connections                          │  |
+|   9  memory   │     claude·sonnet-5.5           ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠉⠉ studio    │ │  ⌁ no connections                          │  |
 |               │                                                                                              │ │  ────────────────────────────────────────  │  |
 |   0  strata   │   ⬢ moss     idle      owned    ⇄±···¶············································    8k     │ │  WHY IT HAPPENED                           │  |
 |               │     codex·gpt-6-luna            ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ forge     │ │  » marlowe  witness retention first        │  |
 |               │                                                                                              │ │   │                                        │  |
 |               │   ◈ wren     working   observed $··↳····$······↳····⌁····$·····↳·····$·····↳····$·   55k     │ │  ❯ make the witness retain exact…          │  |
-|               │     opencode·ollama/qwen3-co…   ⠤⠤⠤⠤⠤⠒⠒⠒⠢⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠤⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒⠒⠢⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒ harbor    │ │   │                                        │  |
+|               │     opencode·ollama/qwen3-co…   ⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒⠒⠢⠤⠤⠤⠤⠤⠤⠤⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒ harbor    │ │   │                                        │  |
 |               │                                                                                              │ │  ⇄ x_000805  opus-5.5  2.8k→377            │  |
 |               │                                                                                              │ │   └ ƒ Edit  this call                      │  |
 |               │                                                                                              │ │  ────────────────────────────────────────  │  |

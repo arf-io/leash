@@ -40,7 +40,8 @@ fn lens_title(kind: &Value, view: &View<'_>) -> Result<Formatted, String> {
     let hue = match view.get("selected") {
         Some(Value::Text(selected)) => view
             .row("lanes", selected)
-            .and_then(|lane| identity(lane).ok())
+            .and_then(|lane| lane.at(&["identity"]))
+            .and_then(|who| identity(who).ok())
             .map(|identity| identity.dim),
         _ => None,
     };

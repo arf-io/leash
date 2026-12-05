@@ -9,11 +9,11 @@ text
 |               │                                 14:28:44           14:30     14:31▾            now tokens              │   |
 |   2  agent    │                                                                                                        │   |
 |               │   ★ marlowe  listening owned    »················¶········⊛·············»········¶   41k               │   |
-|   3  files    │     claude·opus-5.5             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠤⠤⠤⢄⣀⣀                              studio              │   |
+|   3  files    │     claude·opus-5.5             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀                              studio              │   |
 |               │  ▎◆ rook     working   owned    ··❯·⇄·∴··ƒ··ƒ··⇄···∴··ƒ···⇄···∴···±··$·↳··⇄··±·$·⇄  182k               │   |
-|   4  git      │  ▎  claude·opus-5.5             ⣀⡠⠤⠤⠤⠤⠤⠤⠔⠒⠒⠊                                       studio              │   |
+|   4  git      │  ▎  claude·opus-5.5             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡠                                       studio              │   |
 |               │   ● vesper   held      wrapped  ⇄ƒ···$····↳··⇄··ƒ···∴···⇄····ƒ····±···$··↳··⇄···     96k               │   |
-|   5  wire     │     codex·gpt-6.2-sol           ⠤⠔⠒⠒⠒                                              forge               │   |
+|   5  wire     │     codex·gpt-6.2-sol           ⠤⠤⠤⠤⠤                                              forge               │   |
 |               │   ▲ kepler   working   wrapped  ·······⇄·ƒ····ƒ···∴····⇄···¶····ƒ··                  74k               │   |
 |   6  proof    │     agy·gemini-4-neon           ⣀                                                  studio              │   |
 |               │   ■ juno     waiting   owned    ···········⇄··±···$··↳·                              23k               │   |

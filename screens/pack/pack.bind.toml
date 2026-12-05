@@ -124,10 +124,11 @@ over = "lanes"
   field = "text"
   from = ". | lane_marks"
 
+  # The ribbon is the count of the same buckets the marks read, from one list.
   [[repeat.bind]]
   part = "spark"
   field = "data"
-  from = ".activity | spark_points"
+  from = ". | spark_points"
   empty = []
 
   [[repeat.bind]]

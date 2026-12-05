@@ -20,54 +20,270 @@
      "key": "ag_marlowe",
      "sort": "0000",
      "row": {
-      "agent": "ag_marlowe",
-      "ordinal": null,
-      "name": "marlowe",
-      "role": "chief of staff",
+      "identity": {
+       "ordinal": null,
+       "name": "marlowe",
+       "role": "chief of staff"
+      },
+      "session": "se_marlowe",
       "state": "listening",
       "control": "owned",
       "harness": "claude",
       "model": "opus-5.5",
-      "host": "studio",
-      "cell": "host",
-      "tokens_total": 41000,
-      "activity": [
-       1,
-       1,
-       2,
-       1,
-       1,
-       3,
-       1,
-       1,
-       2,
-       1,
-       1,
-       2,
-       4,
-       1,
-       1,
-       2
-      ],
-      "marks": [
+      "host": {
+       "id": "ho_studio",
+       "name": "studio"
+      },
+      "tokens": 41000,
+      "score": [
        {
-        "bucket": 449033831,
+        "bucket_index": 449033831,
+        "count": 1,
         "kind": "message"
        },
        {
-        "bucket": 449033848,
+        "bucket_index": 449033832,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033833,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033834,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033835,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033836,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033837,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033838,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033839,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033840,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033841,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033842,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033843,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033844,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033845,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033846,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033847,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033848,
+        "count": 3,
         "kind": "prose"
        },
        {
-        "bucket": 449033857,
+        "bucket_index": 449033849,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033850,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033851,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033852,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033853,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033854,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033855,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033856,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033857,
+        "count": 2,
         "kind": "memory.item"
        },
        {
-        "bucket": 449033871,
+        "bucket_index": 449033858,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033859,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033860,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033861,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033862,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033863,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033864,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033865,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033866,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033867,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033868,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033869,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033870,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033871,
+        "count": 4,
         "kind": "message"
        },
        {
-        "bucket": 449033880,
+        "bucket_index": 449033872,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033873,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033874,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033875,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033876,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033877,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033878,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033879,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033880,
+        "count": 2,
         "kind": "prose"
        }
       ]
@@ -77,102 +293,270 @@
      "key": "ag_rook",
      "sort": "0001",
      "row": {
-      "agent": "ag_rook",
-      "ordinal": 0,
-      "name": "rook",
-      "role": "implementer",
+      "identity": {
+       "ordinal": 0,
+       "name": "rook",
+       "role": "implementer"
+      },
+      "session": "se_rook",
       "state": "working",
       "control": "owned",
       "harness": "claude",
       "model": "opus-5.5",
-      "host": "studio",
-      "cell": "worktree",
-      "tokens_total": 182000,
-      "activity": [
-       2,
-       4,
-       3,
-       6,
-       8,
-       5,
-       7,
-       9,
-       6,
-       8,
-       9,
-       7,
-       8,
-       9,
-       6,
-       8
-      ],
-      "marks": [
+      "host": {
+       "id": "ho_studio",
+       "name": "studio"
+      },
+      "tokens": 182000,
+      "score": [
        {
-        "bucket": 449033833,
+        "bucket_index": 449033831,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033832,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033833,
+        "count": 2,
         "kind": "prompt"
        },
        {
-        "bucket": 449033835,
+        "bucket_index": 449033834,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033835,
+        "count": 4,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033837,
+        "bucket_index": 449033836,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033837,
+        "count": 4,
         "kind": "thinking"
        },
        {
-        "bucket": 449033840,
+        "bucket_index": 449033838,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033839,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033840,
+        "count": 3,
         "kind": "tool.call"
        },
        {
-        "bucket": 449033843,
+        "bucket_index": 449033841,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033842,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033843,
+        "count": 6,
         "kind": "tool.call"
        },
        {
-        "bucket": 449033846,
+        "bucket_index": 449033844,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033845,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033846,
+        "count": 8,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033850,
+        "bucket_index": 449033847,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033848,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033849,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033850,
+        "count": 7,
         "kind": "thinking"
        },
        {
-        "bucket": 449033853,
+        "bucket_index": 449033851,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033852,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033853,
+        "count": 9,
         "kind": "tool.call"
        },
        {
-        "bucket": 449033857,
+        "bucket_index": 449033854,
+        "count": 9,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033855,
+        "count": 9,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033856,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033857,
+        "count": 6,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033861,
+        "bucket_index": 449033858,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033859,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033860,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033861,
+        "count": 8,
         "kind": "thinking"
        },
        {
-        "bucket": 449033865,
+        "bucket_index": 449033862,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033863,
+        "count": 9,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033864,
+        "count": 9,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033865,
+        "count": 9,
         "kind": "fs.observation"
        },
        {
-        "bucket": 449033868,
+        "bucket_index": 449033866,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033867,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033868,
+        "count": 7,
         "kind": "shell"
        },
        {
-        "bucket": 449033870,
+        "bucket_index": 449033869,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033870,
+        "count": 8,
         "kind": "tool.result"
        },
        {
-        "bucket": 449033873,
+        "bucket_index": 449033871,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033872,
+        "count": 9,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033873,
+        "count": 9,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033876,
+        "bucket_index": 449033874,
+        "count": 9,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033875,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033876,
+        "count": 6,
         "kind": "fs.observation"
        },
        {
-        "bucket": 449033878,
+        "bucket_index": 449033877,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033878,
+        "count": 8,
         "kind": "shell"
        },
        {
-        "bucket": 449033880,
+        "bucket_index": 449033879,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033880,
+        "count": 8,
         "kind": "exchange.request"
        }
       ]
@@ -182,90 +566,230 @@
      "key": "ag_vesper",
      "sort": "0002",
      "row": {
-      "agent": "ag_vesper",
-      "ordinal": 1,
-      "name": "vesper",
-      "role": "implementer",
+      "identity": {
+       "ordinal": 1,
+       "name": "vesper",
+       "role": "implementer"
+      },
+      "session": "se_vesper",
       "state": "held",
       "control": "wrapped",
       "harness": "codex",
       "model": "gpt-6.2-sol",
-      "host": "forge",
-      "cell": "cell",
-      "tokens_total": 96000,
-      "activity": [
-       3,
-       5,
-       7,
-       6,
-       8,
-       9,
-       7,
-       8,
-       6,
-       4,
-       2,
-       1,
-       0,
-       0,
-       0,
-       0
-      ],
-      "marks": [
+      "host": {
+       "id": "ho_forge",
+       "name": "forge"
+      },
+      "tokens": 96000,
+      "score": [
        {
-        "bucket": 449033831,
+        "bucket_index": 449033831,
+        "count": 3,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033832,
+        "bucket_index": 449033832,
+        "count": 3,
         "kind": "tool.call"
        },
        {
-        "bucket": 449033836,
+        "bucket_index": 449033833,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033834,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033835,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033836,
+        "count": 5,
         "kind": "shell"
        },
        {
-        "bucket": 449033841,
+        "bucket_index": 449033837,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033838,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033839,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033840,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033841,
+        "count": 6,
         "kind": "tool.result"
        },
        {
-        "bucket": 449033844,
+        "bucket_index": 449033842,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033843,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033844,
+        "count": 8,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033847,
+        "bucket_index": 449033845,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033846,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033847,
+        "count": 9,
         "kind": "tool.call"
        },
        {
-        "bucket": 449033851,
+        "bucket_index": 449033848,
+        "count": 9,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033849,
+        "count": 9,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033850,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033851,
+        "count": 7,
         "kind": "thinking"
        },
        {
-        "bucket": 449033855,
+        "bucket_index": 449033852,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033853,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033854,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033855,
+        "count": 8,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033860,
+        "bucket_index": 449033856,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033857,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033858,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033859,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033860,
+        "count": 4,
         "kind": "tool.call"
        },
        {
-        "bucket": 449033865,
+        "bucket_index": 449033861,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033862,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033863,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033864,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033865,
+        "count": 2,
         "kind": "fs.observation"
        },
        {
-        "bucket": 449033869,
+        "bucket_index": 449033866,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033867,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033868,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033869,
+        "count": 1,
         "kind": "shell"
        },
        {
-        "bucket": 449033872,
+        "bucket_index": 449033872,
+        "count": 1,
         "kind": "tool.result"
        },
        {
-        "bucket": 449033875,
+        "bucket_index": 449033875,
+        "count": 1,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033879,
+        "bucket_index": 449033879,
+        "count": 1,
         "kind": "hold.opened"
        }
       ]
@@ -275,75 +799,251 @@
      "key": "ag_kepler",
      "sort": "0003",
      "row": {
-      "agent": "ag_kepler",
-      "ordinal": 2,
-      "name": "kepler",
-      "role": "reviewer",
+      "identity": {
+       "ordinal": 2,
+       "name": "kepler",
+       "role": "reviewer"
+      },
+      "session": "se_kepler",
       "state": "working",
       "control": "wrapped",
       "harness": "agy",
       "model": "gemini-4-neon",
-      "host": "studio",
-      "cell": "worktree",
-      "tokens_total": 74000,
-      "activity": [
-       0,
-       1,
-       1,
-       3,
-       2,
-       4,
-       5,
-       3,
-       6,
-       5,
-       7,
-       6,
-       5,
-       7,
-       8,
-       6
-      ],
-      "marks": [
+      "host": {
+       "id": "ho_studio",
+       "name": "studio"
+      },
+      "tokens": 74000,
+      "score": [
        {
-        "bucket": 449033838,
+        "bucket_index": 449033835,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033836,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033837,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033838,
+        "count": 1,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033840,
+        "bucket_index": 449033839,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033840,
+        "count": 1,
         "kind": "tool.call"
        },
        {
-        "bucket": 449033845,
+        "bucket_index": 449033841,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033842,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033843,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033844,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033845,
+        "count": 2,
         "kind": "tool.call"
        },
        {
-        "bucket": 449033849,
+        "bucket_index": 449033846,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033847,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033848,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033849,
+        "count": 4,
         "kind": "thinking"
        },
        {
-        "bucket": 449033854,
+        "bucket_index": 449033850,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033851,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033852,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033853,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033854,
+        "count": 3,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033858,
+        "bucket_index": 449033855,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033856,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033857,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033858,
+        "count": 6,
         "kind": "prose"
        },
        {
-        "bucket": 449033863,
+        "bucket_index": 449033859,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033860,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033861,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033862,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033863,
+        "count": 7,
         "kind": "tool.call"
        },
        {
-        "bucket": 449033867,
+        "bucket_index": 449033864,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033865,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033866,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033867,
+        "count": 6,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033874,
+        "bucket_index": 449033868,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033869,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033870,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033871,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033872,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033873,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033874,
+        "count": 7,
         "kind": "prose"
        },
        {
-        "bucket": 449033877,
+        "bucket_index": 449033875,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033876,
+        "count": 8,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033877,
+        "count": 8,
         "kind": "message"
+       },
+       {
+        "bucket_index": 449033878,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033879,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033880,
+        "count": 6,
+        "kind": null
        }
       ]
      }
@@ -352,62 +1052,175 @@
      "key": "ag_juno",
      "sort": "0004",
      "row": {
-      "agent": "ag_juno",
-      "ordinal": 3,
-      "name": "juno",
-      "role": "tests",
+      "identity": {
+       "ordinal": 3,
+       "name": "juno",
+       "role": "tests"
+      },
+      "session": "se_juno",
       "state": "waiting",
       "control": "owned",
       "harness": "claude",
       "model": "sonnet-5.5",
-      "host": "studio",
-      "cell": "worktree",
-      "tokens_total": 23000,
-      "activity": [
-       0,
-       0,
-       2,
-       5,
-       7,
-       6,
-       3,
-       1,
-       0,
-       0,
-       1,
-       4,
-       6,
-       2,
-       0,
-       0
-      ],
-      "marks": [
+      "host": {
+       "id": "ho_studio",
+       "name": "studio"
+      },
+      "tokens": 23000,
+      "score": [
        {
-        "bucket": 449033842,
+        "bucket_index": 449033838,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033839,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033840,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033841,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033842,
+        "count": 5,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033845,
+        "bucket_index": 449033843,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033844,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033845,
+        "count": 7,
         "kind": "fs.observation"
        },
        {
-        "bucket": 449033849,
+        "bucket_index": 449033846,
+        "count": 7,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033847,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033848,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033849,
+        "count": 6,
         "kind": "shell"
        },
        {
-        "bucket": 449033852,
+        "bucket_index": 449033850,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033851,
+        "count": 3,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033852,
+        "count": 3,
         "kind": "tool.result"
        },
        {
-        "bucket": 449033866,
+        "bucket_index": 449033853,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033854,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033855,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033863,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033864,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033865,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033866,
+        "count": 4,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033869,
+        "bucket_index": 449033867,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033868,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033869,
+        "count": 6,
         "kind": "shell"
        },
        {
-        "bucket": 449033880,
+        "bucket_index": 449033870,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033871,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033872,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033873,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033874,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033880,
+        "count": 1,
         "kind": "tool.result"
        }
       ]
@@ -417,47 +1230,86 @@
      "key": "ag_moss",
      "sort": "0005",
      "row": {
-      "agent": "ag_moss",
-      "ordinal": 4,
-      "name": "moss",
-      "role": "docs",
+      "identity": {
+       "ordinal": 4,
+       "name": "moss",
+       "role": "docs"
+      },
+      "session": "se_moss",
       "state": "idle",
       "control": "owned",
       "harness": "codex",
       "model": "gpt-6-luna",
-      "host": "forge",
-      "cell": "cell",
-      "tokens_total": 8000,
-      "activity": [
-       1,
-       2,
-       1,
-       0,
-       0,
-       0,
-       1,
-       0,
-       0,
-       0,
-       0,
-       0,
-       0,
-       0,
-       0,
-       0
-      ],
-      "marks": [
+      "host": {
+       "id": "ho_forge",
+       "name": "forge"
+      },
+      "tokens": 8000,
+      "score": [
        {
-        "bucket": 449033831,
+        "bucket_index": 449033831,
+        "count": 1,
         "kind": "exchange.request"
        },
        {
-        "bucket": 449033832,
+        "bucket_index": 449033832,
+        "count": 1,
         "kind": "fs.observation"
        },
        {
-        "bucket": 449033836,
+        "bucket_index": 449033833,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033834,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033835,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033836,
+        "count": 2,
         "kind": "prose"
+       },
+       {
+        "bucket_index": 449033837,
+        "count": 2,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033838,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033839,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033840,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033850,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033851,
+        "count": 1,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033852,
+        "count": 1,
+        "kind": null
        }
       ]
      }
@@ -466,75 +1318,271 @@
      "key": "ag_wren",
      "sort": "0006",
      "row": {
-      "agent": "ag_wren",
-      "ordinal": 5,
-      "name": "wren",
-      "role": "bench",
+      "identity": {
+       "ordinal": 5,
+       "name": "wren",
+       "role": "bench"
+      },
+      "session": "se_wren",
       "state": "working",
       "control": "observed",
       "harness": "opencode",
       "model": "ollama/qwen3-coder",
-      "host": "harbor",
-      "cell": "host",
-      "tokens_total": 55000,
-      "activity": [
-       4,
-       4,
-       5,
-       4,
-       6,
-       5,
-       5,
-       6,
-       4,
-       5,
-       6,
-       5,
-       4,
-       6,
-       5,
-       5
-      ],
-      "marks": [
+      "host": {
+       "id": "ho_harbor",
+       "name": "harbor"
+      },
+      "tokens": 55000,
+      "score": [
        {
-        "bucket": 449033831,
+        "bucket_index": 449033831,
+        "count": 4,
         "kind": "shell"
        },
        {
-        "bucket": 449033834,
+        "bucket_index": 449033832,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033833,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033834,
+        "count": 4,
         "kind": "tool.result"
        },
        {
-        "bucket": 449033839,
+        "bucket_index": 449033835,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033836,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033837,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033838,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033839,
+        "count": 5,
         "kind": "shell"
        },
        {
-        "bucket": 449033846,
+        "bucket_index": 449033840,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033841,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033842,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033843,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033844,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033845,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033846,
+        "count": 6,
         "kind": "tool.result"
        },
        {
-        "bucket": 449033851,
+        "bucket_index": 449033847,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033848,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033849,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033850,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033851,
+        "count": 5,
         "kind": "net"
        },
        {
-        "bucket": 449033856,
+        "bucket_index": 449033852,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033853,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033854,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033855,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033856,
+        "count": 4,
         "kind": "shell"
        },
        {
-        "bucket": 449033862,
+        "bucket_index": 449033857,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033858,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033859,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033860,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033861,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033862,
+        "count": 5,
         "kind": "tool.result"
        },
        {
-        "bucket": 449033868,
+        "bucket_index": 449033863,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033864,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033865,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033866,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033867,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033868,
+        "count": 5,
         "kind": "shell"
        },
        {
-        "bucket": 449033874,
+        "bucket_index": 449033869,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033870,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033871,
+        "count": 4,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033872,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033873,
+        "count": 6,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033874,
+        "count": 6,
         "kind": "tool.result"
        },
        {
-        "bucket": 449033879,
+        "bucket_index": 449033875,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033876,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033877,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033878,
+        "count": 5,
+        "kind": null
+       },
+       {
+        "bucket_index": 449033879,
+        "count": 5,
         "kind": "shell"
+       },
+       {
+        "bucket_index": 449033880,
+        "count": 5,
+        "kind": null
        }
       ]
      }
