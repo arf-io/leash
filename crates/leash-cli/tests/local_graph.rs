@@ -35,14 +35,14 @@ fn semantic_results_open_from_the_terminal_search_sheet() {
     assert!(terminal.finish(TIMEOUT).unwrap().0.success());
 }
 
-fn select(terminal: &mut PtySession, label: &str) {
+fn select(terminal: &mut PtySession, labels: &[&str]) {
     let selected = |rows: Vec<String>| rows.into_iter().find(|r| r.trim_start().starts_with('▸'));
     let mut row = terminal
         .wait_for(TIMEOUT, |f| selected(f.text()).is_some())
         .map(|f| selected(f.text()).unwrap())
         .unwrap_or_else(|_| panic!("no selected row"));
     for _ in 0..80 {
-        if row.contains(label) {
+        if labels.iter().all(|label| row.contains(label)) {
             return;
         }
         terminal.send(b"j").unwrap();
@@ -76,15 +76,20 @@ fn two_real_writers_and_the_unnamed_effect_are_visible_in_the_terminal() {
     seen(&mut terminal, "live", "initial live connection");
     terminal.send(b"3").unwrap();
     seen(&mut terminal, &file, "file list");
-    select(&mut terminal, &file);
+    select(&mut terminal, &[&file]);
     terminal.send(b"\r").unwrap();
     seen(&mut terminal, "aider ·", "newer attribution");
     seen(&mut terminal, "cline ·", "earlier attribution");
-    select(&mut terminal, "Files changed by this tool call");
+    select(&mut terminal, &["Files changed by this tool call"]);
     terminal.send(b"\r").unwrap();
     seen(&mut terminal, "File effects", "tool call pivot");
     seen(&mut terminal, &sibling, "sibling effect");
     seen(&mut terminal, &file, "original effect");
+    select(&mut terminal, &["File story ·", &sibling]);
+    terminal.send(b"\r").unwrap();
+    seen(&mut terminal, "cline ·", "unnamed sibling file story");
+    terminal.send(b"b").unwrap();
+    seen(&mut terminal, "File effects", "return to effects");
     terminal.send(b"b").unwrap();
     seen(&mut terminal, "aider ·", "return to file story");
     let frame = terminal.wait_for(TIMEOUT, |f| {

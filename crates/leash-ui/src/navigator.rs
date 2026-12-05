@@ -260,10 +260,22 @@ impl Reader {
     fn effects(&mut self, call: leash_model::ToolCallId, page: &mut Page) -> Result<(), String> {
         if let QueryResult::FileEffects(effects) = self.get(Query::FileEffects { call })? {
             page.more |= effects.truncated;
+            let mut stories = std::collections::BTreeSet::new();
             for effect in effects.items {
                 let source = effect.source.as_deref().unwrap_or("observation");
                 let path = effect.path.as_deref().unwrap_or("path withheld");
-                page.record(&effect.observation, &format!("{source}  {path}"));
+                let operation = effect.operation.as_deref().unwrap_or("effect");
+                if let Some(file) = effect.file.filter(|id| stories.insert(id.clone())) {
+                    page.item(
+                        format!("File story · {path}"),
+                        Some(Target::File(file.to_string())),
+                        Some(effect.observation.record.to_string()),
+                    );
+                }
+                page.record(
+                    &effect.observation,
+                    &format!("{operation}  {path} · {source}"),
+                );
             }
         }
         Ok(())

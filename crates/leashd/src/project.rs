@@ -50,6 +50,10 @@ pub fn project_view(
                         .map(str::to_owned)
                 };
                 effects.push(FileObservation {
+                    file: (observation.grade != Grade::Failed && record.body["secret"] != true)
+                        .then(|| file_identity(&record))
+                        .flatten(),
+                    operation: text("op"),
                     path: text("path"),
                     source: text("source"),
                     observation,
@@ -150,11 +154,7 @@ pub fn project_view(
                         )
                         .map(crate::feed::bounded)
                     };
-                    let file = record
-                        .refs
-                        .iter()
-                        .filter(|r| r.kind == RefKind::About)
-                        .find_map(|r| r.to.as_str().parse::<FileId>().ok());
+                    let file = file_identity(record);
                     leash_api::BrowseEntry {
                         record: summary,
                         label,
@@ -290,6 +290,14 @@ pub fn project_view(
     }
 }
 
+fn file_identity(record: &Record) -> Option<FileId> {
+    record
+        .refs
+        .iter()
+        .filter(|edge| edge.kind == RefKind::About)
+        .find_map(|edge| edge.to.as_str().parse().ok())
+}
+
 fn version_at(
     snapshot: &mut Snapshot<'_>,
     archive: &Archive,
@@ -301,15 +309,9 @@ fn version_at(
         .map_err(|_| Refusal::Unavailable)?
         .filter(|row| row.cursor <= through && row.record.kind == Kind::FsObservation)
         .ok_or(Refusal::NotFound)?;
-    let file = row
-        .record
-        .refs
-        .iter()
-        .filter(|edge| edge.kind == RefKind::About)
-        .find_map(|edge| edge.to.as_str().parse::<FileId>().ok())
-        .ok_or(Refusal::NotRecordedYet {
-            surface: Surface::FileVersion,
-        })?;
+    let file = file_identity(&row.record).ok_or(Refusal::NotRecordedYet {
+        surface: Surface::FileVersion,
+    })?;
     let owner = snapshot
         .file_owner(observation, through)
         .map_err(|_| Refusal::Unavailable)?;
@@ -422,22 +424,56 @@ fn search_hit(archive: &Archive, record: &Record) -> RecordSummary {
     hit
 }
 
-fn meaning_model() -> Result<&'static leash_store::EmbeddingModel, Refusal> {
-    use std::{fs::File, io::BufReader, sync::OnceLock};
-    static MODEL: OnceLock<Result<leash_store::EmbeddingModel, Refusal>> = OnceLock::new();
-    MODEL
-        .get_or_init(|| {
-            let path = std::env::var_os("LEASH_EMBEDDING_MODEL")
-                .filter(|p| !p.is_empty())
-                .ok_or(Refusal::NotRecordedYet {
-                    surface: Surface::MeaningSearch,
-                })?;
-            let file = File::open(path).map_err(|_| Refusal::Unavailable)?;
-            leash_store::EmbeddingModel::read(BufReader::new(file))
-                .map_err(|_| Refusal::Unavailable)
-        })
+fn meaning_model() -> Result<std::sync::Arc<leash_store::EmbeddingModel>, Refusal> {
+    use std::{
+        fs::{File, Metadata},
+        io::BufReader,
+        os::unix::fs::MetadataExt,
+        sync::{Arc, Mutex},
+    };
+    struct Cached {
+        metadata: Metadata,
+        model: Arc<leash_store::EmbeddingModel>,
+    }
+    fn revision(meta: &Metadata) -> (u64, u64, u64, i64, i64) {
+        (
+            meta.dev(),
+            meta.ino(),
+            meta.len(),
+            meta.ctime(),
+            meta.ctime_nsec(),
+        )
+    }
+    static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
+    let path = std::env::var_os("LEASH_EMBEDDING_MODEL")
+        .filter(|p| !p.is_empty())
+        .ok_or(Refusal::NotRecordedYet {
+            surface: Surface::MeaningSearch,
+        })?;
+    let mut cached = CACHE.lock().map_err(|_| Refusal::Unavailable)?;
+    let file = File::open(&path).map_err(|_| Refusal::Unavailable)?;
+    let metadata = file.metadata().map_err(|_| Refusal::Unavailable)?;
+    if let Some(entry) = cached
         .as_ref()
-        .map_err(Clone::clone)
+        .filter(|c| revision(&c.metadata) == revision(&metadata))
+    {
+        return Ok(Arc::clone(&entry.model));
+    }
+    let model = Arc::new(
+        leash_store::EmbeddingModel::read(BufReader::new(file))
+            .map_err(|_| Refusal::Unavailable)?,
+    );
+    // A slow load can overlap an in-place update or an atomic replacement.
+    // Cache the parsed bytes only while the configured name still denotes this revision.
+    if revision(&std::fs::metadata(path).map_err(|_| Refusal::Unavailable)?) != revision(&metadata)
+    {
+        return Err(Refusal::Unavailable);
+    }
+    *cached = Some(Cached {
+        metadata,
+        model: Arc::clone(&model),
+    });
+    Ok(model)
 }
 
 fn record_detail(

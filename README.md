@@ -82,6 +82,8 @@ To include meaning matches in the terminal, start `leashd` with
 `LEASH_EMBEDDING_MODEL` pointing to the indexed model. Press `/` and enter a
 phrase. Text matches appear first. Additional meaning matches show a preview,
 and Enter opens the record. Search reports when only text results are available.
+If you replace the model file at that path, index the new model. The daemon
+loads the replacement on the next meaning search.
 
 In the Pack, use `j` and `k` to choose an agent and press `2` to see its current
 session. The Agent screen subscribes to its Mind, Hands and World feeds. Use
@@ -120,6 +122,8 @@ In File story, a held version names its harness when the matching write has
 session evidence. Select the writer to open its feed. When the audit also
 identifies a specific tool call, select “Files changed by this tool call” to
 see its other writes, including paths absent from the tool arguments.
+Select a file's story in that list to see its other writers. Each observation
+keeps its own Lens and recorded operation.
 
 Use `leash export RECORD DESTINATION` to write a held version to a new file.
 `leash restore RECORD DESTINATION` holds the current bytes before replacing the

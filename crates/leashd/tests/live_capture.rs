@@ -512,7 +512,7 @@ fn configured_meaning_search_returns_a_preview_for_a_word_absent_from_the_record
     store.append(&[record]).unwrap();
     assert_eq!(store.index_vectors(&model).unwrap(), 1);
     let mut fixture = CollectorFixture::new(data.path());
-    fixture.meaning_model = Some(model_path);
+    fixture.meaning_model = Some(model_path.clone());
     fixture.write(&[json!({"t":"done","adapters":[]})]);
     let mut daemon = fixture.start_daemon(&db, runtime.path(), &data.path().join("custody"), None);
     let limit = NonZeroU16::new(8).unwrap();
@@ -535,6 +535,24 @@ fn configured_meaning_search_returns_a_preview_for_a_word_absent_from_the_record
     });
     assert!(
         matches!(daemon.receive(),ServerMessage::QueryResult {result:QueryResult::SearchVector(p),..} if p.items.len()==1 && p.items[0].preview.as_ref().is_some_and(|v| v.text=="seed"))
+    );
+    // Rotate to another indexed model without restarting the daemon.
+    let next = b"2 2\nseed 1 0\nbloom 1 0\n";
+    let model = leash_store::EmbeddingModel::read(&next[..]).unwrap();
+    assert_eq!(store.index_vectors(&model).unwrap(), 1);
+    let staged = model_path.with_extension("new");
+    fs::write(&staged, next).unwrap();
+    fs::rename(staged, model_path).unwrap();
+    daemon.send(&ClientMessage::Query {
+        request_id: RequestId(3),
+        query: Query::SearchMeaning {
+            term: "bloom".into(),
+            limit,
+        },
+    });
+    assert!(
+        matches!(daemon.receive(),ServerMessage::QueryResult {result:QueryResult::SearchVector(p),..} if p.items.len()==1),
+        "the daemon retained the replaced model"
     );
 }
 
@@ -618,6 +636,14 @@ fn feed_detail_and_strata_show_the_grade_supported_on_this_read() {
         });
         assert!(
             matches!(strata, ServerMessage::QueryResult {result: QueryResult::Strata(s), ..} if s.items.iter().any(|p| p.record == *record.id() && p.captured_grade == Grade::Signed && p.grade == Some(grade)))
+        );
+        let search = query(Query::SearchText {
+            term: "seed".into(),
+            limit: NonZeroU16::new(1).unwrap(),
+        });
+        assert!(
+            matches!(search, ServerMessage::QueryResult {result: QueryResult::SearchText(p), ..}
+            if p.items[0].grade == grade && p.items[0].preview.is_some() == (grade == Grade::Held))
         );
         let detail = query(Query::RecordDetail {
             record: record.id().clone(),

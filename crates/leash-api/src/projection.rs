@@ -351,6 +351,10 @@ pub struct RecordLinks {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileObservation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<FileId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attribution: Option<leash_model::FileOwner>,
     pub observation: RecordSummary,
     pub path: Option<String>,
