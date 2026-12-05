@@ -2,20 +2,15 @@
 //! world, switching places on the digit keys, and quitting on ctrl-q; and its refusals,
 //! which are named, never silent.
 
-use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
 use leash_testkit::pty::PtySession;
 
-fn leash_binary() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_leash"))
-}
-
 #[test]
 fn the_sample_world_draws_switches_places_and_quits() {
     let mut session = PtySession::start(
-        leash_binary(),
+        env!("CARGO_BIN_EXE_leash"),
         &["--sample"],
         &[(
             "LEASH_BUILD_ROOT",
@@ -59,7 +54,7 @@ fn the_sample_world_draws_switches_places_and_quits() {
 #[test]
 fn without_a_terminal_or_a_pack_the_refusals_are_named() {
     // No TTY: the shell refuses by name instead of drawing into a pipe.
-    let out = Command::new(leash_binary())
+    let out = Command::new(env!("CARGO_BIN_EXE_leash"))
         .arg("--sample")
         .output()
         .expect("leash runs");
@@ -71,7 +66,9 @@ fn without_a_terminal_or_a_pack_the_refusals_are_named() {
     );
 
     // Live mode with no pack named: the refusal says what to give.
-    let out = Command::new(leash_binary()).output().expect("leash runs");
+    let out = Command::new(env!("CARGO_BIN_EXE_leash"))
+        .output()
+        .expect("leash runs");
     assert!(!out.status.success());
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
@@ -80,7 +77,7 @@ fn without_a_terminal_or_a_pack_the_refusals_are_named() {
     );
 
     // An unknown verb is not available yet, and says so (INV-26's spirit).
-    let out = Command::new(leash_binary())
+    let out = Command::new(env!("CARGO_BIN_EXE_leash"))
         .arg("wire")
         .output()
         .expect("leash runs");
@@ -97,7 +94,7 @@ fn a_dead_socket_refuses_with_the_path_and_the_alternative() {
     // In a real terminal (the TTY check passes first), live mode with a dead socket
     // refuses by name and points at --sample. The refusal lands on the PTY's screen.
     let session = PtySession::start(
-        leash_binary(),
+        env!("CARGO_BIN_EXE_leash"),
         &[
             "--socket",
             "/tmp/leash-shell-test-nowhere.sock",
