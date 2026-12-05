@@ -42,6 +42,12 @@ fn local_aider_session_and_event_totals_match_reference() {
     compare("aider", "LEASH_AIDER_HISTORY");
 }
 
+#[test]
+#[ignore = "local: compares operator-supplied Antigravity databases with the installed reference"]
+fn local_agy_session_and_event_totals_match_reference() {
+    compare("agy", "LEASH_AGY_SNAPSHOT");
+}
+
 fn compare(harness: &str, variable: &str) {
     use std::collections::BTreeMap;
     use std::process::Command;
@@ -85,6 +91,7 @@ fn compare(harness: &str, variable: &str) {
             "opencode" => leash_capture::opencode::import(&path, &host, at, &archive, &mut store),
             "gemini" => leash_capture::gemini::import(&path, &host, at, &archive, &mut store),
             "aider" => leash_capture::aider::import(&path, &host, at, &archive, &mut store),
+            "agy" => leash_capture::agy::import(&path, &host, at, &archive, &mut store),
             "fx" => leash_capture::fx::import(&path, &host, at, &archive, &mut store),
             _ => unreachable!(),
         }

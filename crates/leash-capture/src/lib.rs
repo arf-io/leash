@@ -1,5 +1,6 @@
 //! Producers for transcripts, terminals, and observations.
 
+pub mod agy;
 pub mod aider;
 pub mod bridge;
 pub mod checkpoint;

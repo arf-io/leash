@@ -45,6 +45,9 @@ if harness in {"hermes", "opencode"}:
             reference.read(conn, str(source), {})
         else:
             reference.read(conn, str(source))
+elif harness == "agy":
+    reference = module.Agy("", reader, count, {}, archive="snapshot")
+    reference.read_root(str(source), 0, set(), {}, [])
 elif harness == "aider":
     reference = module.Aider("", reader, count, {}, archive="snapshot")
     reference.history(str(source), {})

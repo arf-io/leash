@@ -10,6 +10,7 @@ use leash_store::{Archive, Store};
 enum Reader {
     Lines(Format),
     Cline,
+    Agy,
     Aider,
     Gemini,
     OpenCode,
@@ -20,7 +21,7 @@ enum Reader {
 pub fn run(args: Vec<String>) -> Result<(), String> {
     let [format, source] = args.as_slice() else {
         return Err(
-            "usage: leash import-transcript {codex|claude|hermes|fx|cline|opencode|gemini|aider} SOURCE"
+            "usage: leash import-transcript {codex|claude|hermes|fx|cline|opencode|gemini|aider|agy} SOURCE"
                 .into(),
         );
     };
@@ -29,13 +30,14 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
             "codex" => Reader::Lines(Format::Codex),
             "claude" => Reader::Lines(Format::ClaudeCode),
             "cline" => Reader::Cline,
-            "aider" => Reader::Aider,
+            "agy" => Reader::Agy,
+        "aider" => Reader::Aider,
         "gemini" => Reader::Gemini,
             "opencode" => Reader::OpenCode,
             "hermes" => Reader::Hermes,
             "fx" => Reader::Fx,
             _ => return Err(
-                "the native reader accepts codex, claude, hermes, fx, cline, opencode, gemini and aider"
+                "the native reader accepts codex, claude, hermes, fx, cline, opencode, gemini, aider and agy"
                     .into(),
             ),
         };
@@ -63,6 +65,9 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
         }
         Reader::Cline => {
             leash_capture::cline::import(Path::new(source), &host, seen, &archive, &mut store)
+        }
+        Reader::Agy => {
+            leash_capture::agy::import(Path::new(source), &host, seen, &archive, &mut store)
         }
         Reader::Aider => {
             leash_capture::aider::import(Path::new(source), &host, seen, &archive, &mut store)
