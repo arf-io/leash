@@ -12,7 +12,7 @@ doctest = false
 libc = "0.2"
 leash-api = { path = "../leash-api" }
 leash-model = { path = "../leash-model" }
-nocturne = { git = "https://github.com/arf-io/nocturne-sdk.git", rev = "11319d3274b3a1a529a75c243d190b841bcd0028", features = ["posix-host", "graph", "spatial", "simulation"] }
+nocturne = { git = "https://github.com/arf-io/nocturne-sdk.git", rev = "19b46eac8e1b3a0335492def1125c5978e125e37", features = ["posix-host", "graph", "spatial", "simulation"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"

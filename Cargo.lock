@@ -766,8 +766,8 @@ dependencies = [
 
 [[package]]
 name = "nocturne"
-version = "2.0.0"
-source = "git+https://github.com/arf-io/nocturne-sdk.git?rev=11319d3274b3a1a529a75c243d190b841bcd0028#11319d3274b3a1a529a75c243d190b841bcd0028"
+version = "2.0.1"
+source = "git+https://github.com/arf-io/nocturne-sdk.git?rev=19b46eac8e1b3a0335492def1125c5978e125e37#19b46eac8e1b3a0335492def1125c5978e125e37"
 dependencies = [
  "bindgen",
 ]

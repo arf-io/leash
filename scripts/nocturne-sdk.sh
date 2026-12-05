@@ -5,8 +5,8 @@ set -euo pipefail
 # Used by local workstations and CI runners on macOS and Linux.
 
 readonly NOCTURNE_REPO="https://github.com/arf-io/nocturne-sdk.git"
-# Commit for tag Nocturne-v2.0.0 in the public repository.
-readonly NOCTURNE_COMMIT="11319d3274b3a1a529a75c243d190b841bcd0028"
+# Commit for tag Nocturne-v2.0.1 in the public repository.
+readonly NOCTURNE_COMMIT="19b46eac8e1b3a0335492def1125c5978e125e37"
 
 usage() {
     printf '%s\n' \
