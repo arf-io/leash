@@ -13,17 +13,19 @@ The milestones say what comes next, and in what order.
 
 ## Building
 
-macOS or Linux, in a terminal, in order:
+macOS or Linux, any shell:
 
 ```sh
-brew install cmake llvm rust        # macOS; on Linux: cmake, clang/libclang, rustup
+brew install cmake llvm rust        # macOS; Debian: apt install cmake clang libclang-dev
 git clone https://github.com/arf-io/leash.git && cd leash
-scripts/nocturne-sdk.sh install ~/nocturne-prefix
-export NOCTURNE_SDK_PREFIX=~/nocturne-prefix
-export LIBCLANG_PATH="$(brew --prefix llvm)/lib"   # or your libclang directory
-cargo build -p leash-cli
+scripts/build
 ./target/debug/leash --sample
 ```
+
+`scripts/build` owns the rest: it installs the Nocturne SDK (Release) into
+`~/.cache/leash/nocturne-sdk` the first time, finds libclang itself, and refuses by
+name when a prerequisite is genuinely missing. Extra arguments go to cargo
+(`scripts/build --release`).
 
 Keys: `1` pack · `2` agent · `ctrl-q` quit. The screens adapt to the terminal's size and
 colour. `design/mock/play` shows the full set of designed screens the same way.
