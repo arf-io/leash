@@ -26,7 +26,7 @@ text
 |                                                                                    |
 |  1 of 2                                                                            |
 |                                                                                    |
-|  x  full text    j/k  select    Enter  pivot    6  proof    b  back                |
+|  j/k select  Enter pivot  x text  6 proof  / search  b back  r refresh             |
 ink
 0: 84x000000
 1: 2x000000 17x8b9db4 65x000000
@@ -53,7 +53,7 @@ ink
 22: 84x000000
 23: 2x000000 6xddbf88 76x000000
 24: 84x000000
-25: 2x000000 66x9aa9bd 16x000000
+25: 2x000000 69x9aa9bd 13x000000
 ground
 0: 84x0a0d14
 1: 84x0a0d14

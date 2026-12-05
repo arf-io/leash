@@ -462,10 +462,17 @@ impl Reader {
     }
 }
 fn brief(s: &str, limit: usize) -> String {
-    s.chars()
+    let mut chars = s.chars();
+    let mut text: String = chars
+        .by_ref()
         .take(limit)
         .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
+        .collect();
+    if chars.next().is_some() && limit > 0 {
+        text.pop();
+        text.push('…');
+    }
+    text
 }
 fn live(socket: &Path, target: &Target) -> Result<Page, String> {
     let client = LocalClient::connect(socket).map_err(|e| e.to_string())?;
@@ -748,6 +755,8 @@ impl Navigator {
         };
         let status = if self.loading {
             "Reading…".into()
+        } else if self.page.rows.is_empty() && matches!(pos.target, Target::Proof(_)) {
+            "No further evidence recorded.".into()
         } else if self.page.rows.is_empty() {
             "No rows in this view.".into()
         } else {
@@ -776,9 +785,9 @@ impl Navigator {
                 if self.editing {
                     "Enter  search     Esc  cancel"
                 } else if matches!(pos.target, Target::Feed { .. }) {
-                    "f  filter kind    d  depth    x  full text    j/k  select    Enter  lens    b  back"
+                    "j/k select  Enter lens  f kind  d depth  x text  / search  b back  r refresh"
                 } else if matches!(pos.target, Target::Lens(_)) {
-                    "x  full text    j/k  select    Enter  pivot    6  proof    b  back"
+                    "j/k select  Enter pivot  x text  6 proof  / search  b back  r refresh"
                 } else {
                     "j/k  select    Enter  pivot    6  proof    /  search    b  back    r  refresh"
                 }

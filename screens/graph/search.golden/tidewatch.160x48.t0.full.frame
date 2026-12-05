@@ -9,7 +9,7 @@ text
 |                                                                                                                                                                |
 |  ▸ message   reported signed   witness retention first, then the retry.                                                                                        |
 |    prompt   reported signed   make the witness retain exact records before it co-signs the head they produce.                                                  |
-|    thinking   reported held   Retention has to come before the co-sign, or a crash leaves a signed head with no retained records behind it, and the witness    |
+|    thinking   reported held   Retention has to come before the co-sign, or a crash leaves a signed head with no retained records behind it, and the witness…   |
 |                                                                                                                                                                |
 |                                                                                                                                                                |
 |                                                                                                                                                                |

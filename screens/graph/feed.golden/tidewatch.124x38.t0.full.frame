@@ -38,7 +38,7 @@ text
 |                                                                                                                            |
 |  1 of 12                                                                                                                   |
 |                                                                                                                            |
-|  f  filter kind    d  depth    x  full text    j/k  select    Enter  lens    b  back                                       |
+|  j/k select  Enter lens  f kind  d depth  x text  / search  b back  r refresh                                              |
 ink
 0: 124x000000
 1: 2x000000 17x8b9db4 105x000000
@@ -77,7 +77,7 @@ ink
 34: 124x000000
 35: 2x000000 7xddbf88 115x000000
 36: 124x000000
-37: 2x000000 83x9aa9bd 39x000000
+37: 2x000000 76x9aa9bd 46x000000
 ground
 0: 124x0a0d14
 1: 124x0a0d14

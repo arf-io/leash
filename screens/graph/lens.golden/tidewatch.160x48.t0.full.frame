@@ -48,7 +48,7 @@ text
 |                                                                                                                                                                |
 |  1 of 2                                                                                                                                                        |
 |                                                                                                                                                                |
-|  x  full text    j/k  select    Enter  pivot    6  proof    b  back                                                                                            |
+|  j/k select  Enter pivot  x text  6 proof  / search  b back  r refresh                                                                                         |
 ink
 0: 160x000000
 1: 2x000000 17x8b9db4 141x000000
@@ -97,7 +97,7 @@ ink
 44: 160x000000
 45: 2x000000 6xddbf88 152x000000
 46: 160x000000
-47: 2x000000 66x9aa9bd 92x000000
+47: 2x000000 69x9aa9bd 89x000000
 ground
 0: 160x0a0d14
 1: 160x0a0d14

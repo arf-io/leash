@@ -47,6 +47,7 @@ impl Strata {
     }
     pub fn enter(&mut self) {
         self.redraw = true;
+        self.size = None;
     }
     pub fn commands(
         &mut self,
@@ -64,6 +65,9 @@ impl Strata {
             return None;
         }
         self.redraw = false;
+        let was_flat = self
+            .size
+            .is_some_and(|(cols, rows)| cols < 100 || rows < 30);
         self.size = Some(size);
         self.version = store.version();
         if key == b']' {
@@ -223,9 +227,18 @@ impl Strata {
             range,
             visible.len()
         );
-        Some(
-            json!([chart,{"op":"label","id":"strata-title","text":title,"foreground":"#eef2fb"},{"op":"label","id":"flat","text":flat,"foreground":"#b4bfd6"},{"op":"label","id":"strata-selection","text":detail,"foreground":"#d7dff1"}]),
-        )
+        let mut commands = Vec::new();
+        if !compact {
+            commands.push(chart);
+        } else if !was_flat {
+            commands.push(json!({"op":"remove","id":"strata"}));
+        }
+        commands.extend([
+            json!({"op":"label","id":"strata-title","text":title,"foreground":"#eef2fb"}),
+            json!({"op":"label","id":"flat","text":flat,"foreground":"#b4bfd6"}),
+            json!({"op":"label","id":"strata-selection","text":detail,"foreground":"#d7dff1"}),
+        ]);
+        Some(Json::Array(commands))
     }
 }
 
@@ -280,9 +293,22 @@ mod tests {
         host.apply_commands(&commands.to_string()).unwrap();
         let compact = host.step_render(&clock, (84, 26)).unwrap();
         assert!((0..compact.rows).any(|y| compact.row_text(y).contains("Flat view")));
+        assert!((0..compact.rows).all(|y| !compact
+            .row_text(y)
+            .chars()
+            .any(|c| ('\u{2800}'..='\u{28ff}').contains(&c))));
         state
             .commands(&store, template, (84, 26), b']', true)
             .unwrap();
         assert_eq!(state.plane, Some(0));
+        let wide = state
+            .commands(&store, template, (200, 56), b'[', true)
+            .unwrap();
+        host.apply_commands(&wide.to_string()).unwrap();
+        let restored = host.step_render(&clock, (200, 56)).unwrap();
+        assert!((0..restored.rows).any(|y| restored
+            .row_text(y)
+            .chars()
+            .any(|c| ('\u{2800}'..='\u{28ff}').contains(&c))));
     }
 }
