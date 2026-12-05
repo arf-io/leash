@@ -9,6 +9,28 @@ model, on any host. Built in the open, by agents, from a written design.
 
 The milestones describe what each version delivers and how it is verified.
 
+## Building
+
+On macOS or Linux, install Rust, Git, Python 3, CMake, Clang and libclang for
+your platform. Build the workspace and open the sample Pack and Agent screens.
+
+```sh
+scripts/build --release
+./target/release/leash --sample
+```
+
+Use the `release/leash` binary under `CARGO_TARGET_DIR` if you set a different
+Cargo target directory. Press `1` for Pack, `2` for Agent and `Ctrl-Q` to quit.
+
+Use `ci/run.sh build --release` to build the full workspace. Both build scripts
+install and reuse the pinned Release Nocturne SDK and locate libclang. Set
+`LEASH_BUILD_ROOT` to select its cache location, or set `NOCTURNE_SDK_PREFIX`
+to use an installed Release SDK. For a direct Cargo build, set the prefix first.
+
+```sh
+export NOCTURNE_SDK_PREFIX="$(scripts/nocturne-sdk.sh resolve)"
+```
+
 ## Local daemon
 
 Run `cargo run -p leashd` with `LEASH_DATABASE_URL` pointing to an existing PostgreSQL

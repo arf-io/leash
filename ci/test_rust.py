@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -78,6 +79,90 @@ class RustGateTest(unittest.TestCase):
             'pub fn fixture() -> u8 {\n    "wrong type"\n}\n', encoding="utf-8"
         )
         self.assert_rejected("build", "error[E0308]")
+
+    def test_release_build_provisions_and_reuses_the_nocturne_sdk(self):
+        ui = self.root / "crates" / "leash-ui"
+        ui.mkdir(parents=True)
+        self.addCleanup(ui.rmdir)
+
+        tools = self.root / "sdk-tools"
+        tools.mkdir()
+        fixture = tools / "fixture-tool"
+        fixture.write_text(
+            """#!/usr/bin/env python3
+import os
+from pathlib import Path
+import sys
+
+tool = Path(sys.argv[0]).name
+if tool == "git" and sys.argv[1] == "rev-parse":
+    os.execv(os.environ["FIXTURE_GIT"], ["git", *sys.argv[1:]])
+elif tool == "cmake":
+    install_prefix = next(
+        (arg for arg in sys.argv[1:] if arg.startswith("-DCMAKE_INSTALL_PREFIX=")), None
+    )
+    if install_prefix is not None:
+        if os.environ.get("FIXTURE_INSTALL_FAIL"):
+            sys.exit(91)
+        prefix = Path(install_prefix.split("=", 1)[1])
+        (prefix / "lib/cmake/Nocturne").mkdir(parents=True)
+        (prefix / "lib/cmake/Nocturne/NocturneTargets-release.cmake").touch()
+        for component in ("", "_posix_host", "_graph", "_spatial", "_simulation"):
+            (prefix / f"lib/libnocturne{component}.a").touch()
+        (prefix / "include/nocturne").mkdir(parents=True)
+        for header in ("scene", "posix_host", "scene_graph", "scene_spatial", "scene_simulation"):
+            (prefix / "include/nocturne" / f"{header}.h").touch()
+elif tool == "cargo":
+    assert sys.argv[1:] in (
+        ["build", "--quiet", "--locked", "--workspace", "--all-features", "--release"],
+        ["build", "--locked", "-p", "leash-cli", "--release"],
+    )
+    sdk = Path(os.environ["NOCTURNE_SDK_PREFIX"])
+    assert (sdk / "share/nocturne/pinned-commit").read_text().strip() == os.environ["FIXTURE_PIN"]
+    print(sdk)
+""",
+            encoding="utf-8",
+        )
+        fixture.chmod(0o755)
+        for name in ("git", "cmake", "cargo"):
+            (tools / name).symlink_to(fixture)
+
+        installer = RUNNER.parent.parent / "scripts" / "nocturne-sdk.sh"
+        pin = self.command(installer, "commit", check=True).stdout.strip()
+        build_root = self.root / "SDK cache"
+        env = {
+            **self.env,
+            "PATH": f"{tools}{os.pathsep}{self.env['PATH']}",
+            "LEASH_BUILD_ROOT": str(build_root),
+            "LIBCLANG_PATH": str(tools),
+            "FIXTURE_GIT": shutil.which("git"),
+            "FIXTURE_PIN": pin,
+        }
+        env.pop("NOCTURNE_SDK_PREFIX", None)
+
+        def build(env):
+            return subprocess.run(
+                [RUNNER, "build", "--release"], cwd=self.root, env=env,
+                capture_output=True, text=True,
+            )
+
+        failed = build({**env, "FIXTURE_INSTALL_FAIL": "1"})
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(list(build_root.iterdir()), [])
+        first = build(env)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        sdk = Path(first.stdout.strip())
+        self.assertEqual(sdk.parent, build_root.resolve())
+        self.assertEqual([entry.resolve() for entry in build_root.iterdir()], [sdk])
+        second = build({**env, "FIXTURE_INSTALL_FAIL": "1"})
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(second.stdout, first.stdout)
+        cli = subprocess.run(
+            [installer.with_name("build"), "--release"], env=env,
+            capture_output=True, text=True,
+        )
+        self.assertEqual(cli.returncode, 0, cli.stderr)
+        self.assertEqual(cli.stdout, first.stdout)
 
     def test_failing_assertion(self):
         self.source.write_text(
