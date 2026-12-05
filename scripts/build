@@ -1,10 +1,20 @@
 #!/bin/sh
-# Build the Leash terminal program with the same SDK setup used by CI.
+# Build Leash with the same SDK setup used by CI.
 set -eu
 
 cd -- "$(dirname -- "$0")/.."
+if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
+    printf '%s\n' \
+        'Usage: scripts/build [Cargo build options]' \
+        'Builds the workspace by default and prepares the pinned Nocturne SDK automatically.' \
+        'Examples' \
+        '  scripts/build --release -j 16' \
+        '  scripts/build --release -p leash-cli' \
+        'See the Building section of README.md for system prerequisites.'
+    exit 0
+fi
 if ! command -v cargo >/dev/null 2>&1; then
     printf '%s\n' 'scripts/build: install Rust and Cargo before building Leash' >&2
     exit 1
 fi
-exec scripts/nocturne-sdk.sh exec cargo build --locked -p leash-cli "$@"
+exec scripts/nocturne-sdk.sh exec cargo build --locked "$@"

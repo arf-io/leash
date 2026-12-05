@@ -115,7 +115,7 @@ elif tool == "cmake":
 elif tool == "cargo":
     assert sys.argv[1:] in (
         ["build", "--quiet", "--locked", "--workspace", "--all-features", "--release"],
-        ["build", "--locked", "-p", "leash-cli", "--release"],
+        ["build", "--locked", "--release", "-j", "16"],
     )
     sdk = Path(os.environ["NOCTURNE_SDK_PREFIX"])
     assert (sdk / "share/nocturne/pinned-commit").read_text().strip() == os.environ["FIXTURE_PIN"]
@@ -157,12 +157,20 @@ elif tool == "cargo":
         second = build({**env, "FIXTURE_INSTALL_FAIL": "1"})
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(second.stdout, first.stdout)
-        cli = subprocess.run(
-            [installer.with_name("build"), "--release"], env=env,
+        workstation = [installer.with_name("build"), "--release", "-j", "16"]
+        result = subprocess.run(
+            workstation, env=env,
             capture_output=True, text=True,
         )
-        self.assertEqual(cli.returncode, 0, cli.stderr)
-        self.assertEqual(cli.stdout, first.stdout)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, first.stdout)
+
+        invalid_prefix = subprocess.run(
+            workstation, env={**env, "NOCTURNE_SDK_PREFIX": str(self.root / "missing")},
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(invalid_prefix.returncode, 0)
+        self.assertIn("env -u NOCTURNE_SDK_PREFIX scripts/build --release", invalid_prefix.stderr)
 
     def test_failing_assertion(self):
         self.source.write_text(

@@ -235,7 +235,14 @@ resolve_prefix() {
             return 1
         fi
     fi
-    check_prefix "$prefix"
+    if ! check_prefix "$prefix"; then
+        if [[ -n "${NOCTURNE_SDK_PREFIX:-}" ]]; then
+            printf '%s\n' \
+                'nocturne-sdk: NOCTURNE_SDK_PREFIX should name the root of an installed Release SDK.' \
+                'To use the automatic SDK install, run env -u NOCTURNE_SDK_PREFIX scripts/build --release' >&2
+        fi
+        return 1
+    fi
     (cd -- "$prefix" && pwd -P)
 }
 

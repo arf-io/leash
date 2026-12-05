@@ -13,28 +13,37 @@ The milestones say what comes next, and in what order.
 
 ## Building
 
+From the repository root, run the build script for the full workspace.
+
+```sh
+scripts/build --release -j 16
+```
+
+The script installs and caches the pinned Release Nocturne SDK, finds libclang,
+and runs Cargo with the options you pass in. Leave `NOCTURNE_SDK_PREFIX` unset
+for automatic setup. Use `scripts/build` for a debug build or
+`scripts/build --release -p leash-cli` to build only the terminal app.
+Use `ci/run.sh build --release` to build the workspace with all features as CI does.
+
 On macOS or Linux, install Rust, Git, Python 3, CMake, Clang and libclang.
 Use `brew install cmake llvm rust` on macOS or install `cmake`, `clang` and
 `libclang-dev` alongside Rust on Debian or Ubuntu.
 
-```sh
-scripts/build
-./target/debug/leash --sample
-```
-
-Use `scripts/build --release` for an optimized binary under `target/release`.
+Run `./target/release/leash --sample` to open the sample world after a release build.
 If you set `CARGO_TARGET_DIR`, look under that directory for the binary.
 Press `1` for Pack, `2` for Agent and `Ctrl-Q` to quit. The screens adapt to
 the terminal's size and colour. `design/mock/play` opens the full set of
 designed screens.
 
-Use `ci/run.sh build --release` to build the full workspace. Both build scripts
-install and reuse the pinned Release Nocturne SDK and locate libclang. Set
-`LEASH_BUILD_ROOT` to select its cache location, or set `NOCTURNE_SDK_PREFIX`
-to use an installed Release SDK. For a direct Cargo build, set the prefix first.
+Set `LEASH_BUILD_ROOT` to choose the SDK cache location. If you already installed
+a Release SDK, `NOCTURNE_SDK_PREFIX` can point to its installation directory,
+the directory containing `include/nocturne` and `lib` or `lib64`. To bypass an
+old setting, run `env -u NOCTURNE_SDK_PREFIX scripts/build --release`.
+
+If you need to invoke Cargo directly, run it through the SDK setup command.
 
 ```sh
-export NOCTURNE_SDK_PREFIX="$(scripts/nocturne-sdk.sh resolve)"
+scripts/nocturne-sdk.sh exec cargo build --release -j 16
 ```
 
 ## Local daemon
