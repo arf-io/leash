@@ -1,6 +1,6 @@
 use std::fs::File;
 use std::io::BufReader;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use leash_capture::native::{import, Format};
@@ -9,12 +9,13 @@ use leash_store::{Archive, Store};
 
 pub fn run(args: Vec<String>) -> Result<(), String> {
     let [format, source] = args.as_slice() else {
-        return Err("usage: leash import-transcript {codex|claude} FILE".into());
+        return Err("usage: leash import-transcript {codex|claude|hermes} FILE".into());
     };
-    let format = match format.as_str() {
-        "codex" => Format::Codex,
-        "claude" => Format::ClaudeCode,
-        _ => return Err("the native reader currently accepts codex and claude".into()),
+    let line_format = match format.as_str() {
+        "codex" => Some(Format::Codex),
+        "claude" => Some(Format::ClaudeCode),
+        "hermes" => None,
+        _ => return Err("the native reader accepts codex, claude and hermes".into()),
     };
     let host = std::env::var("LEASH_HOST_ID")
         .ok()
@@ -31,19 +32,31 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
         .and_then(|duration| i64::try_from(duration.as_micros()).ok())
         .and_then(|micros| Timestamp::from_unix_micros(micros).ok())
         .ok_or("the local clock is outside the supported range")?;
-    let input = File::open(source).map_err(|error| format!("cannot open transcript: {error}"))?;
     let mut store =
         Store::open(&url).map_err(|_| "could not open the transcript import database")?;
     let archive = Archive::open(PathBuf::from(root)).map_err(|error| error.to_string())?;
-    let report = import(
-        BufReader::new(input),
-        format,
-        source,
-        &host,
-        seen,
-        &archive,
-        &mut store,
-    )
+    let report = match line_format {
+        None => leash_capture::hermes::import_messages(
+            Path::new(source),
+            &host,
+            seen,
+            &archive,
+            &mut store,
+        ),
+        Some(reader) => {
+            let input =
+                File::open(source).map_err(|error| format!("cannot open transcript: {error}"))?;
+            import(
+                BufReader::new(input),
+                reader,
+                source,
+                &host,
+                seen,
+                &archive,
+                &mut store,
+            )
+        }
+    }
     .map_err(|error| error.to_string())?;
     println!(
         "Imported {} new records. {} transcript items had named gaps.",

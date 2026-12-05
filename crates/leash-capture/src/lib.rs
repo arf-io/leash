@@ -4,6 +4,7 @@ pub mod bridge;
 pub mod checkpoint;
 pub mod collector;
 pub mod file;
+pub mod hermes;
 pub mod import;
 pub mod native;
 pub mod process;

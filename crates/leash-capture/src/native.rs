@@ -25,6 +25,14 @@ pub struct ImportReport {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ImportError {
+    #[error("invalid Hermes session timestamp")]
+    SessionTime,
+    #[error("invalid Hermes usage counters")]
+    Usage,
+    #[error("invalid timestamp in transcript row {0}")]
+    Timestamp(i64),
+    #[error("reading transcript database: {0}")]
+    Sqlite(#[from] rusqlite::Error),
     #[error("reading transcript: {0}")]
     Io(#[from] io::Error),
     #[error("transcript line at byte {0} exceeds the reader's 16 MiB limit")]
