@@ -523,7 +523,7 @@ fn native_capture_resumes_an_unfinished_line_once_after_restart() {
     let start = || {
         Command::new(env!("CARGO_BIN_EXE_leashd"))
             .env("LEASH_DATABASE_URL", &db.url)
-            .env("LEASH_RUNTIME_DIR", runtime.path())
+            .env("LEASH_RUNTIME_DIR", runtime.path().join("socket"))
             .env("LEASH_CUSTODY_DIR", &custody)
             .env("LEASH_HOST_ID", host.as_str())
             .env(
