@@ -36,12 +36,18 @@ def count(event):
 
 
 reader = module.Reader({}, count, 1 << 62)
-if harness == "hermes":
-    reference = module.Hermes("", reader, count, {})
+if harness in {"hermes", "opencode"}:
+    reference = module.ADAPTERS[harness]("", reader, count, {})
     with sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True) as conn:
         conn.row_factory = sqlite3.Row
         conn.execute("BEGIN")
-        reference.read(conn, str(source), {})
+        if harness == "hermes":
+            reference.read(conn, str(source), {})
+        else:
+            reference.read(conn, str(source))
+elif harness == "cline":
+    reference = module.Cline("", reader, count, {}, archive="snapshot")
+    reference.conversation(str(source), str(source.with_suffix(".messages.json")))
 elif harness == "fx":
     reference = module.Fx("", reader, count, {}, archive="snapshot")
     reference.root = lambda: str(source)

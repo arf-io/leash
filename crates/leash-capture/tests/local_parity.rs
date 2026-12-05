@@ -18,6 +18,18 @@ fn local_fx_session_and_event_totals_match_reference() {
     compare("fx", "LEASH_FX_SNAPSHOT");
 }
 
+#[test]
+#[ignore = "local: compares an operator-supplied Cline manifest with the installed reference"]
+fn local_cline_session_and_event_totals_match_reference() {
+    compare("cline", "LEASH_CLINE_MANIFEST");
+}
+
+#[test]
+#[ignore = "local: compares an operator-supplied OpenCode snapshot with the installed reference"]
+fn local_opencode_session_and_event_totals_match_reference() {
+    compare("opencode", "LEASH_OPENCODE_SNAPSHOT");
+}
+
 fn compare(harness: &str, variable: &str) {
     use std::collections::BTreeMap;
     use std::process::Command;
@@ -57,6 +69,8 @@ fn compare(harness: &str, variable: &str) {
             "hermes" => {
                 leash_capture::hermes::import_messages(&path, &host, at, &archive, &mut store)
             }
+            "cline" => leash_capture::cline::import(&path, &host, at, &archive, &mut store),
+            "opencode" => leash_capture::opencode::import(&path, &host, at, &archive, &mut store),
             "fx" => leash_capture::fx::import(&path, &host, at, &archive, &mut store),
             _ => unreachable!(),
         }
@@ -76,11 +90,12 @@ fn compare(harness: &str, variable: &str) {
         let id: String = row.get(0);
         let native_id: String = row.get(1);
         let mut counts = BTreeMap::from([("session".into(), 1)]);
-        for row in db.query("SELECT kind, count(*) FROM leash.record WHERE subject->>'session' = $1 AND kind <> 'life' GROUP BY kind", &[&id]).unwrap() {
+        for row in db.query("SELECT kind, count(*) FROM leash.record WHERE subject->>'session' = $1 AND (kind <> 'life' OR body->>'event' NOT IN ('seen','ended')) GROUP BY kind", &[&id]).unwrap() {
             let kind: String = row.get(0);
             let name = match kind.as_str() {
                 "gap" if harness == "fx" => continue,
                 "prompt" => "input",
+                "fs.observation" => "edit",
                 "prose" => "text",
                 "tool.call" => "tool",
                 "tool.result" => "result",

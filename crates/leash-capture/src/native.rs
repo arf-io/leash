@@ -254,3 +254,52 @@ fn claude(line: &Value) -> Vec<Event<'_>> {
         _ => vec![Event::gap("Claude Code frame has no message content")],
     }
 }
+
+pub(crate) fn session_draft(
+    harness: &str,
+    host: &HostId,
+    seen: Timestamp,
+    at: Timestamp,
+    name: &str,
+) -> Draft {
+    Draft {
+        host: host.clone(),
+        seen,
+        at,
+        kind: Kind::Life,
+        plane: Plane::World,
+        producer: Producer {
+            surface: Surface::Transcript,
+            key: None,
+        },
+        subject: Subject {
+            session: Some(SessionId::of(harness, name, host)),
+            ..Default::default()
+        },
+        body: json!({"harness":harness, "event":"seen", "id":name, "secret":true}),
+        refs: Vec::new(),
+        raw: None,
+        source: None,
+        grade: Grade::Observed,
+        receipt: None,
+    }
+}
+
+pub(crate) fn tool_kind(name: &str) -> Kind {
+    match name
+        .rsplit("__")
+        .next()
+        .unwrap_or(name)
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "update_plan" | "write_todos" | "todowrite" | "taskcreate" | "taskupdate" => Kind::Plan,
+        "request_permissions"
+        | "permission_request"
+        | "request_approval"
+        | "askuserquestion"
+        | "request_user_input"
+        | "request_user_input_async" => Kind::PermissionRequest,
+        _ => Kind::ToolCall,
+    }
+}

@@ -9,20 +9,30 @@ use leash_store::{Archive, Store};
 
 enum Reader {
     Lines(Format),
+    Cline,
+    OpenCode,
     Hermes,
     Fx,
 }
 
 pub fn run(args: Vec<String>) -> Result<(), String> {
     let [format, source] = args.as_slice() else {
-        return Err("usage: leash import-transcript {codex|claude|hermes|fx} FILE".into());
+        return Err(
+            "usage: leash import-transcript {codex|claude|hermes|fx|cline|opencode} SOURCE".into(),
+        );
     };
     let reader = match format.as_str() {
         "codex" => Reader::Lines(Format::Codex),
         "claude" => Reader::Lines(Format::ClaudeCode),
+        "cline" => Reader::Cline,
+        "opencode" => Reader::OpenCode,
         "hermes" => Reader::Hermes,
         "fx" => Reader::Fx,
-        _ => return Err("the native reader accepts codex, claude, hermes and fx".into()),
+        _ => {
+            return Err(
+                "the native reader accepts codex, claude, hermes, fx, cline and opencode".into(),
+            )
+        }
     };
     let host = std::env::var("LEASH_HOST_ID")
         .ok()
@@ -45,6 +55,12 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
     let report = match reader {
         Reader::Fx => {
             leash_capture::fx::import(Path::new(source), &host, seen, &archive, &mut store)
+        }
+        Reader::Cline => {
+            leash_capture::cline::import(Path::new(source), &host, seen, &archive, &mut store)
+        }
+        Reader::OpenCode => {
+            leash_capture::opencode::import(Path::new(source), &host, seen, &archive, &mut store)
         }
         Reader::Hermes => leash_capture::hermes::import_messages(
             Path::new(source),

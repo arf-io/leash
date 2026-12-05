@@ -4,15 +4,12 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
-use leash_model::{
-    Draft, Grade, HostId, Kind, Plane, Producer, SessionId, SourcePointer, Subject, Surface,
-    Timestamp,
-};
+use leash_model::{Grade, HostId, Kind, Plane, SourcePointer, Timestamp};
 use leash_store::{Archive, Store};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::native::{ImportError, ImportReport};
+use crate::native::{session_draft, ImportError, ImportReport};
 
 const LIMIT: u64 = 16 << 20;
 
@@ -51,30 +48,6 @@ fn bounded(file: File) -> Result<Vec<u8>, ImportError> {
     Ok(bytes)
 }
 
-fn draft(host: &HostId, seen: Timestamp, at: Timestamp, name: &str) -> Draft {
-    Draft {
-        host: host.clone(),
-        seen,
-        at,
-        kind: Kind::Life,
-        plane: Plane::World,
-        producer: Producer {
-            surface: Surface::Transcript,
-            key: None,
-        },
-        subject: Subject {
-            session: Some(SessionId::of("fx", name, host)),
-            ..Default::default()
-        },
-        body: json!({"harness":"fx", "event":"seen", "id":name, "secret":true}),
-        refs: Vec::new(),
-        raw: None,
-        source: None,
-        grade: Grade::Observed,
-        receipt: None,
-    }
-}
-
 pub fn import(
     root: &Path,
     host: &HostId,
@@ -106,7 +79,7 @@ pub fn import(
         if info.id.is_empty() {
             return Err(ImportError::Format("FX session has no ID"));
         }
-        let mut session = draft(host, seen, millis(info.created_at_ms)?, &info.id);
+        let mut session = session_draft("fx", host, seen, millis(info.created_at_ms)?, &info.id);
         session.body["cwd"] = json!(info.workspace_root);
         session.body["model"] = json!(info.model);
         let mut records = vec![session.clone().seal()?];
@@ -197,7 +170,7 @@ pub fn import(
             [.., (_, id)] => (id.clone(), true),
             [] => (format!("history:{cwd}"), false),
         };
-        let mut event = draft(host, seen, millis(prompt.timestamp_ms)?, &name);
+        let mut event = session_draft("fx", host, seen, millis(prompt.timestamp_ms)?, &name);
         if !certain {
             event.body["cwd"] = json!(cwd);
             pending.push(event.clone().seal()?);

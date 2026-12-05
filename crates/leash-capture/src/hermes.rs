@@ -1,7 +1,7 @@
 //! Import message cells from a Hermes SQLite snapshot. The row ID identifies the
 //! source row; the archived bytes are the original SQLite TEXT value for the field.
 
-use crate::native::{ImportError, ImportReport};
+use crate::native::{tool_kind, ImportError, ImportReport};
 use leash_model::{
     Draft, Grade, HostId, Kind, Plane, Producer, Ref, RefKind, SessionId, Subject, Surface,
     Timestamp, ToolCallId,
@@ -222,25 +222,6 @@ fn has_text(content: &str) -> bool {
         }
     }
     !content.trim().is_empty()
-}
-
-fn tool_kind(name: &str) -> Kind {
-    match name
-        .rsplit("__")
-        .next()
-        .unwrap_or(name)
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "update_plan" | "write_todos" | "todowrite" | "taskcreate" | "taskupdate" => Kind::Plan,
-        "request_permissions"
-        | "permission_request"
-        | "request_approval"
-        | "askuserquestion"
-        | "request_user_input"
-        | "request_user_input_async" => Kind::PermissionRequest,
-        _ => Kind::ToolCall,
-    }
 }
 
 fn import_sessions(
