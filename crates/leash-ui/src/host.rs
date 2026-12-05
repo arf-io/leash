@@ -22,6 +22,7 @@ use std::rc::Rc;
 
 const OP_QUERY_GEOMETRY: &str = "leash-query-geometry";
 const OP_QUERY_ALL_GEOMETRIES: &str = "leash-query-all-geometries";
+const OP_GRAB_TREE: &str = "leash-grab-tree";
 
 /// Errors returned by the Nocturne scene host or SDK verification.
 #[derive(Debug)]
@@ -440,6 +441,7 @@ pub struct DispatchOutcome {
 struct GeometryProbe {
     single: Rc<RefCell<Option<ElementGeometry>>>,
     all: Rc<RefCell<Vec<ElementGeometry>>>,
+    tree: Rc<RefCell<*mut raw::NtTree>>,
 }
 
 /// Retained Nocturne scene host for one active screen.
@@ -548,6 +550,27 @@ impl SceneHost {
     }
 
     /// Expand a component pack `place` request without applying it.
+    /// Seed the scene's birth on a shared timeline. The interactive shell runs every
+    /// screen and the one POSIX adapter on one clock, so a scene first drawn later must
+    /// not restart time at its own first frame: the adapter has already ticked its tree
+    /// further, and a tree ticked backward fails. Seeding at the shell's zero puts every
+    /// scene on the adapter's timeline; the cost is that a screen switched to late joins
+    /// with its authored entrance already run, which r26's semantics make well-defined.
+    pub fn seed_born(&mut self, born_us: u64) {
+        if self.born_us.is_none() {
+            self.born_us = Some(born_us);
+        }
+    }
+
+    /// The scene's raw tree, for binding the process's one POSIX adapter. The caller
+    /// keeps this host alive, and drops the adapter first. The pointer is the scene's
+    /// own, lent through a scene op, and lives as long as the scene does.
+    pub fn tree_ptr(&mut self) -> Result<*mut raw::NtTree, HostError> {
+        let cmd = serde_json::json!({ "op": OP_GRAB_TREE }).to_string();
+        self.scene.command(&cmd)?;
+        Ok(*self.probe.tree.borrow())
+    }
+
     pub fn expand_pack(&mut self, request_json: &str) -> Result<String, HostError> {
         Ok(self.scene.expand(request_json)?)
     }
@@ -887,7 +910,23 @@ fn create_registered_scene() -> Result<(Scene, GeometryProbe), HostError> {
         scene.register_op(op)?;
     }
 
-    Ok((scene, GeometryProbe { single, all }))
+    let tree = Rc::new(RefCell::new(ptr::null_mut()));
+    {
+        let tree_out = Rc::clone(&tree);
+        let op = SceneOp::new(
+            OP_GRAB_TREE,
+            raw::NT_SCENE_OP_COMMAND,
+            Vec::new(),
+            move |ctx, _| {
+                *tree_out.borrow_mut() = ctx.tree_ptr();
+                Ok(())
+            },
+        )
+        .help("Lend the scene's tree to the POSIX adapter the process holds.");
+        scene.register_op(op)?;
+    }
+
+    Ok((scene, GeometryProbe { single, all, tree }))
 }
 
 /// Probe report from Nocturne's POSIX terminal adapter.
@@ -944,15 +983,22 @@ impl PosixHostHandle {
         Ok(Self { raw_host: handle })
     }
 
-    /// Drive one POSIX host step (resize check, bounded input batch, and differential present).
+    /// Drive one POSIX host step (resize check, bounded input batch, and differential
+    /// present). `reserved` are the application's own key chords: the host marks them in
+    /// its dispatch and hands each to the reserved-key callback instead of the tree.
     pub fn step(
         &mut self,
         now_us: u64,
         traverse_focus: bool,
+        reserved: &[raw::NtKeyChord],
     ) -> Result<raw::NtPosixStep, HostError> {
         let policy = raw::NtDispatchPolicy {
-            reserved: ptr::null(),
-            reserved_count: 0,
+            reserved: if reserved.is_empty() {
+                ptr::null()
+            } else {
+                reserved.as_ptr()
+            },
+            reserved_count: reserved.len(),
             traverse_focus,
         };
         let mut step_out = raw::NtPosixStep::default();

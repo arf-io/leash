@@ -9,6 +9,7 @@ publish.workspace = true
 doctest = false
 
 [dependencies]
+libc = "0.2"
 leash-api = { path = "../leash-api" }
 leash-model = { path = "../leash-model" }
 nocturne = { git = "https://github.com/arf-io/nocturne-sdk.git", rev = "11319d3274b3a1a529a75c243d190b841bcd0028", features = ["posix-host", "graph", "spatial", "simulation"] }

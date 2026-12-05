@@ -4,6 +4,14 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[dependencies]
+leash-api = { path = "../leash-api" }
+leash-model = { path = "../leash-model" }
+leash-ui = { path = "../leash-ui" }
+
+[dev-dependencies]
+leash-testkit = { path = "../leash-testkit" }
+
 [[bin]]
 name = "leash"
 path = "src/main.rs"

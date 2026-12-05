@@ -153,6 +153,11 @@ impl Runtime {
     }
 
     /// The host, for input and for what only the scene knows.
+    /// Put this screen's scene on a shared timeline (see `SceneHost::seed_born`).
+    pub fn seed_born(&mut self, born_us: u64) {
+        self.host.seed_born(born_us);
+    }
+
     pub fn host(&mut self) -> &mut SceneHost {
         &mut self.host
     }

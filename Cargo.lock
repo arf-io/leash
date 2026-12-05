@@ -347,6 +347,12 @@ version = "0.1.0"
 [[package]]
 name = "leash-cli"
 version = "0.1.0"
+dependencies = [
+ "leash-api",
+ "leash-model",
+ "leash-testkit",
+ "leash-ui",
+]
 
 [[package]]
 name = "leash-drivers"
@@ -406,6 +412,7 @@ dependencies = [
  "leash-api",
  "leash-model",
  "leash-testkit",
+ "libc",
  "nocturne",
  "serde",
  "serde_json",

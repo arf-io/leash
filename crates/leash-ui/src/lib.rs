@@ -8,6 +8,7 @@
 //! - [`runtime`]: a screen running: host, engine and store joined, a frame at a time.
 //! - [`live`]: the Live API store driver with cursor ownership and reconnect.
 //! - [`linear`]: the accessible, motion-independent linear text form of a screen.
+//! - [`terminal`]: the interactive shell: the screens on the operator's own terminal.
 
 pub mod bind;
 pub mod format;
@@ -16,4 +17,5 @@ pub mod linear;
 pub mod live;
 pub mod runtime;
 pub mod store;
+pub mod terminal;
 pub mod tokens;

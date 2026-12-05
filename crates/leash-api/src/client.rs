@@ -24,6 +24,12 @@ impl LocalClient {
         write(self.socket.get_mut(), message)
     }
 
+    /// The connection itself, for a caller that must poll readiness before a blocking
+    /// read: an interactive front end peeks here and only then lets the session receive.
+    pub fn stream(&self) -> &UnixStream {
+        self.socket.get_ref()
+    }
+
     /// Read one reply, up to 16 MiB including its newline. EOF returns `None`.
     /// A framing error ends the message stream.
     pub fn receive(&mut self) -> Result<Option<ServerMessage>, FrameError> {
