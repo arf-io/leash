@@ -13,12 +13,48 @@ const PAGE: NonZeroU16 = NonZeroU16::new(100).unwrap();
 pub fn is_command(command: &str) -> bool {
     matches!(
         command,
-        "search" | "links" | "effects" | "file" | "export" | "restore"
+        "search" | "links" | "effects" | "index-vectors" | "file" | "export" | "restore"
     )
 }
 
 pub fn run(args: Vec<String>) -> Result<(), String> {
     match args.as_slice() {
+        [command, path] if command == "index-vectors" => {
+            let model = word_model(path)?;
+            let url = std::env::var("LEASH_DATABASE_URL")
+                .map_err(|_| "set LEASH_DATABASE_URL for indexing")?;
+            let mut store = leash_store::Store::open(&url).map_err(|e| e.to_string())?;
+            let total = store
+                .index_vectors(&model)
+                .map_err(|e| format!("could not index vectors (PostgreSQL needs pgvector): {e}"))?;
+            println!("Indexed {total} records with {}.", model.id);
+        }
+        [command, flag, path, terms @ ..]
+            if command == "search" && flag == "--vector" && !terms.is_empty() =>
+        {
+            let model = word_model(path)?;
+            let vector = model
+                .embed(&terms.join(" "))
+                .ok_or("the query has no terms in the local embedding vocabulary")?;
+            let QueryResult::SearchVector(result) = query(Query::SearchVector {
+                model: model.id,
+                vector,
+                limit: PAGE,
+            })?
+            else {
+                return Err("the daemon returned an unexpected vector search reply".into());
+            };
+            if result.items.is_empty() {
+                println!("No matching records.");
+            }
+            for hit in &result.items {
+                print_record(hit);
+            }
+            more(result.truncated);
+        }
+        [command, flag, ..] if command == "search" && flag == "--vector" => {
+            return Err("usage: leash search --vector MODEL.vec WORDS".into())
+        }
         [command, terms @ ..] if command == "search" && !terms.is_empty() => {
             let QueryResult::SearchText(results) = query(Query::SearchText {
                 term: terms.join(" "),
@@ -208,4 +244,10 @@ fn print_owner(owner: &leash_model::FileOwner) {
     for record in &owner.evidence {
         println!("  evidence {record}");
     }
+}
+
+fn word_model(path: &str) -> Result<leash_store::EmbeddingModel, String> {
+    let file =
+        std::fs::File::open(path).map_err(|e| format!("opening the embedding model: {e}"))?;
+    leash_store::EmbeddingModel::read(std::io::BufReader::new(file)).map_err(|e| e.to_string())
 }

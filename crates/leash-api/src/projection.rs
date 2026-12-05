@@ -54,6 +54,7 @@ pub enum QueryResult {
     Linked(RecordLinks),
     FileEffects(GraphPage<FileObservation>),
     SearchText(GraphPage<RecordSummary>),
+    SearchVector(GraphPage<RecordSummary>),
     FileStory(GraphPage<FileVersion>),
     FileVersion(FileVersion),
 }
@@ -73,6 +74,7 @@ pub enum QueryDelta {
     Linked(RecordLinks),
     FileEffects(GraphPage<FileObservation>),
     SearchText(GraphPage<RecordSummary>),
+    SearchVector(GraphPage<RecordSummary>),
     FileStory(GraphPage<FileVersion>),
     FileVersion(FileVersion),
 }

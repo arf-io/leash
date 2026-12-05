@@ -95,6 +95,25 @@ pub fn project_view(
                 incoming: page(incoming.into_iter(), 100),
             }))
         }
+        Query::SearchVector {
+            model,
+            vector,
+            limit,
+        } => {
+            if limit.get() > 100
+                || !(1..=2000).contains(&vector.len())
+                || vector.iter().all(|n| *n == 0)
+            {
+                return Err(Refusal::InvalidSearch);
+            }
+            let rows = snapshot
+                .search_vectors(model, vector, through, limit.get() + 1)
+                .map_err(|_| Refusal::Unavailable)?;
+            Ok(QueryResult::SearchVector(page(
+                rows.into_iter().map(|row| summarize(archive, &row.record)),
+                usize::from(limit.get()),
+            )))
+        }
         Query::SearchText { term, limit } => {
             if term.trim().is_empty()
                 || term.len() > 1024

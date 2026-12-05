@@ -28,6 +28,8 @@ const USAGE: &str = "usage: leash [--sample | --socket PATH] [--pack pk_ID]
   leash                 finds the local daemon, or opens the labeled sample world.
   leash --socket PATH   connects to a particular daemon socket.
   leash --sample        the same screens from the embedded sample world
+  leash index-vectors MODEL.vec   index eligible records with a local word2vec model
+  leash search --vector MODEL.vec WORDS   rank by cosine similarity
   leash search TEXT     search the recorded history
   leash links RECORD    show incoming and outgoing record links
   leash effects TOOL_CALL_ID   show the files linked to a tool call and the evidence

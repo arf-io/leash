@@ -104,6 +104,11 @@ pub enum Query {
     Linked {
         record: RecordId,
     },
+    SearchVector {
+        model: leash_model::BlobId,
+        vector: Vec<i16>,
+        limit: NonZeroU16,
+    },
     SearchText {
         term: String,
         limit: NonZeroU16,

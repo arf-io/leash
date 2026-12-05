@@ -62,7 +62,7 @@ pub struct Appended {
 }
 
 pub struct Store {
-    client: Client,
+    pub(crate) client: Client,
 }
 
 impl Store {

@@ -71,6 +71,14 @@ order and shows the basis for attributing each one. A unique, completed tool
 window can connect an audited write to its recorded session even when the call
 never named the file. Overlapping candidates remain ambiguous.
 
+For vector search, install pgvector on the database server and choose a local
+word2vec text model (`.vec`, up to 2,000 dimensions). Run
+`leash index-vectors MODEL.vec` with `LEASH_DATABASE_URL` set. Rerun it after
+importing more history. Then `leash search --vector MODEL.vec WORDS` ranks the
+eligible records by cosine similarity. Leash averages the model's word vectors
+locally. A digest identifies the model, so results from different vocabularies
+stay separate. Withheld records and raw bytes stay out of the vector index.
+
 To record versions of selected local files, set `LEASH_WATCH_FILES` to a
 colon-separated list of absolute file paths and set `LEASH_HOST_ID` to the
 host's Leash ID before starting `leashd`. The watcher records its observations

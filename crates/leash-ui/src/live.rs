@@ -353,10 +353,12 @@ pub fn result_to_changes(
             name: entry_name,
             value: serialize_to_value(effects)?,
         }),
-        QueryResult::SearchText(matches) => changes.push(Change::Single {
-            name: entry_name,
-            value: serialize_to_value(matches)?,
-        }),
+        QueryResult::SearchText(matches) | QueryResult::SearchVector(matches) => {
+            changes.push(Change::Single {
+                name: entry_name,
+                value: serialize_to_value(matches)?,
+            })
+        }
         QueryResult::FileStory(story) => changes.push(Change::Single {
             name: entry_name,
             value: serialize_to_value(story)?,
@@ -483,10 +485,12 @@ pub fn delta_to_changes(
             name: entry_name,
             value: serialize_to_value(effects)?,
         }),
-        QueryDelta::SearchText(matches) => changes.push(Change::Single {
-            name: entry_name,
-            value: serialize_to_value(matches)?,
-        }),
+        QueryDelta::SearchText(matches) | QueryDelta::SearchVector(matches) => {
+            changes.push(Change::Single {
+                name: entry_name,
+                value: serialize_to_value(matches)?,
+            })
+        }
         QueryDelta::FileStory(story) => changes.push(Change::Single {
             name: entry_name,
             value: serialize_to_value(story)?,
