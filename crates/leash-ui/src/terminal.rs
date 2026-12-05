@@ -23,9 +23,9 @@ use crate::format;
 use crate::host::{Clock, HostError, PosixHostHandle};
 use crate::live::{LiveSession, StepOutcome, SubscriptionSpec};
 use crate::runtime::{Runtime, RuntimeError};
-use crate::store::{Change, SortKey, Store, Value};
+use crate::store::{Change, Entry, SortKey, Store, Value};
 use leash_api::{check_runtime_dir, Anchor, LocalClient, Query, ScoreRange, Window};
-use leash_model::PackId;
+use leash_model::{AgentId, PackId, Plane, RecordId, SessionId};
 use std::sync::Arc;
 
 /// A screen's three documents, as text. The caller embeds them; the shell loads them.
@@ -253,6 +253,8 @@ fn sample_store(sample: &str) -> Result<Store, ShellError> {
 struct LiveFeed {
     client: LocalClient,
     session: LiveSession,
+    linked_target: Option<RecordId>,
+    linked_version: u64,
 }
 
 impl LiveFeed {
@@ -313,7 +315,122 @@ impl LiveFeed {
                 ),
             ])
             .map_err(|error| ShellError::Live(error.to_string()))?;
-        Ok(Self { client, session })
+        Ok(Self {
+            client,
+            session,
+            linked_target: None,
+            linked_version: 0,
+        })
+    }
+
+    fn agent(
+        socket: &std::path::Path,
+        pack: &PackId,
+        agent: &AgentId,
+        session: &SessionId,
+    ) -> Result<Self, ShellError> {
+        let client = LocalClient::connect(socket).map_err(|e| ShellError::Live(e.to_string()))?;
+        client
+            .stream()
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .map_err(|e| ShellError::Live(e.to_string()))?;
+        let mut feed = Self {
+            client,
+            session: LiveSession::new(),
+            linked_target: None,
+            linked_version: 0,
+        };
+        let tail = Window {
+            anchor: Anchor::End,
+            before: 80,
+            after: 0,
+        };
+        let mut queries = vec![
+            ("overview", Query::PackOverview { pack: pack.clone() }),
+            ("holds", Query::OpenHolds { pack: pack.clone() }),
+            ("ledger", Query::LedgerHead { pack: pack.clone() }),
+            (
+                "agent",
+                Query::AgentOverview {
+                    agent: agent.clone(),
+                    session: session.clone(),
+                },
+            ),
+            (
+                "sessions",
+                Query::AgentSessions {
+                    agent: agent.clone(),
+                    window: tail.clone(),
+                },
+            ),
+            (
+                "terminal",
+                Query::Terminal {
+                    session: session.clone(),
+                },
+            ),
+            (
+                "plan",
+                Query::Feed {
+                    session: session.clone(),
+                    feed: leash_api::Feed::Plan,
+                    window: tail.clone(),
+                },
+            ),
+        ];
+        for (name, plane) in [
+            ("mind", Plane::Mind),
+            ("hands", Plane::Hands),
+            ("world", Plane::World),
+        ] {
+            queries.push((
+                name,
+                Query::Feed {
+                    session: session.clone(),
+                    feed: leash_api::Feed::Plane { plane },
+                    window: tail.clone(),
+                },
+            ));
+        }
+        for (name, query) in queries {
+            feed.session
+                .subscribe(&mut feed.client, SubscriptionSpec::new(name, query))
+                .map_err(|e| ShellError::Live(e.to_string()))?;
+        }
+        Ok(feed)
+    }
+
+    fn links(&mut self, store: &mut Store, selected: Option<RecordId>) -> Result<(), ShellError> {
+        if self.linked_target != selected && !self.session.pending("record_links") {
+            if let Some(record) = &selected {
+                self.session
+                    .subscribe(
+                        &mut self.client,
+                        SubscriptionSpec::new(
+                            "record_links",
+                            Query::Linked {
+                                record: record.clone(),
+                            },
+                        ),
+                    )
+                    .map_err(|e| ShellError::Live(e.to_string()))?;
+            } else {
+                self.session
+                    .unsubscribe(Some(&mut self.client), store, "record_links")
+                    .map_err(|e| ShellError::Live(e.to_string()))?;
+            }
+            self.linked_target = selected.clone();
+        }
+        if store.changed_since("record_links", self.linked_version)
+            || store.changed_since("$selected_record", self.linked_version)
+        {
+            let changes = linked_rows(store, selected.as_ref());
+            store
+                .apply(&[changes])
+                .map_err(|e| ShellError::Live(e.to_string()))?;
+        }
+        self.linked_version = store.version();
+        Ok(())
     }
 
     /// Apply what has arrived, without blocking the frame (engine rule 6). One frame
@@ -342,9 +459,115 @@ impl LiveFeed {
     }
 }
 
+fn linked_rows(store: &Store, selected: Option<&RecordId>) -> Change {
+    let mut rows = Vec::new();
+    let mut add = |target: &Value, kind: Option<&Value>, relation: &Value, direction: &str| {
+        let (Value::Text(target), Value::Text(relation)) = (target, relation) else {
+            return;
+        };
+        let mut fields = std::collections::BTreeMap::from([
+            (name("text"), Value::Text(target.clone())),
+            (
+                name("relation"),
+                Value::text(&format!("{direction} {relation}")),
+            ),
+        ]);
+        if let Some(kind) = kind {
+            fields.insert(name("kind"), kind.clone());
+        }
+        let key = name(&format!("{direction} {relation} {target}"));
+        rows.push((
+            key,
+            SortKey::new(&(rows.len() as u32).to_be_bytes()),
+            Value::Record(fields),
+        ));
+    };
+    if let Some(Entry::Single(links)) = store.entry("record_links") {
+        if matches!(links.at(&["record"]),Some(Value::Text(r)) if selected.is_some_and(|s|s.as_str()==r.as_ref()))
+        {
+            if let Some(Value::List(out)) = links.at(&["outgoing"]) {
+                for edge in out {
+                    if let (Some(to), Some(relation)) = (edge.at(&["to"]), edge.at(&["kind"])) {
+                        add(to, None, relation, "→");
+                    }
+                }
+            }
+            if let Some(Value::List(incoming)) = links.at(&["incoming", "items"]) {
+                for edge in incoming {
+                    if let (Some(from), Some(relation)) =
+                        (edge.at(&["from", "record"]), edge.at(&["kind"]))
+                    {
+                        add(from, edge.at(&["from", "kind"]), relation, "←");
+                    }
+                }
+            }
+        }
+    }
+    Change::Snapshot {
+        name: name("linked"),
+        total: rows.len() as u64,
+        before: 0,
+        rows,
+    }
+}
+
+/// Keep a row by its stable key when the window changes.
+fn select_row(
+    store: &mut Store,
+    rows: &str,
+    variable: &str,
+    key: u8,
+    newest: bool,
+) -> Result<Option<Arc<str>>, ShellError> {
+    let Some(Entry::Rows(window)) = store.entry(rows) else {
+        return Ok(None);
+    };
+    let current = match store.entry(variable) {
+        Some(Entry::Single(Value::Text(s))) => Some(s),
+        _ => None,
+    };
+    let at = current
+        .and_then(|id| window.rows().iter().position(|r| r.key == *id))
+        .unwrap_or_else(|| {
+            if newest {
+                window.rows().len().saturating_sub(1)
+            } else {
+                0
+            }
+        });
+    let at = match key {
+        b'j' => at
+            .saturating_add(1)
+            .min(window.rows().len().saturating_sub(1)),
+        b'k' => at.saturating_sub(1),
+        _ => at,
+    };
+    let chosen = window.rows().get(at).map(|r| r.key.clone());
+    if chosen.as_ref() != current {
+        let value = chosen.clone().map(Value::Text).unwrap_or(Value::Null);
+        store
+            .apply(&[single(variable, value)])
+            .map_err(|e| ShellError::Live(e.to_string()))?;
+    }
+    Ok(chosen)
+}
+
+fn selected_lane(store: &Store) -> Option<(AgentId, SessionId)> {
+    let Entry::Single(Value::Text(key)) = store.entry("$selected")? else {
+        return None;
+    };
+    let Entry::Rows(lanes) = store.entry("lanes")? else {
+        return None;
+    };
+    let Value::Text(session) = lanes.get(key)?.value.at(&["session"])? else {
+        return None;
+    };
+    Some((key.parse().ok()?, session.parse().ok()?))
+}
+
 /// The keys the shell keeps for itself: quit, and the places on the digits. Everything
 /// else goes to the scene.
-fn app_chords(graph: bool) -> Vec<raw::NtKeyChord> {
+fn app_chords() -> Vec<raw::NtKeyChord> {
     let mut chords = vec![
         raw::NtKeyChord {
             key: u32::from(b'q'),
@@ -355,13 +578,11 @@ fn app_chords(graph: bool) -> Vec<raw::NtKeyChord> {
             modifiers: raw::NT_MOD_CONTROL,
         },
     ];
-    if graph {
-        for key in b"jk[]" {
-            chords.push(raw::NtKeyChord {
-                key: u32::from(*key),
-                modifiers: 0,
-            });
-        }
+    for key in b"jk[]" {
+        chords.push(raw::NtKeyChord {
+            key: u32::from(*key),
+            modifiers: 0,
+        });
     }
     for digit in b'0'..=b'9' {
         chords.push(raw::NtKeyChord {
@@ -466,6 +687,7 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
     }
 
     let mut live = None;
+    let mut endpoint = None;
     let sample = match source {
         Source::Sample(sample) => Some(sample),
         Source::Live {
@@ -489,6 +711,7 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
                             ShellError::Screen("the shell needs the pack place".into())
                         })?;
                     live = Some(LiveFeed::attach(client, &pack, &mut place.store)?);
+                    endpoint = Some((socket, pack));
                     None
                 }
                 Err(error)
@@ -541,6 +764,9 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
 
     let mut strata = crate::strata::Strata::default();
     let mut graph_subscribed = false;
+    let mut agent_feed = None;
+    let mut agent_target = None;
+    let mut plane = 0usize;
     let mut active = 0usize;
     let mut runtime = places[active].arrive()?;
     let mut clock = SystemClock::new();
@@ -557,6 +783,64 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
         }
 
         let graph = places[active].name == "strata";
+        let navigation = keys.graph_key.swap(0, Ordering::Relaxed);
+        if places[active].name == "pack" {
+            select_row(
+                &mut places[active].store,
+                "lanes",
+                "$selected",
+                navigation,
+                false,
+            )?;
+        }
+        if places[active].name == "agent" {
+            let target = selected_lane(&places[0].store);
+            let place = &mut places[active];
+            if let Some((socket, pack)) = endpoint.as_ref() {
+                if agent_target != target {
+                    agent_feed = match &target {
+                        Some((agent, session)) => {
+                            Some(LiveFeed::agent(socket, pack, agent, session)?)
+                        }
+                        None => None,
+                    };
+                    place.store = Store::new();
+                    place
+                        .store
+                        .apply(&[
+                            single(
+                                "$trail",
+                                Value::List(vec![
+                                    Value::text("live"),
+                                    Value::text("pack"),
+                                    Value::text("agent"),
+                                ]),
+                            ),
+                            single("$utc_offset_s", Value::Int(utc_offset_s())),
+                        ])
+                        .map_err(|e| ShellError::Live(e.to_string()))?;
+                    agent_target = target;
+                }
+                if let Some(feed) = agent_feed.as_mut() {
+                    feed.pump(&mut place.store)?;
+                }
+            }
+            plane = match navigation {
+                b'[' => (plane + 2) % 3,
+                b']' => (plane + 1) % 3,
+                _ => plane,
+            };
+            let row = select_row(
+                &mut place.store,
+                ["mind", "hands", "world"][plane],
+                "$selected_record",
+                navigation,
+                true,
+            )?;
+            if let Some(feed) = agent_feed.as_mut() {
+                feed.links(&mut place.store, row.and_then(|s| s.parse().ok()))?;
+            }
+        }
         if graph {
             if let Some(feed) = live.as_mut().filter(|_| !graph_subscribed) {
                 feed.session
@@ -584,13 +868,7 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
             } else {
                 &places[0].store
             };
-            if let Some(commands) = strata.commands(
-                store,
-                template,
-                size,
-                keys.graph_key.swap(0, Ordering::Relaxed),
-                is_sample,
-            ) {
+            if let Some(commands) = strata.commands(store, template, size, navigation, is_sample) {
                 runtime.host().apply_commands(&commands.to_string())?;
             }
         }
@@ -601,9 +879,7 @@ pub fn run(screens: Vec<ScreenFiles>, source: Source) -> Result<(), ShellError> 
             eprintln!("leash: {fault}");
         }
 
-        let step = adapter
-            .handle
-            .step(clock.now_us(), true, &app_chords(graph))?;
+        let step = adapter.handle.step(clock.now_us(), true, &app_chords())?;
         if step.signal_number != 0 {
             break;
         }
@@ -704,4 +980,66 @@ fn open_adapter(
         handle,
         _palette: palette,
     })
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::*;
+
+    #[test]
+    fn live_windows_preserve_identity_and_hide_previous_records_links() {
+        let snapshot = |keys: &[&str]| Change::Snapshot {
+            name: name("hands"),
+            total: keys.len() as u64,
+            before: 0,
+            rows: keys
+                .iter()
+                .enumerate()
+                .map(|(i, k)| (name(k), SortKey::new(&[i as u8]), Value::Null))
+                .collect(),
+        };
+        let mut store = Store::new();
+        store.apply(&[snapshot(&["a", "b"])]).unwrap();
+        assert_eq!(
+            select_row(&mut store, "hands", "$selected_record", 0, true)
+                .unwrap()
+                .as_deref(),
+            Some("b")
+        );
+        store.apply(&[snapshot(&["a", "b", "c"])]).unwrap();
+        assert_eq!(
+            select_row(&mut store, "hands", "$selected_record", 0, true)
+                .unwrap()
+                .as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            select_row(&mut store, "hands", "$selected_record", b'j', true)
+                .unwrap()
+                .as_deref(),
+            Some("c")
+        );
+        store.apply(&[snapshot(&[])]).unwrap();
+        assert!(select_row(&mut store, "hands", "$selected_record", 0, true)
+            .unwrap()
+            .is_none());
+        let first: RecordId = format!("rc_{}", "11".repeat(32)).parse().unwrap();
+        let second: RecordId = format!("rc_{}", "22".repeat(32)).parse().unwrap();
+        store
+            .apply(&[single(
+                "record_links",
+                Value::from_json(&serde_json::json!({
+                    "record":first,"outgoing":[{"kind":"about","to":second}],"incoming":{"items":[]}
+                })),
+            )])
+            .unwrap();
+        assert!(matches!(
+            linked_rows(&store, Some(&first)),
+            Change::Snapshot { total: 1, .. }
+        ));
+        assert!(matches!(
+            linked_rows(&store, Some(&second)),
+            Change::Snapshot { total: 0, .. }
+        ));
+    }
 }

@@ -79,6 +79,11 @@ eligible records by cosine similarity. Leash averages the model's word vectors
 locally. A digest identifies the model, so results from different vocabularies
 stay separate. Withheld records and raw bytes stay out of the vector index.
 
+In the Pack, use `j` and `k` to choose an agent and press `2` to see its current
+session. The Agent screen subscribes to its Mind, Hands and World feeds. Use
+`[` and `]` to change feeds and `j` and `k` to select a record. The Linked shelf
+shows the selected record's incoming and outgoing references.
+
 Press `0` in the terminal to open Strata. Time runs left to right, agent lanes
 front to back, and the five planes top to bottom. Use `j` and `k` to select a
 record and `[` and `]` to filter by plane. Below 100 columns or 30 rows the

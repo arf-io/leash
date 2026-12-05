@@ -537,17 +537,20 @@ fn plan_row(row: &Value, _: &View<'_>, columns: usize) -> Result<Vec<Line>, Stri
 
 /// One record linked to the selected row, and how: a cause, an effect, the proof.
 fn link_row(row: &Value, _: &View<'_>, columns: usize) -> Result<Vec<Line>, String> {
-    let kind = text(row, "kind")?
-        .parse::<Kind>()
-        .map_err(|error| error.to_string())?;
-    let mark = mark_of(kind);
+    let mark = match row.at(&["kind"]) {
+        Some(Value::Text(kind)) => Some(mark_of(kind.parse::<Kind>().map_err(|e| e.to_string())?)),
+        _ => None,
+    };
     let relation = text(row, "relation")?;
     let what = fit(
         text(row, "text")?,
         columns.saturating_sub(2 + relation.chars().count() + 1),
     );
     Ok(vec![vec![
-        Segment::ink(&format!("{} ", mark.mark()), ink(mark.ink(&P))),
+        mark.map_or_else(
+            || Segment::ink("· ", ink(P.dim)),
+            |m| Segment::ink(&format!("{} ", m.mark()), ink(m.ink(&P))),
+        ),
         Segment::ink(&format!("{what} "), ink(P.text)),
         Segment::ink(relation, ink(P.dim)),
     ]])

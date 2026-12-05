@@ -568,6 +568,12 @@ impl LiveSession {
             .and_then(|sub| sub.last_cursor.as_ref())
     }
 
+    pub fn pending(&self, name: &str) -> bool {
+        self.subscriptions
+            .get(name)
+            .is_some_and(|s| s.pending_request.is_some())
+    }
+
     /// Number of subscriptions currently confirmed active on the current connection.
     pub fn active_count(&self) -> usize {
         self.subscriptions
