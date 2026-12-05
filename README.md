@@ -95,6 +95,13 @@ recorded text. In these views `j` and `k` select a row, Enter follows its link,
 and `b` returns to the previous selection. A file's story includes links to
 version comparisons when it has multiple held versions.
 
+`leash import-git WORKTREE [REVISION]` adds a local commit to the Git view.
+It records the commit, tree, parents, and paths changed against the first parent.
+It also records local branches pointing at the commit when the import runs.
+For each changed regular file whose latest watched version is at most 8 MiB,
+Leash hashes those held bytes with Git and links the matching observation.
+Open the commit's Lens to follow those links, or press `x` for its changed paths.
+
 Press `0` in the terminal to open Strata. Time runs left to right, agent lanes
 front to back, and the five planes top to bottom. Use `j` and `k` to select a
 record and `[` and `]` to filter by plane. Below 100 columns or 30 rows the

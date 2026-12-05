@@ -223,6 +223,19 @@ impl Snapshot<'_> {
 }
 
 impl Batch<'_> {
+    /// Last committed observation of the named local branch.
+    pub fn git_tip(
+        &mut self,
+        host: &HostId,
+        repo: &str,
+        branch: &str,
+    ) -> Result<Option<Stored>, StoreError> {
+        let sql = format!("{SELECT} where host=$1 and kind='git' and body->>'repo'=$2 and body->>'branch'=$3 order by cursor desc limit 1");
+        self.transaction()
+            .query_opt(&sql, &[&host.as_str(), &repo, &branch])?
+            .map(stored)
+            .transpose()
+    }
     /// Look up the scan again under the append lock before submitting a new version.
     pub fn latest_file_scan(
         &mut self,

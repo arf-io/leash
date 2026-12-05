@@ -132,3 +132,17 @@ pub fn audit(args: Vec<String>) -> Result<(), String> {
     );
     Ok(())
 }
+
+pub fn git(args: Vec<String>) -> Result<(), String> {
+    let (repo, rev) = match args.as_slice() {
+        [repo] => (repo, "HEAD"),
+        [repo, rev] => (repo, rev.as_str()),
+        _ => return Err("usage: leash import-git WORKTREE [REVISION]".into()),
+    };
+    let (host, seen, archive, mut store) = destination()?;
+    let (added, matched) =
+        leash_capture::git::import(repo.as_ref(), rev, &host, seen, &archive, &mut store)
+            .map_err(|e| e.to_string())?;
+    println!("Imported {added} new records. {matched} changed files match a held version.");
+    Ok(())
+}

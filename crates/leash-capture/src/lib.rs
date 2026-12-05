@@ -12,6 +12,7 @@ pub mod file;
 pub mod fx;
 mod fx_journal;
 pub mod gemini;
+pub mod git;
 pub mod hermes;
 pub mod import;
 pub mod native;

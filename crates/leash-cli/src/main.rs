@@ -38,6 +38,7 @@ const USAGE: &str = "usage: leash [--sample | --socket PATH] [--pack pk_ID]
   leash export RECORD DESTINATION   copy a held file version to a new file
   leash restore RECORD DESTINATION  replace a file after holding its current bytes
   leash import-audit FILE   import normalized OS audit events
+  leash import-git WORKTREE [REVISION]   compare a commit with watched file versions
   leash import-backups TRANSCRIPT FILE_HISTORY_ROOT   hold Claude pre-edit backups
   leash import-vault ROOT   import historical file versions and their held bytes
   leash import-archive ROOT MANIFEST_SHA256   join a previous custody archive by hash
@@ -80,6 +81,7 @@ fn main() -> ExitCode {
     let importer = match args.peek().map(String::as_str) {
         Some("import-archive") => Some(transcript::archive as fn(_) -> _),
         Some("import-audit") => Some(transcript::audit as fn(_) -> _),
+        Some("import-git") => Some(transcript::git as fn(_) -> _),
         Some("import-backups") => Some(transcript::backups as fn(_) -> _),
         Some("import-vault") => Some(transcript::vault as fn(_) -> _),
         Some("import-transcript") => Some(transcript::run as fn(_) -> _),
